@@ -1,10 +1,10 @@
 # PROGRESS.md
-Current phase: 1
-Last green phase: 1
+Current phase: 2
+Last green phase: 2
 ## Gates
 - P0 [x] 2026-11-26 | npm test | PASS (13/13 tests passed: empty transfer verified, sample offer validated) | 497ee2e
-- P1 [x] 2026-11-26 | npm test (test/phase1.test.js) | PASS (loopback 5MB exchange byte-identical SHA-256, wrong code CODE_MISMATCH + lockout at attempt 10, loopback packet sniffer verifies zero plaintext filename) | f07ecb3
-- P2 [ ] pending | 10k shuffled/dropped/duplicated chunk runs -> byte-identical file on both targets; one corrupted byte -> HASH_MISMATCH and nothing written | pending | uncommitted
+- P1 [x] 2026-11-26 | npm test (test/phase1.test.js) | PASS (loopback 5MB exchange byte-identical SHA-256, wrong code CODE_MISMATCH + lockout at attempt 10, loopback packet sniffer verifies zero plaintext filename) | d0e2be6
+- P2 [x] 2026-11-26 | npm test (test/phase2.test.js) | PASS (10k shuffled/dropped/duplicated chunk runs byte-identical, corrupted byte triggers HASH_MISMATCH and zero written) | bc60485
 - P3 [ ] pending | 2 GB Android->Android over real Wi-Fi; kill app mid-way; resume completes; hash matches; notification shows progress; history row correct | pending | uncommitted
 - P4 [ ] pending | a non-technical user hosts, a second user joins by typing the code, and a photo arrives with no docs | pending | uncommitted
 - P5 [ ] pending | Android<->Windows both directions, 2 GB, app restart mid-transfer; hash matches; history shape identical to Android | pending | uncommitted
