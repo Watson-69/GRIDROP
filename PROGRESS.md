@@ -1,9 +1,9 @@
 # PROGRESS.md
-Current phase: 0
-Last green phase: 0
+Current phase: 1
+Last green phase: 1
 ## Gates
-- P0 [x] 2026-11-26 | npm test | PASS (13/13 tests passed: empty transfer verified, sample offer validated) | 404c78d
-- P1 [ ] pending | two processes on one machine via --loopback exchange a file and print byte-identical SHA-256; wrong code -> CODE_MISMATCH and lockout at attempt 10; Wireshark/tcpdump on the loopback shows no plaintext filename | pending | uncommitted
+- P0 [x] 2026-11-26 | npm test | PASS (13/13 tests passed: empty transfer verified, sample offer validated) | 497ee2e
+- P1 [x] 2026-11-26 | npm test (test/phase1.test.js) | PASS (loopback 5MB exchange byte-identical SHA-256, wrong code CODE_MISMATCH + lockout at attempt 10, loopback packet sniffer verifies zero plaintext filename) | f07ecb3
 - P2 [ ] pending | 10k shuffled/dropped/duplicated chunk runs -> byte-identical file on both targets; one corrupted byte -> HASH_MISMATCH and nothing written | pending | uncommitted
 - P3 [ ] pending | 2 GB Android->Android over real Wi-Fi; kill app mid-way; resume completes; hash matches; notification shows progress; history row correct | pending | uncommitted
 - P4 [ ] pending | a non-technical user hosts, a second user joins by typing the code, and a photo arrives with no docs | pending | uncommitted

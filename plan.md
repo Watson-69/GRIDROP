@@ -128,8 +128,8 @@ CREATE TABLE transfers (
 - **Phase 1:** Networking core (UDP/mDNS, direct TCP/TLS or WS, manual IP, loopback, HKDF/AES-GCM crypto, rate limiting, lockout).
 - **Phase 2:** Shared protocol library, code generation for Kotlin and C#, chunk reassembly math, property-based fuzz tests.
 - **Phase 3:** Android transfer engine (SAF OpenDocument, 4-parallel stream worker, sliding window, resume-by-offset, MediaStore, Room, ForegroundService).
-- **Phase 4:** Android Jetpack Compose UI (16-digit 4x4 display/input, peer chip list, confirm taps, history, transfer screens, TalkBack accessibility).
-- **Phase 5:** Windows WPF client (.NET 8, drag-and-drop desk, Downloads integration, SQLite history, firewall notes).
+- **Phase 4:** Android Jetpack Compose UI (16-digit 4x4 display/input, peer chip list, confirm taps, history, transfer screens, TalkBack accessibility, plus Liquid Glass Reveal preloader & Glass Folder Cards file tray per docs/UI_UX_DESIGN.md).
+- **Phase 5:** Windows WPF client (.NET 8, drag-and-drop desk, Downloads integration, SQLite history, firewall notes, plus Liquid Glass Reveal startup & Glass Folder Cards desk tray per docs/UI_UX_DESIGN.md).
 - **Phase 6:** Android gesture engine (CameraX -> MediaPipe GPU HandLandmarker, 30fps landmark stream, input seam, 30s recorded replay log).
 - **Phase 7:** Windows gesture sidecar (Python webcam sidecar over localhost WS, seam consumer, button fallback).
 - **Phase 8:** Hardening, E2E transfer matrix, failure modes, threat modeling, memory/CPU verification, docs/DEMO.md.
