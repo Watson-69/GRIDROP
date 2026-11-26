@@ -1,0 +1,280 @@
+# =====================================================================
+# GRIPDROP — MASTER BUILD PROMPT (self-contained, SERVERLESS)
+# =====================================================================
+
+# ------------- FOR THE HUMAN (read once, then ignore) ---------------
+# HOW TO RUN
+#  1. New agent session. Paste the WHOLE file. Say: "Start Phase 0."
+#  2. When it stops, read PROGRESS.md + the acceptance output.
+#  3. Run the acceptance command YOURSELF in a terminal. Real output.
+#  4. git add -A && git commit -m "phase N"
+#  5. Next session: paste this SAME file + "Resume next phase.
+#     Phases 0..N-1 are green; do not regress them."
+#     It reads PROGRESS.md to know where it is.
+#  NEVER type "continue" or "do the rest". One phase per run.
+#  Failed gate = not done. Fix, don't skip.
+# ------------- FOR THE HUMAN (end) -----------------------------------
+
+# ------------- OPERATING PROCEDURE (you, the agent) -----------------
+- You have NO other context. Everything you need is in this file.
+- Do EXACTLY ONE phase per run. Read PROGRESS.md first if it exists.
+  If it doesn't exist, you are at Phase 0.
+- Never start a phase whose previous gate is not committed + green.
+- NEVER invent a protocol field, message, or state. If you need one,
+  STOP and output BLOCKERS. Do not proceed without it.
+- No new dependency without a one-line justification in your output.
+- No TODO/FIXME/stub-without-flagging. Stubs go under STUBBED.
+- Prefer the DECIDED DEFAULTS below. Change one only if I say so.
+- End every run with the OUTPUT FORMAT block, verbatim.
+
+# ------------- DECIDED DEFAULTS (override only on my word) ---------
+  SERVER      = NONE. There is no server, no relay, no cloud, no VPS.
+                Both apps are symmetric peers. Do not create one.
+  TRANSPORT   = direct TCP/TLS or direct WebSocket between the two peers
+  DISCOVERY   = UDP broadcast + mDNS on LAN; manual IP entry as fallback
+  CODE        = 16 digits, HOST displays it, JOINER types it
+  WINDOWS UI  = .NET 8 + WPF
+  RECEIVE DIR = OS Downloads folder
+  CHUNK       = 512 KB, 4 parallel streams, sliding-window acks
+
+# ------------- MASTER CONTEXT --------------------------------------
+Project: GripDrop — gesture-theatred file transfer, Android <-> Windows,
+fully local. Send a file by opening your palm, closing a fist on a file
+card, carrying it to a peer chip, and opening your hand to release.
+Buttons/drag exist for every gesture and are never removed.
+
+Stack:
+  Android = Kotlin, Jetpack Compose, Material 3, CameraX, MediaPipe Tasks
+    Vision HandLandmarker (GPU), OkHttp, kotlinx.serialization, Room,
+    WorkManager + ForegroundService, Hilt, Coroutines/Flow. minSdk 26.
+  Windows = .NET 8 WPF + Python sidecar (mediapipe + opencv) streaming
+    landmarks over localhost WS.
+  Shared  = spec docs + shared/messages.schema.json -> generated Kotlin
+    and C# types.
+
+Repo layout to create:
+  gripdrop/
+    prompt.txt  plan.md  PROGRESS.md
+    spec/       protocol.md · gestures.md · fingerlogic.md · messages.schema.json
+    shared/     generated Kotlin + C# types · fixtures/5mb.bin + sha256.txt
+    android/    data/transport/ · data/transfer/ · gesture/ · ui/{join,tray,history,transfer}
+    windows/    WPF app · GestureSidecar (Python)
+    docs/       DEMO.md · failure-modes.md · firewall.md
+
+# ------------- ARCHITECTURE (memorize this) ------------------------
+  NO SERVER EXISTS.
+  [Android] <------------ direct P2P socket over LAN ------------> [Windows]
+     |  both devices LISTEN and CONNECT (symmetric)
+     |  discovery: UDP broadcast / mDNS advertising {name, ip, port, fingerprint}
+     |  fallback: manual IP entry (corporate Wi-Fi blocks broadcast)
+     |  dev fallback: --loopback -> two instances on 127.0.0.1, no broadcast
+  Control plane AND data plane on the same direct connection in v1.
+  Same LAN only. Internet transfer is OUT OF SCOPE for v1.
+
+# ------------- NON-NEGOTIABLE RULES --------------------------------
+ 1. On-device vision only. Landmarks, never frames. Camera data never
+    leaves the device, is never logged, never uploaded.
+ 2. Stream files. Never buffer a whole file in memory.
+ 3. Chunk 512 KB, 4 parallel streams, sliding-window acks.
+ 4. Resume by offset on reconnect. Temp file -> verify SHA-256 -> atomic
+    rename. Nothing lands unverified.
+ 5. Crypto: key = HKDF-SHA256(ikm=16-digit code, salt=both peer salts,
+    info="gripdrop-v1") -> AES-256-GCM. 12-byte nonce, counter mode,
+    never reuse. Salts are random per device, sent in the clear at
+    handshake; the CODE is the only secret.
+ 6. Host enforces: code TTL 10 min, single pairing, join-attempt rate
+    limit, permanent lockout after 10 bad codes until restart.
+ 7. Every gesture has a tap/drag equivalent.
+ 8. Contract-first. Message shapes live ONLY in
+    shared/messages.schema.json; both apps generated from it, same commit.
+ 9. No new dep without justification. No TODOs left in code.
+10. Receive-side validation: path traversal, oversized filename, ext.
+11. README must state: 16 digits ~ 53 bits entropy; LAN-only; casual use,
+    not for state secrets; no server means no relay if you leave the LAN.
+
+# ------------- GESTURE SPEC ----------------------------------------
+State machine (local, per device):
+  IDLE --palm open facing camera, held 400ms--> TRAY_OPEN
+  TRAY_OPEN --close fist on a file card--> HOLDING
+  HOLDING --hand moves--> HOLDING            (card follows cursor, lerped)
+  HOLDING --hand enters send zone (top half / peer chip)--> ARMED
+  ARMED --open palm--> SENDING --> DONE --> IDLE
+  any state --no hand 2s--> IDLE
+Anti-flicker:
+  - stable 8 of 10 frames before a gesture counts
+  - 500 ms cooldown after every accepted gesture
+  - log every transition {from,to,ts,frames} to a debug view; log
+    mis-triggers separately
+  - gestures never scroll lists
+Finger logic (MediaPipe 21 landmarks):
+  - extended = tip farther from wrist than its PIP joint
+  - fist = 4 fingers curled + thumb across
+  - palm-facing = landmark z-spread / hand-normal check
+
+# ------------- PAIRING ---------------------------------------------
+ 1. Host generates 16 random digits, shows them BIG on screen.
+ 2. Joiner discovers the host on LAN (UDP/mDNS) OR types its IP manually.
+ 3. Joiner connects, sends hello with devId + name + its salt.
+ 4. Host shows joiner's name; BOTH sides require a confirm tap.
+ 5. Joiner types the 16-digit code. Both derive the same key.
+ 6. Wrong code -> CODE_MISMATCH, attempt logged, counter incremented.
+ Discovery never auto-sends. The confirm tap is mandatory on both sides.
+
+# ------------- PROTOCOL --------------------------------------------
+Messages: hello, welcome, offer, accept, reject, chunk, ack, progress,
+pause, resume, cancel, done, error, leave, heartbeat, heartbeat_ack.
+
+  hello    {devId, name, salt}                 (joiner -> host)
+  welcome  {devId, name, salt, codeTtlSec}     (host -> joiner)
+  offer    {fileId, name, size, mime, sha256, chunks}
+  accept   {fileId}            reject {fileId, reason?}
+  chunk    {fileId, seq, offset, bytes}
+  ack      {fileId, seq, offset}
+  progress {fileId, pct, bps}
+  done     {fileId, sha256}
+  error    {code, detail?}
+  error codes: CODE_MISMATCH, PEER_BUSY, PEER_LEFT, HASH_MISMATCH,
+               DISK_FULL, RESUME_FAILED, RATE_LIMITED
+Either peer may be sender. Both listen; both connect. Connection is
+full-duplex; chunk bytes are encrypted before they touch the socket.
+
+# ------------- DATA MODEL ------------------------------------------
+transfers(id, dir, peer, name, mime, size, sha256, status, pct, ts, path)
+status in {queued, sending, paused, done, failed}
+UI: tabs Sent/Received/All, search, type filter, status icon,
+retry / open / share / delete, pull-to-refresh, empty state.
+Android = Room. Windows = SQLite. History local-only.
+
+# ------------- PHASES (in order; one per run) ----------------------
+GATE RULE: a phase is done only when its acceptance test is scripted,
+run for real, output committed, and PROGRESS.md updated.
+
+PHASE 0 — Repo, specs, schema, CI
+  DO: scaffold layout above; spec/protocol.md (full message table:
+    field, type, required, example); spec/gestures.md (machine above);
+    spec/fingerlogic.md; shared/messages.schema.json (JSON Schema, one
+    object per message); failing-by-design harness + CI running schema
+    tests; README (what it is / what it is NOT / LAN-only / security
+    limits); create PROGRESS.md from the template below.
+  ACCEPTANCE: npm test / dotnet test / gradle test green on an empty
+    transfer; schema validates a sample offer message.
+  DO NOT: any networking or UI code.
+
+PHASE 1 — Transport core, no UI: discovery + direct P2P + crypto
+  DO: UDP broadcaster + listener advertising {name, ip, port,
+    fingerprint}; mDNS variant; manual-IP entry path; --loopback dev flag
+    (two instances on 127.0.0.1, ports from argv, no broadcast);
+    hello/welcome handshake with salt exchange; HKDF key derivation;
+    AES-256-GCM chunk framing; host-side code TTL 10 min, single pairing,
+    rate limit, lockout at 10 bad codes; graceful close + reconnect.
+  ACCEPTANCE: two processes on one machine via --loopback exchange a
+    file and print byte-identical SHA-256; wrong code -> CODE_MISMATCH
+    and lockout at attempt 10; Wireshark/tcpdump on the loopback shows
+    no plaintext filename.
+  DO NOT: UI, camera, gestures, any server of any kind.
+
+PHASE 2 — Shared protocol lib + fuzz
+  DO: generate Kotlin + C# types + encode/decode from the schema; chunk
+    reassembly helpers (offset math, gap detection, out-of-order window);
+    property tests; commit fixtures/5mb.bin + sha256.txt.
+  ACCEPTANCE: 10k shuffled/dropped/duplicated chunk runs -> byte-identical
+    file on both targets; one corrupted byte -> HASH_MISMATCH and nothing
+    written.
+
+PHASE 3 — Android transfer core, buttons only
+  DO: transport client from Phase 1; host mode + joiner mode; joiner
+    types the code shown on the host's screen; send via SAF OpenDocument
+    -> stream -> chunk -> 4-parallel ack window -> resume by offset ->
+    verify -> atomic rename; receive to temp, verify, save to Downloads
+    via MediaStore, share via FileProvider; disk-space precheck;
+    pause/cancel; progress as Flow; Room table; ForegroundService +
+    notification so the transfer survives screen-off; surface all seven
+    error codes.
+  ACCEPTANCE: 2 GB Android->Android over real Wi-Fi; kill app mid-way;
+    resume completes; hash matches; notification shows progress; history
+    row correct.
+  DO NOT: camera, gestures, Compose styling.
+
+PHASE 4 — Android UI
+  DO: host screen with the 16-digit code in 4x4 boxes, big, plus the
+    joiner screen with 4x4 entry + paste-from-clipboard; peer chip list
+    from discovery with manual-IP fallback; confirm-tap on both sides;
+    history screen per DATA MODEL; transfer screen with
+    progress/speed/ETA/pause/cancel; gesture toggle in settings, OFF by
+    default; TalkBack labels everywhere.
+  ACCEPTANCE: a non-technical user hosts, a second user joins by typing
+    the code, and a photo arrives with no docs.
+
+PHASE 5 — Windows client
+  DO: .NET 8 WPF; transport client from Phase 1; host + joiner modes with
+    the same code display/entry; drag-and-drop a file onto the window =
+    "put it on the desk"; receive temp -> verify -> Downloads ->
+    shell-open; same history fields; same resume/ack/hash rules; no admin
+    rights; firewall note in docs/.
+  ACCEPTANCE: Android<->Windows both directions, 2 GB, app restart
+    mid-transfer; hash matches; history shape identical to Android.
+
+PHASE 6 — Android gesture engine (testable without a camera)
+  DO: CameraX -> HandLandmarker(GPU) -> 30 fps; implement
+    spec/gestures.md exactly; input seam so GestureStateMachine takes
+    LandmarkFrame, not CameraX; commit a 30 s recorded log (open palm ->
+    fist -> move -> open palm); mapping open palm=TRAY_OPEN, close on
+    card=HOLDING, hand to top half=ARMED, open palm in ARMED=SENDING;
+    card follows hand lerped; debug view of every transition.
+  ACCEPTANCE: replaying the log yields exactly
+    IDLE->TRAY_OPEN->HOLDING->ARMED->SENDING->DONE with zero false
+    triggers; 100 noise frames -> 0 transitions.
+  DO NOT: make gesture the only input. Buttons stay.
+
+PHASE 7 — Windows gesture sidecar
+  DO: Python sidecar webcam -> mediapipe Hands -> landmarks over
+    localhost WS; C# consumes through the same seam interface; identical
+    state machine, constants, debug log; sidecar crash -> button fallback
+    + one-line notice.
+  ACCEPTANCE: same recorded log -> identical transition trace to Android.
+
+PHASE 8 — Hardening + E2E
+  DO: matrix A<->A, A<W, W<W x {host-mode, join-mode} x {100 MB, 2 GB,
+    500 tiny files} on real Wi-Fi plus --loopback; kill app / kill peer /
+    switch Wi-Fi mid-transfer; threat pass (wrong code, code guessing to
+    lockout, tampered chunk, ARP-spoofed LAN peer, huge filename, path
+    traversal, replayed old handshake); perf: memory flat over 2 GB,
+    gesture idle CPU <25%; docs/DEMO.md 60-second script + known failure
+    modes; CHANGELOG.
+  ACCEPTANCE: matrix green, no crash, every failure user-readable.
+
+OUT OF SCOPE v1: any server/relay/cloud · internet transfer across
+networks · NAT hole-punching/UPnP · iOS · cloud accounts · synced history
+· ultrasonic/BT proximity · camera data off-device.
+
+v2 BACKLOG (do not build now): optional relay for internet transfer ·
+aim-and-throw at receiver QR · multi-file drag · text/clipboard/URL ·
+haptics + whoosh SFX · speed graph · iOS.
+
+# ------------- PROGRESS.md template (create in Phase 0) -----------
+  # PROGRESS.md
+  Current phase: N
+  Last green phase: N-1
+  ## Gates
+  - P0 [ ] date | acceptance command | result | commit hash
+  ... (one line per phase)
+  ## Stubs
+  - <what is fake and why it is safe>
+  ## Blockers
+  - <missing protocol field / decision needed>
+  ## Decisions log
+  - date | decision | reason
+
+# ------------- OUTPUT FORMAT (end every run with this) ------------
+FILES CHANGED: <list>
+GATE RESULT:  PASS | FAIL | BLOCKED  (+ which acceptance line)
+HOW I TESTED: <exact commands + pasted output>
+STUBBED: <what is fake>
+BLOCKERS: <missing protocol fields / decisions needed>
+NEXT: <the phase you will do on the next run>
+If you could not meet an acceptance test, quote the failing line. Never
+claim a gate passed that you did not run.
+
+# ------------- FIRST ACTION ---------------------------------------
+Read PROGRESS.md if it exists. If not, you are at Phase 0.
+Do not ask me anything except BLOCKERS. Begin.

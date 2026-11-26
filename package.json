@@ -1,0 +1,12 @@
+{
+  "name": "gripdrop",
+  "version": "0.1.0",
+  "description": "Gesture-theatred file transfer between Android and Windows (Serverless P2P)",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1"
+  }
+}
