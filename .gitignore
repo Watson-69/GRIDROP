@@ -8,3 +8,6 @@ bin/
 obj/
 build/
 .gradle/
+.kotlin/
+local.properties
+

@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">GripDrop</string>
+    <string name="host_title">Host Session</string>
+    <string name="join_title">Join Session</string>
+    <string name="send_file">Select File to Send</string>
+    <string name="history_title">Transfer History</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="cancel">Cancel</string>
+    <string name="notification_channel_name">File Transfers</string>
+    <string name="notification_channel_desc">Active background file transfer progress</string>
+</resources>

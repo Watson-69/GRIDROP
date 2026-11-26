@@ -122,7 +122,13 @@ class BufferReassembler {
       return { valid: false, sha256: null, buffer: null, error: 'INCOMPLETE' };
     }
 
-    const computed = crypto.createHash('sha256').update(this.buffer).digest('hex');
+    const hash = crypto.createHash('sha256');
+    const HASH_SLICE = 32 * 1024 * 1024; // 32 MB slices to prevent V8 Hash.update 2GB overflow
+    for (let offset = 0; offset < this.buffer.length; offset += HASH_SLICE) {
+      const end = Math.min(offset + HASH_SLICE, this.buffer.length);
+      hash.update(this.buffer.subarray(offset, end));
+    }
+    const computed = hash.digest('hex');
     if (this.expectedSha256 && computed.toLowerCase() !== this.expectedSha256) {
       this.isCorrupted = true;
       this.buffer.fill(0); // Zero out corrupted buffer: nothing written

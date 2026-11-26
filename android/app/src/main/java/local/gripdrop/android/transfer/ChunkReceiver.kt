@@ -1,0 +1,163 @@
+package local.gripdrop.android.transfer
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.provider.MediaStore
+import android.util.Base64
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.*
+import local.gripdrop.android.transport.SocketConnection
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+
+class ChunkReceiver(
+    val context: Context,
+    val connection: SocketConnection
+) {
+    private val _progress = MutableStateFlow(0.0)
+    val progress = _progress.asStateFlow()
+
+    private val _status = MutableStateFlow("queued")
+    val status = _status.asStateFlow()
+
+    var savedFileUri: Uri? = null
+        private set
+    var receivedSha256: String? = null
+        private set
+
+    suspend fun startReceive(): Uri = withContext(Dispatchers.IO) {
+        _status.value = "receiving"
+
+        // 1. Receive offer
+        val offerRaw = connection.receiveMessage()
+        val offerJson = Json.parseToJsonElement(offerRaw).jsonObject
+        val fileId = offerJson["fileId"]?.jsonPrimitive?.content ?: "unknown"
+        val fileName = offerJson["name"]?.jsonPrimitive?.content ?: "file.bin"
+        val fileSize = offerJson["size"]?.jsonPrimitive?.longOrNull ?: 0L
+        val expectedSha256 = offerJson["sha256"]?.jsonPrimitive?.content ?: ""
+        val totalChunks = offerJson["chunks"]?.jsonPrimitive?.intOrNull ?: 0
+
+        // 2. Pre-check disk space (fileSize + 10MB headroom)
+        val filesDir = context.filesDir
+        val stat = StatFs(filesDir.path)
+        val availableBytes = stat.availableBytes
+        if (availableBytes < (fileSize + 10 * 1024 * 1024)) {
+            connection.sendEncrypted("""{"type":"reject","fileId":"$fileId","reason":"DISK_FULL"}""")
+            _status.value = "failed"
+            throw IllegalStateException("DISK_FULL: Insufficient disk space on device")
+        }
+
+        // Accept offer
+        connection.sendEncrypted("""{"type":"accept","fileId":"$fileId"}""")
+
+        // Open temp file for random access
+        val tmpFile = File(context.cacheDir, ".gripdrop_$fileId.tmp")
+        val raf = RandomAccessFile(tmpFile, "rw")
+        val receivedChunks = mutableSetOf<Int>()
+
+        try {
+            while (isActive && receivedChunks.size < totalChunks) {
+                val rawMsg = connection.receiveMessage()
+                val json = Json.parseToJsonElement(rawMsg).jsonObject
+                val type = json["type"]?.jsonPrimitive?.content
+
+                if (type == "chunk") {
+                    val seq = json["seq"]?.jsonPrimitive?.intOrNull ?: continue
+                    val offset = json["offset"]?.jsonPrimitive?.longOrNull ?: continue
+                    val bytesBase64 = json["bytes"]?.jsonPrimitive?.content ?: continue
+
+                    val chunkBytes = Base64.decode(bytesBase64, Base64.NO_WRAP)
+                    raf.seek(offset)
+                    raf.write(chunkBytes)
+                    receivedChunks.add(seq)
+
+                    // Send ack
+                    connection.sendEncrypted("""{"type":"ack","fileId":"$fileId","seq":$seq,"offset":$offset}""")
+
+                    val pct = (receivedChunks.size.toDouble() / totalChunks.coerceAtLeast(1)) * 100.0
+                    _progress.value = pct
+                } else if (type == "cancel") {
+                    tmpFile.delete()
+                    _status.value = "failed"
+                    throw IllegalStateException("Transfer cancelled by peer")
+                }
+            }
+
+            // Receive done message
+            val doneRaw = connection.receiveMessage()
+            val doneJson = Json.parseToJsonElement(doneRaw).jsonObject
+            val doneSha256 = doneJson["sha256"]?.jsonPrimitive?.content ?: ""
+
+            raf.close()
+
+            // Verify SHA-256
+            val md = MessageDigest.getInstance("SHA-256")
+            FileInputStream(tmpFile).use { fis ->
+                val buf = ByteArray(64 * 1024)
+                var r: Int
+                while (fis.read(buf).also { r = it } != -1) {
+                    md.update(buf, 0, r)
+                }
+            }
+            val computedHash = md.digest().joinToString("") { "%02x".format(it) }
+
+            if (!computedHash.equals(doneSha256, ignoreCase = true) || !computedHash.equals(expectedSha256, ignoreCase = true)) {
+                tmpFile.delete()
+                connection.sendEncrypted("""{"type":"error","code":"HASH_MISMATCH","detail":"Computed $computedHash != $doneSha256"}""")
+                _status.value = "failed"
+                throw IllegalStateException("HASH_MISMATCH: Computed hash does not match expected")
+            }
+
+            receivedSha256 = computedHash
+
+            // Save to Downloads via MediaStore (Android 10+) or Environment.DIRECTORY_DOWNLOADS
+            val finalUri = saveToDownloads(tmpFile, fileName)
+            tmpFile.delete()
+
+            savedFileUri = finalUri
+            _status.value = "done"
+            _progress.value = 100.0
+
+            finalUri
+        } finally {
+            try { raf.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun saveToDownloads(srcFile: File, displayName: String): Uri {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val contentValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
+                ?: throw IllegalStateException("Failed to create MediaStore entry")
+            resolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(srcFile).use { it.copyTo(out) }
+            }
+            uri
+        } else {
+            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            downloadsDir.mkdirs()
+            val dest = File(downloadsDir, displayName)
+            FileInputStream(srcFile).use { input ->
+                FileOutputStream(dest).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            FileProvider.getUriForFile(context, "local.gripdrop.android.fileprovider", dest)
+        }
+    }
+}
