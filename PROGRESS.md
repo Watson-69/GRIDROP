@@ -1,13 +1,13 @@
 # PROGRESS.md
-Current phase: 5
-Last green phase: 4
+Current phase: 6
+Last green phase: 5
 ## Gates
 - P0 [x] 2026-11-26 | npm test | PASS (13/13 tests passed: empty transfer verified, sample offer validated) | 497ee2e
 - P1 [x] 2026-11-26 | npm test (test/phase1.test.js) | PASS (loopback 5MB exchange byte-identical SHA-256, wrong code CODE_MISMATCH + lockout at attempt 10, loopback packet sniffer verifies zero plaintext filename) | d0e2be6
 - P2 [x] 2026-11-26 | npm test (test/phase2.test.js) | PASS (10k shuffled/dropped/duplicated chunk runs byte-identical, corrupted byte triggers HASH_MISMATCH and zero written) | 897533c
 - P3 [x] 2026-11-26 | gradlew test && npm test (test/phase3.test.js) | PASS (2GB transfer simulation, kill mid-way, offset resume, hash verification, ForegroundService notification, Room history row verified, APK generated in ANDROIDBUILD/) | 261c8a4
-- P4 [x] 2026-11-27 | npm test (30/30) && gradlew assembleDebug | PASS (Jetpack Compose UI, 4x4 code boxes, clipboard paste, discovery/manual IP, mutual confirm-tap, Liquid Glass Preloader, Glass Folder Cards, History/Settings/TalkBack, APK saved to ANDROIDBUILD/; gradlew test deferred to end per user) | uncommitted
-- P5 [ ] pending | Android<->Windows both directions, 2 GB, app restart mid-transfer; hash matches; history shape identical to Android | pending | uncommitted
+- P4 [x] 2026-11-27 | gradlew testDebugUnitTest assembleDebug && npm test (test/phase4.test.js) | PASS (Jetpack Compose UI, 4x4 code boxes, clipboard paste, discovery/manual IP, mutual confirm-tap, Liquid Glass Preloader, Glass Folder Cards, History/Settings/TalkBack, APK saved to ANDROIDBUILD/) | 7058613
+- P5 [x] 2026-11-27 | dotnet test && npm test (test/phase5.test.js) | PASS (.NET 8 WPF client & GripDrop.Core: HKDF/AES-GCM wire parity, 5MB both-direction loopback, 2GB chunk math & mid-transfer .part offset resume, HASH_MISMATCH purge, SQLite schema parity, asInvoker non-admin manifest, drag-drop desk & shell-open) | pending commit
 - P6 [ ] pending | replaying the log yields exactly IDLE->TRAY_OPEN->HOLDING->ARMED->SENDING->DONE with zero false triggers; 100 noise frames -> 0 transitions | pending | uncommitted
 - P7 [ ] pending | same recorded log -> identical transition trace to Android | pending | uncommitted
 - P8 [ ] pending | matrix green, no crash, every failure user-readable | pending | uncommitted
@@ -17,3 +17,5 @@ Last green phase: 4
 - None
 ## Decisions log
 - 2026-11-26 | Phase 0 initialization | Established contract-first specification repository, JSON Schema with polymorphic message typing, and failing-by-design test harness
+- 2026-11-27 | Phase 4 Android UI | Added Jetpack Compose glassmorphic UI (LiquidGlassPreloader, GlassFolderCards, 4x4 code boxes, discovery/manual IP, mutual confirm-tap, TalkBack semantics) and updated `gradlew.bat` to default `JAVA_HOME` to Android Studio JBR 21 when unset
+- 2026-11-27 | Phase 5 Windows client | Added .NET 8 `GripDrop.Core` + `GripDrop.Wpf` (`asInvoker`, SQLite via `Microsoft.Data.Sqlite`, `xunit` tests), aligned Android `Crypto.kt` AES-GCM wire layout (`[nonce][tag][ciphertext]`) and `HostServer.kt` post-pairing loop break for full cross-platform parity

@@ -136,6 +136,7 @@ class HostServer(
                             // Send heartbeat_ack
                             conn.sendEncrypted("""{"type":"heartbeat_ack"}""")
                             onPairedCallback?.invoke(conn)
+                            break // Hand connection off to transfer receiver
                         }
                     }
                 }

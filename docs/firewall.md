@@ -14,7 +14,7 @@ GripDrop requires local peer-to-peer communication across your local area networ
 ---
 
 ## 2. Windows Defender Firewall Settings
-When running GripDrop on Windows for the first time, Windows Defender Firewall may display a prompt asking for permission:
+GripDrop runs purely as a standard user (`asInvoker` manifest — **no administrator rights required**). When running GripDrop on Windows for the first time, Windows Defender Firewall may display a prompt asking for permission:
 - Ensure **Private networks, such as home or work network** is checked.
 - Public networks may be left unchecked unless transferring on public hotspots.
 

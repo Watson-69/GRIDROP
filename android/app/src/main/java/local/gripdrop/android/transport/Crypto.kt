@@ -82,27 +82,35 @@ object Crypto {
 
     /**
      * Packs an encrypted wire frame:
-     * [4-byte total payload length][12-byte nonce][16-byte tag + ciphertext]
+     * [4-byte total payload length][12-byte nonce][16-byte tag][N-byte ciphertext]
      */
     fun packEncryptedFrame(plaintext: ByteArray, key: ByteArray, role: Int, counter: Long): ByteArray {
         val nonce = createNonce(role, counter)
         val ciphertextWithTag = encrypt(plaintext, key, nonce)
+        val ciphertextLen = ciphertextWithTag.size - TAG_LEN
         val payloadLen = NONCE_LEN + ciphertextWithTag.size
 
         val frame = ByteBuffer.allocate(4 + payloadLen)
         frame.putInt(payloadLen)
         frame.put(nonce)
-        frame.put(ciphertextWithTag)
+        // Reorder JCE [ciphertext][tag] -> wire [tag][ciphertext] to match Node.js & Windows
+        frame.put(ciphertextWithTag, ciphertextLen, TAG_LEN)
+        frame.put(ciphertextWithTag, 0, ciphertextLen)
         return frame.array()
     }
 
     /**
-     * Unpacks and decrypts an encrypted wire frame.
+     * Unpacks and decrypts an encrypted wire frame:
+     * Expects [12-byte nonce][16-byte tag][N-byte ciphertext]
      */
     fun unpackEncryptedFrame(framePayload: ByteArray, key: ByteArray): ByteArray {
         require(framePayload.size >= NONCE_LEN + TAG_LEN) { "Frame payload too short for AES-GCM" }
         val nonce = framePayload.copyOfRange(0, NONCE_LEN)
-        val ciphertextWithTag = framePayload.copyOfRange(NONCE_LEN, framePayload.size)
+        val ciphertextLen = framePayload.size - NONCE_LEN - TAG_LEN
+        val ciphertextWithTag = ByteArray(ciphertextLen + TAG_LEN)
+        // Reorder wire [tag][ciphertext] -> JCE [ciphertext][tag]
+        System.arraycopy(framePayload, NONCE_LEN + TAG_LEN, ciphertextWithTag, 0, ciphertextLen)
+        System.arraycopy(framePayload, NONCE_LEN, ciphertextWithTag, ciphertextLen, TAG_LEN)
         return decrypt(ciphertextWithTag, key, nonce)
     }
 

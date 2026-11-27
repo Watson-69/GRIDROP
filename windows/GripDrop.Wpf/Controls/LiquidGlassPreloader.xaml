@@ -1,0 +1,95 @@
+<UserControl x:Class="GripDrop.Wpf.Controls.LiquidGlassPreloader"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{StaticResource GlassBgBrush}"
+             MouseLeftButtonDown="OnSkipClicked"
+             Cursor="Hand">
+    <Grid>
+        <!-- Expanding Liquid Ripple Ring -->
+        <Ellipse x:Name="RippleRing"
+                 Width="260" Height="260"
+                 StrokeThickness="2"
+                 Opacity="0"
+                 RenderTransformOrigin="0.5,0.5">
+            <Ellipse.Stroke>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#8038BDF8" Offset="0" />
+                    <GradientStop Color="#60A855F7" Offset="0.5" />
+                    <GradientStop Color="#40F59E0B" Offset="1" />
+                </LinearGradientBrush>
+            </Ellipse.Stroke>
+            <Ellipse.RenderTransform>
+                <ScaleTransform x:Name="RippleScale" ScaleX="0.3" ScaleY="0.3" />
+            </Ellipse.RenderTransform>
+        </Ellipse>
+
+        <!-- Central Squircle / Droplet with Chromatic Dispersion Rim -->
+        <Border x:Name="SquircleGlass"
+                Width="160" Height="160"
+                CornerRadius="42"
+                BorderThickness="2"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="SquircleScale" ScaleX="0.25" ScaleY="0.25" />
+                    <TranslateTransform x:Name="SquircleTranslate" Y="-120" />
+                </TransformGroup>
+            </Border.RenderTransform>
+            <Border.BorderBrush>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#FF38BDF8" Offset="0" />
+                    <GradientStop Color="#FFA855F7" Offset="0.5" />
+                    <GradientStop Color="#FFF59E0B" Offset="1" />
+                </LinearGradientBrush>
+            </Border.BorderBrush>
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#AA334155" Offset="0" />
+                    <GradientStop Color="#661E293B" Offset="1" />
+                </LinearGradientBrush>
+            </Border.Background>
+
+            <Grid ClipToBounds="True">
+                <!-- 45-degree Specular Sheen -->
+                <Rectangle x:Name="SpecularSheen"
+                           Width="40" Height="240"
+                           Opacity="0"
+                           RenderTransformOrigin="0.5,0.5">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#00FFFFFF" Offset="0" />
+                            <GradientStop Color="#77FFFFFF" Offset="0.5" />
+                            <GradientStop Color="#00FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                    <Rectangle.RenderTransform>
+                        <TransformGroup>
+                            <RotateTransform Angle="35" />
+                            <TranslateTransform x:Name="SheenTransform" X="-180" />
+                        </TransformGroup>
+                    </Rectangle.RenderTransform>
+                </Rectangle>
+
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="💧" FontSize="34" HorizontalAlignment="Center" />
+                    <TextBlock Text="GripDrop"
+                               Foreground="{StaticResource GlassTextPrimaryBrush}"
+                               FontSize="18" FontWeight="Bold"
+                               Margin="0,8,0,0"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="LAN P2P"
+                               Foreground="{StaticResource GlassAccentCyanBrush}"
+                               FontSize="10" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <TextBlock Text="Click anywhere to skip"
+                   Foreground="{StaticResource GlassTextTertiaryBrush}"
+                   FontSize="12"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Bottom"
+                   Margin="0,0,0,28" />
+    </Grid>
+</UserControl>
