@@ -315,7 +315,9 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }
+                            },
+                            completedTransfersCount = allTransfers.count { it.status.equals("done", ignoreCase = true) },
+                            onReplayPreloader = { showPreloader = true }
                         )
                     }
 

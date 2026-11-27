@@ -148,6 +148,11 @@ public partial class MainWindow : Window
             DeskTray.SetPreset(preset);
     }
 
+    private void OnReplayPreloaderClicked(object sender, RoutedEventArgs e)
+    {
+        Preloader.Replay();
+    }
+
     // =========================================================================
     // HOST MODE
     // =========================================================================
@@ -535,6 +540,10 @@ public partial class MainWindow : Window
     private async Task RefreshHistoryAsync()
     {
         _allHistory = await _historyRepo.GetAllAsync();
+        if (CompletedCountText != null)
+        {
+            CompletedCountText.Text = _allHistory.Count.ToString();
+        }
         ApplyHistoryFilters();
     }
 

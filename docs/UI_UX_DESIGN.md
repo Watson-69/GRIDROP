@@ -59,3 +59,14 @@ The Glass Folder Card UI directly binds to the GripDrop gesture engine:
 - **Close Fist $\rightarrow$ `HOLDING`:** Grabbing a file card pulls it out of the folder pocket with a tactile lift animation. The card follows the hand anchor point (LERP $\alpha = 0.25$) with a soft drop shadow.
 - **Move to Peer $\rightarrow$ `ARMED`:** Hovering over the peer chip activates a glowing frosted ring.
 - **Open Palm $\rightarrow$ `SENDING`:** The card releases into the peer target with a spring flight curve.
+
+---
+
+## 5. Unified Halo-Droplet Identity & Spatial Ring Inspiration
+- **Shared App Icon = Preloader Artwork:**
+  - Both Android (`ic_launcher_foreground.xml` / `GripDropAppLogo`) and Windows (`Assets/GripDrop.ico` / `Controls/GripDropLogo.xaml`) share the exact **Halo-Droplet Squircle** mark: smoked obsidian glass (`#0A0E17`–`#111827`), chromatic cyan-violet-amber perimeter, tilted orbital arc (`#38BDF8`–`#A855F7`), and glowing central liquid droplet with specular crescent.
+  - Both startup `LiquidGlassPreloader` views display this exact App Icon centerpiece accompanied by a rising serif `"GripDrop."` wordmark, atmospheric radial sky bloom, rolling `000%`–`100%` mechanical odometer, and `"Replay ↺"` trigger in the header.
+- **Halo Ring Spatial Tray (`GlassFolderCards`):**
+  - Open pocket cards orbit in perspective along a curved horizontal ring with z-index depth scaling, slow idle turn, and horizontal drag/swipe-to-spin with velocity inertia while keeping click selection, file drop, and gesture bindings active.
+- **Editorial Telemetry Bar:**
+  - Displays accented inline copy (`directly`, `encrypted`) alongside live transfer metrics (`4 STREAMS`, `512K CHUNK SIZE`, `COMPLETED` transfer count).

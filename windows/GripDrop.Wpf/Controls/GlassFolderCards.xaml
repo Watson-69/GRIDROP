@@ -31,8 +31,14 @@
             </Grid>
         </Border>
 
-        <!-- LAYER 2: Nested Fanning File Sheets -->
-        <Grid x:Name="FileCardsCanvas" Margin="34,12,34,115" />
+        <!-- LAYER 2: Halo Ring Spatial Orbiting File Sheets -->
+        <Grid x:Name="FileCardsCanvas"
+              Margin="24,10,24,115"
+              Background="Transparent"
+              MouseLeftButtonDown="OnOrbitMouseDown"
+              MouseMove="OnOrbitMouseMove"
+              MouseLeftButtonUp="OnOrbitMouseUp"
+              MouseLeave="OnOrbitMouseLeave" />
 
         <!-- Empty Hint -->
         <TextBlock x:Name="EmptyHintText"

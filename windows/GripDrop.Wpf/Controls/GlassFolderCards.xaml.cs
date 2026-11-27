@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 public sealed record DeskFileItem(string FilePath, string FileName, long SizeBytes, string Extension)
 {
@@ -19,9 +20,26 @@ public sealed record DeskFileItem(string FilePath, string FileName, long SizeByt
 
 public partial class GlassFolderCards : UserControl
 {
+    private sealed record CardVisual(
+        Border Card,
+        DeskFileItem Item,
+        int Index,
+        ScaleTransform Scale,
+        RotateTransform Rotate,
+        TranslateTransform Translate);
+
     private readonly List<DeskFileItem> _files = new();
+    private readonly List<CardVisual> _cardVisuals = new();
+    private readonly DispatcherTimer _orbitTimer;
+
     private bool _isOpen = true;
     private string? _selectedPath;
+    private double _orbitAngleDeg;
+    private double _orbitVelocityDeg;
+    private bool _isDraggingOrbit;
+    private bool _dragMoved;
+    private double _dragStartX;
+    private double _lastDragX;
 
     public event Action<DeskFileItem>? FileSelected;
     public event Action? AddFileRequested;
@@ -32,7 +50,21 @@ public partial class GlassFolderCards : UserControl
     public GlassFolderCards()
     {
         InitializeComponent();
+        _orbitTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _orbitTimer.Tick += OnOrbitTick;
+        Loaded += (_, _) => _orbitTimer.Start();
+        Unloaded += (_, _) => _orbitTimer.Stop();
         RefreshCards();
+    }
+
+    private void OnOrbitTick(object? sender, EventArgs e)
+    {
+        if (!_isOpen || _files.Count <= 1 || _isDraggingOrbit) return;
+
+        _orbitAngleDeg = (_orbitAngleDeg + 0.14 + _orbitVelocityDeg) % 360.0;
+        _orbitVelocityDeg *= 0.92;
+        if (Math.Abs(_orbitVelocityDeg) < 0.01) _orbitVelocityDeg = 0.0;
+        UpdateOrbitTransforms();
     }
 
     public void SetPreset(string presetName)
@@ -78,25 +110,27 @@ public partial class GlassFolderCards : UserControl
     private void RefreshCards()
     {
         FileCardsCanvas.Children.Clear();
+        _cardVisuals.Clear();
         EmptyHintText.Visibility = _files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        string stateLabel = _isOpen ? "Open" : "Closed";
-        TrayCountText.Text = $"{_files.Count} {(_files.Count == 1 ? "file" : "files")} • {stateLabel} • Drop files onto window";
+        string stateLabel = _isOpen ? "Halo Orbit" : "Tucked";
+        string dragHint = _files.Count > 1 && _isOpen ? " • Drag to spin" : " • Drop files onto window";
+        TrayCountText.Text = $"{_files.Count} {(_files.Count == 1 ? "file" : "files")} • {stateLabel}{dragHint}";
 
         int n = _files.Count;
         for (int i = 0; i < n; i++)
         {
             var file = _files[i];
-            double slot = n > 1 ? (2.0 * i / (n - 1)) - 1.0 : 0.0;
-            double dx = _isOpen ? slot * 36.0 : slot * 8.0;
-            double dy = _isOpen ? -16.0 + Math.Abs(slot) * 10.0 : 42.0;
-            double angle = _isOpen ? slot * 5.0 : 0.0;
             bool isSelected = file.FilePath == _selectedPath;
+
+            var scaleTransform = new ScaleTransform(1.0, 1.0);
+            var rotateTransform = new RotateTransform(0.0);
+            var translateTransform = new TranslateTransform(0.0, 0.0);
 
             var card = new Border
             {
-                Width = 260,
-                Height = 148,
+                Width = 248,
+                Height = 144,
                 CornerRadius = new CornerRadius(14),
                 BorderThickness = new Thickness(isSelected ? 2 : 1),
                 BorderBrush = isSelected
@@ -108,13 +142,14 @@ public partial class GlassFolderCards : UserControl
                     90),
                 Padding = new Thickness(14),
                 Cursor = Cursors.Hand,
-                RenderTransformOrigin = new Point(0.5, 1.0),
+                RenderTransformOrigin = new Point(0.5, 0.8),
                 RenderTransform = new TransformGroup
                 {
                     Children = new TransformCollection
                     {
-                        new RotateTransform(angle),
-                        new TranslateTransform(dx, dy)
+                        scaleTransform,
+                        rotateTransform,
+                        translateTransform
                     }
                 }
             };
@@ -160,8 +195,9 @@ public partial class GlassFolderCards : UserControl
             stack.Children.Add(infoPanel);
 
             card.Child = stack;
-            card.MouseLeftButtonDown += (_, args) =>
+            card.MouseLeftButtonUp += (_, args) =>
             {
+                if (_dragMoved) return;
                 args.Handled = true;
                 _selectedPath = file.FilePath;
                 RefreshCards();
@@ -169,6 +205,104 @@ public partial class GlassFolderCards : UserControl
             };
 
             FileCardsCanvas.Children.Add(card);
+            _cardVisuals.Add(new CardVisual(card, file, i, scaleTransform, rotateTransform, translateTransform));
+        }
+
+        UpdateOrbitTransforms();
+    }
+
+    private void UpdateOrbitTransforms()
+    {
+        int n = _cardVisuals.Count;
+        if (n == 0) return;
+
+        double spacingDeg = 360.0 / Math.Max(n, 4);
+
+        foreach (var cv in _cardVisuals)
+        {
+            bool isSelected = cv.Item.FilePath == _selectedPath;
+
+            if (n == 1)
+            {
+                cv.Scale.ScaleX = _isOpen ? 1.0 : 0.96;
+                cv.Scale.ScaleY = _isOpen ? 1.0 : 0.96;
+                cv.Rotate.Angle = 0.0;
+                cv.Translate.X = 0.0;
+                cv.Translate.Y = _isOpen ? -16.0 : 42.0;
+                cv.Card.Opacity = 1.0;
+                Panel.SetZIndex(cv.Card, 100);
+                continue;
+            }
+
+            if (!_isOpen)
+            {
+                double slot = (2.0 * cv.Index / (n - 1)) - 1.0;
+                cv.Scale.ScaleX = 0.94;
+                cv.Scale.ScaleY = 0.94;
+                cv.Rotate.Angle = 0.0;
+                cv.Translate.X = slot * 8.0;
+                cv.Translate.Y = 42.0;
+                cv.Card.Opacity = 0.90;
+                Panel.SetZIndex(cv.Card, cv.Index);
+                continue;
+            }
+
+            double deg = (cv.Index * spacingDeg + _orbitAngleDeg) % 360.0;
+            if (deg > 180.0) deg -= 360.0;
+            if (deg < -180.0) deg += 360.0;
+
+            double rad = deg * Math.PI / 180.0;
+            double depth = Math.Cos(rad);      // +1 = front center, -1 = far back
+            double sinA = Math.Sin(rad);       // -1 = left, +1 = right
+            double depthNorm = (depth + 1.0) * 0.5;
+
+            cv.Translate.X = sinA * 136.0;
+            cv.Translate.Y = -20.0 + (1.0 - depthNorm) * 28.0;
+            double scale = 0.74 + 0.26 * depthNorm;
+            cv.Scale.ScaleX = scale;
+            cv.Scale.ScaleY = scale;
+            cv.Rotate.Angle = sinA * 5.5;
+            cv.Card.Opacity = 0.35 + 0.65 * depthNorm;
+            Panel.SetZIndex(cv.Card, (int)Math.Round(depthNorm * 100.0) + (isSelected ? 4 : 0));
+        }
+    }
+
+    private void OnOrbitMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isOpen || _files.Count <= 1) return;
+        _isDraggingOrbit = true;
+        _dragMoved = false;
+        _dragStartX = e.GetPosition(FileCardsCanvas).X;
+        _lastDragX = _dragStartX;
+        FileCardsCanvas.CaptureMouse();
+    }
+
+    private void OnOrbitMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isDraggingOrbit) return;
+        double x = e.GetPosition(FileCardsCanvas).X;
+        if (Math.Abs(x - _dragStartX) > 6.0) _dragMoved = true;
+
+        double dx = x - _lastDragX;
+        _lastDragX = x;
+        _orbitVelocityDeg = dx * 0.45;
+        _orbitAngleDeg = (_orbitAngleDeg + _orbitVelocityDeg) % 360.0;
+        UpdateOrbitTransforms();
+    }
+
+    private void OnOrbitMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isDraggingOrbit) return;
+        _isDraggingOrbit = false;
+        FileCardsCanvas.ReleaseMouseCapture();
+    }
+
+    private void OnOrbitMouseLeave(object sender, MouseEventArgs e)
+    {
+        if (_isDraggingOrbit)
+        {
+            _isDraggingOrbit = false;
+            FileCardsCanvas.ReleaseMouseCapture();
         }
     }
 

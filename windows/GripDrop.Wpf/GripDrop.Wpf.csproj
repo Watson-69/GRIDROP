@@ -6,8 +6,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\GripDrop.ico</ApplicationIcon>
     <AssemblyName>GripDrop</AssemblyName>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\GripDrop.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\GripDrop.Core\GripDrop.Core.csproj" />

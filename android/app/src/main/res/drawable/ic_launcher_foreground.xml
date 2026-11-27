@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer Chromatic Halo Ring -->
+    <path
+        android:pathData="M54,20 A34,34 0 1,1 53.99,20 Z"
+        android:strokeWidth="3.2"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="20"
+                android:startY="20"
+                android:endX="88"
+                android:endY="88"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF38BDF8" />
+                <item android:offset="0.5" android:color="#FFA855F7" />
+                <item android:offset="1.0" android:color="#FFF59E0B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Orbital Halo Tilt Ring -->
+    <path
+        android:pathData="M24,58 C24,47 84,41 84,54 C84,67 24,69 24,58 Z"
+        android:strokeWidth="2.0"
+        android:strokeColor="#AA38BDF8"
+        android:fillColor="#00000000" />
+
+    <!-- Central Liquid Glass Droplet -->
+    <path
+        android:pathData="M54,30 C54,30 70,50 70,61 C70,69.8 62.8,77 54,77 C45.2,77 38,69.8 38,61 C38,50 54,30 54,30 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="42"
+                android:startY="34"
+                android:endX="66"
+                android:endY="76"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFBAE6FD" />
+                <item android:offset="0.5" android:color="#FF38BDF8" />
+                <item android:offset="1.0" android:color="#FF6366F1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner Specular Sheen Crescent -->
+    <path
+        android:pathData="M48,47 C45,53 44,58 45.5,63"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:strokeColor="#CCFFFFFF"
+        android:fillColor="#00000000" />
+</vector>

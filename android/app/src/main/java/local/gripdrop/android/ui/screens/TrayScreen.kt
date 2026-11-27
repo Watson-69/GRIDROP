@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,7 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,6 +35,7 @@ import local.gripdrop.android.ui.components.ArtPreset
 import local.gripdrop.android.ui.components.FrostedGlassBox
 import local.gripdrop.android.ui.components.GestureDebugOverlay
 import local.gripdrop.android.ui.components.GlassFolderCards
+import local.gripdrop.android.ui.components.GripDropAppLogo
 import local.gripdrop.android.ui.components.TrayFile
 import local.gripdrop.android.ui.theme.*
 import kotlin.math.roundToInt
@@ -56,6 +63,8 @@ fun TrayScreen(
     gestureMisTriggers: List<MisTriggerLog> = emptyList(),
     gesturePipelineNotice: String? = null,
     onReplay30sLog: () -> Unit = {},
+    completedTransfersCount: Int = 0,
+    onReplayPreloader: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedPreset by remember { mutableStateOf(ArtPreset.GLACIER) }
@@ -76,22 +85,40 @@ fun TrayScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    text = "GripDrop",
-                    color = GlassTextPrimary,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Drop cards into peer targets",
-                    color = GlassTextSecondary,
-                    fontSize = 14.sp
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GripDropAppLogo(modifier = Modifier.size(34.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "GripDrop.",
+                        color = GlassTextPrimary,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Normal
+                    )
+                    Text(
+                        text = "Direct LAN • Spin tray or drop cards",
+                        color = GlassTextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
             }
 
-            // Paired Peer Chip
-            if (isPairedWithPeer) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onReplayPreloader,
+                    modifier = Modifier.semantics { contentDescription = "Replay intro animation" }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Replay,
+                        contentDescription = null,
+                        tint = GlassTextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                // Paired Peer Chip
+                if (isPairedWithPeer) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = GlassSuccess.copy(alpha = 0.2f),
@@ -153,9 +180,10 @@ fun TrayScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Glass Folder Cards (Three-layer interactive folder)
+        // Glass Folder Cards (Halo Ring Spatial Orbit + Three-layer frosted tray)
         GlassFolderCards(
             files = files,
+            selectedFileId = selectedFile?.id,
             isOpen = isTrayOpen,
             onToggleOpen = onToggleTray,
             onAddFile = onAddFile,
@@ -297,6 +325,53 @@ fun TrayScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Framed Editorial Footer + Telemetry Stats (inspired by Halo Ring Hero)
+        val streamsStat by androidx.compose.animation.core.animateIntAsState(targetValue = 4, label = "streams")
+        val chunkStat by androidx.compose.animation.core.animateIntAsState(targetValue = 512, label = "chunks")
+        val doneStat by androidx.compose.animation.core.animateIntAsState(targetValue = completedTransfersCount, label = "done")
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = buildAnnotatedString {
+                    append("Peer transfers run ")
+                    withStyle(SpanStyle(textDecoration = TextDecoration.Underline, color = GlassAccentCyan)) {
+                        append("directly")
+                    }
+                    append(" across LAN, ")
+                    withStyle(SpanStyle(textDecoration = TextDecoration.Underline, color = GlassAccentCyan)) {
+                        append("encrypted")
+                    }
+                    append(" with zero cloud.")
+                },
+                color = GlassTextSecondary,
+                fontFamily = FontFamily.Serif,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("$streamsStat", color = GlassTextPrimary, fontFamily = FontFamily.Serif, fontSize = 20.sp)
+                    Text("STREAMS", color = GlassTextTertiary, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                }
+                Column {
+                    Text("${chunkStat}K", color = GlassTextPrimary, fontFamily = FontFamily.Serif, fontSize = 20.sp)
+                    Text("CHUNK SIZE", color = GlassTextTertiary, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("$doneStat", color = GlassAccentCyan, fontFamily = FontFamily.Serif, fontSize = 20.sp)
+                    Text("COMPLETED", color = GlassTextTertiary, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                }
+            }
+        }
     }
 }
