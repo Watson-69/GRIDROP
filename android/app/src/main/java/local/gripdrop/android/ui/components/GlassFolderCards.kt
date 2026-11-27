@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -28,11 +29,14 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,10 +79,10 @@ enum class ArtPreset(val colors: List<Color>, val displayName: String) {
 }
 
 /**
- * Spatial Glass Folder Cards with:
- * - GPU-smooth 550ms chromatic preset gradient morphing + drifting radial glow orb
- * - VSync frame-locked (withFrameNanos) Halo Ring orbit with zero idle CPU wakeups
- * - Compact 242dp height when empty, smoothly expanding to 356dp when staged files arrive
+ * Refined Spatial Drop Stage & Halo Orbit Pocket:
+ * - Intentional charcoal dropzone with subtle 550ms chromatic ambient wash on preset switch
+ * - Compact 194dp height when empty so all telemetry cards sit comfortably above the fold
+ * - VSync frame-locked Halo Ring orbit with zero idle CPU usage
  */
 @Composable
 fun GlassFolderCards(
@@ -99,21 +103,20 @@ fun GlassFolderCards(
     val c2 by animateColorAsState(preset.colors[2], tween(560, easing = morphEase), label = "art2")
     val c3 by animateColorAsState(preset.colors[3], tween(560, easing = morphEase), label = "art3")
 
-    // Organic orb drift angle on preset change
     val orbPhase by animateFloatAsState(
-        targetValue = preset.ordinal * 0.9f,
-        animationSpec = tween(700, easing = morphEase),
+        targetValue = preset.ordinal * 0.95f,
+        animationSpec = tween(680, easing = morphEase),
         label = "orbPhase"
     )
 
     val containerHeight by animateDpAsState(
-        targetValue = if (files.isEmpty()) 242.dp else 356.dp,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 340f),
+        targetValue = if (files.isEmpty()) 198.dp else 326.dp,
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 340f),
         label = "containerHeight"
     )
     val backdropHeight by animateDpAsState(
-        targetValue = if (files.isEmpty()) 224.dp else 312.dp,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 340f),
+        targetValue = if (files.isEmpty()) 188.dp else 292.dp,
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 340f),
         label = "backdropHeight"
     )
 
@@ -127,7 +130,6 @@ fun GlassFolderCards(
     var dragVelocity by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
 
-    // VSync-aligned frame loop only runs when actually orbiting or decaying velocity
     val needsMotion = isOpen && !isDragging && (files.size > 1 || abs(dragVelocity) > 0.0002f)
     LaunchedEffect(needsMotion) {
         if (!needsMotion) return@LaunchedEffect
@@ -165,7 +167,7 @@ fun GlassFolderCards(
             },
         contentAlignment = Alignment.BottomCenter
     ) {
-        // LAYER 1: SMOOTH CHROMATIC LIQUID ART BACKDROP (cached GPU brushes)
+        // LAYER 1: SUBTLE AMBIENT STUDIO STAGE BACKDROP
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -174,43 +176,57 @@ fun GlassFolderCards(
                 .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
                 .drawWithCache {
                     val bgBrush = Brush.linearGradient(
-                        colors = listOf(c0, c1, c2, c3),
+                        colors = listOf(c0, c1, c3),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height)
                     )
-                    val orbX = size.width * (0.5f + 0.22f * cos(orbPhase.toDouble()).toFloat())
-                    val orbY = size.height * (0.28f + 0.1f * sin(orbPhase.toDouble()).toFloat())
+                    val orbX = size.width * (0.5f + 0.24f * cos(orbPhase.toDouble()).toFloat())
+                    val orbY = size.height * (0.3f + 0.08f * sin(orbPhase.toDouble()).toFloat())
                     val orbBrush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.25f),
-                            c2.copy(alpha = 0.18f),
+                            c2.copy(alpha = 0.38f),
+                            c1.copy(alpha = 0.16f),
                             Color.Transparent
                         ),
                         center = Offset(orbX, orbY),
-                        radius = size.width * 0.62f
+                        radius = size.width * 0.58f
                     )
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
                     onDrawBehind {
                         drawRect(brush = bgBrush)
-                        drawCircle(brush = orbBrush, center = Offset(orbX, orbY), radius = size.width * 0.62f)
+                        drawCircle(brush = orbBrush, center = Offset(orbX, orbY), radius = size.width * 0.58f)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.10f),
+                            radius = size.minDimension * 0.34f,
+                            center = Offset(size.width * 0.5f, size.height * 0.34f),
+                            style = Stroke(width = 1.dp.toPx(), pathEffect = dashEffect)
+                        )
                     }
                 }
         )
 
-        // LAYER 2: HALO RING ORBITING FILE SHEETS
+        // LAYER 2: EMPTY STAGING PROMPT OR HALO RING ORBIT CARDS
         if (files.isEmpty()) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .fillMaxWidth(0.9f)
-                    .height(100.dp)
-                    .padding(bottom = 112.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 114.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(c2)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Ring is empty — tap + to stage files into orbit",
-                    color = Color(0xFFE8E4DC).copy(alpha = 0.9f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    text = "Stage empty — tap + to queue files for LAN drop",
+                    color = Color(0xFFF1EFEA).copy(alpha = 0.82f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         } else {
@@ -221,12 +237,12 @@ fun GlassFolderCards(
                 val cosT = cos(theta.toDouble()).toFloat()
 
                 val isSelected = file.id == selectedFileId
-                val orbitX = sinT * 108f * fanProgress
-                val orbitY = (-104f - cosT * 18f) * fanProgress - (if (isSelected) 10f else 0f)
-                val perspectiveScale = (0.72f + 0.28f * ((cosT + 1f) / 2f)) * (0.85f + 0.15f * fanProgress)
-                val perspectiveAlpha = (0.45f + 0.55f * ((cosT + 1f) / 2f))
-                val rotationYDeg = -sinT * 24f * fanProgress
-                val tiltZ = sinT * 4.5f * fanProgress
+                val orbitX = sinT * 104f * fanProgress
+                val orbitY = (-96f - cosT * 16f) * fanProgress - (if (isSelected) 8f else 0f)
+                val perspectiveScale = (0.74f + 0.26f * ((cosT + 1f) / 2f)) * (0.86f + 0.14f * fanProgress)
+                val perspectiveAlpha = (0.5f + 0.5f * ((cosT + 1f) / 2f))
+                val rotationYDeg = -sinT * 22f * fanProgress
+                val tiltZ = sinT * 4f * fanProgress
 
                 Box(
                     modifier = Modifier
@@ -238,15 +254,15 @@ fun GlassFolderCards(
                             scaleY = perspectiveScale
                             rotationY = rotationYDeg
                             rotationZ = tiltZ
-                            alpha = if (isOpen) perspectiveAlpha else 0.7f
+                            alpha = if (isOpen) perspectiveAlpha else 0.75f
                             cameraDistance = 14f * density
                         }
-                        .width(206.dp)
-                        .height(164.dp)
+                        .width(204.dp)
+                        .height(152.dp)
                         .clip(RoundedCornerShape(tokens.cardRadius))
                         .background(tokens.surfaceElevated)
                         .border(
-                            BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) tokens.accent else tokens.border),
+                            BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) tokens.accent else tokens.border),
                             RoundedCornerShape(tokens.cardRadius)
                         )
                         .clickable { onSelectFile(file) }
@@ -263,6 +279,7 @@ fun GlassFolderCards(
                                 Text(
                                     text = file.mime.substringAfterLast("/").uppercase().take(5),
                                     color = tokens.accent,
+                                    fontFamily = FontFamily.Monospace,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -272,7 +289,7 @@ fun GlassFolderCards(
                                 imageVector = file.icon,
                                 contentDescription = null,
                                 tint = if (isSelected) tokens.accent else tokens.fgSecondary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
 
@@ -281,24 +298,29 @@ fun GlassFolderCards(
                                 text = file.name,
                                 color = tokens.fg,
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(text = file.formattedSize, color = tokens.fgTertiary, fontSize = 12.sp)
+                            Text(
+                                text = file.formattedSize,
+                                color = tokens.fgTertiary,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            )
                         }
                     }
                 }
             }
         }
 
-        // LAYER 3: ARCHITECTURAL FRONT POCKET
+        // LAYER 3: RESTRAINED CHARCOAL FRONT POCKET + HIGH-CONTRAST + CTA
         Box(
             modifier = Modifier
                 .zIndex(5f)
                 .fillMaxWidth()
-                .height(108.dp)
+                .height(94.dp)
                 .clip(RoundedCornerShape(tokens.cardRadius))
                 .background(tokens.surface)
                 .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
@@ -306,7 +328,7 @@ fun GlassFolderCards(
                 .semantics {
                     contentDescription = "GripDrop Halo Tray, ${files.size} files, ${if (isOpen) "Open" else "Closed"}, tap to toggle or drag horizontally to spin"
                 }
-                .padding(horizontal = 18.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxSize(),
@@ -314,17 +336,33 @@ fun GlassFolderCards(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = null,
-                        tint = tokens.accent,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(tokens.controlRadius))
+                            .background(tokens.surfaceElevated)
+                            .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.controlRadius)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = null,
+                            tint = tokens.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(text = "GRIPDROP POCKET", color = tokens.fg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            text = "${files.size} ${if (files.size == 1) "file" else "files"} • ${if (isOpen) "Drag ring to spin" else "Tap to orbit"}",
+                            text = "GRIPDROP POCKET",
+                            color = tokens.fg,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.6.sp
+                        )
+                        Text(
+                            text = if (files.isEmpty()) "0 files • Ready for transfer"
+                            else "${files.size} ${if (files.size == 1) "file" else "files"} • ${if (isOpen) "Drag to orbit" else "Tap to expand"}",
                             color = tokens.fgSecondary,
                             fontSize = 12.sp
                         )
@@ -336,10 +374,10 @@ fun GlassFolderCards(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(tokens.controlRadius))
-                        .background(tokens.accent)
+                        .background(tokens.ctaBg)
                         .semantics { contentDescription = "Add file to tray via system picker" }
                 ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = tokens.onAccent)
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = tokens.ctaFg)
                 }
             }
         }

@@ -63,8 +63,19 @@ object PairingQrUtils {
     fun getLocalIpv4Address(): String? {
         return try {
             val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                .filter { ni ->
+                    val name = ni.name.lowercase()
+                    ni.isUp && !ni.isLoopback && !ni.isVirtual &&
+                        listOf("tun", "tap", "ppp", "docker", "veth", "rmnet", "dummy").none { name.contains(it) }
+                }
+                .sortedByDescending { ni ->
+                    val n = ni.name.lowercase()
+                    when {
+                        n.startsWith("wlan") || n.startsWith("wl") || n.startsWith("eth") -> 2
+                        else -> 0
+                    }
+                }
             interfaces
-                .filter { it.isUp && !it.isLoopback }
                 .flatMap { it.inetAddresses.toList() }
                 .filterIsInstance<Inet4Address>()
                 .firstOrNull { !it.isLoopbackAddress && it.isSiteLocalAddress }

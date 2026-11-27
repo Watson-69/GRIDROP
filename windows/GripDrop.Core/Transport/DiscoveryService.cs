@@ -99,9 +99,48 @@ public sealed class DiscoveryService : IDisposable
         }
     }
 
+    private static List<IPEndPoint> GetBroadcastEndpoints(int port)
+    {
+        var endpoints = new List<IPEndPoint>();
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up ||
+                    ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                    continue;
+
+                string desc = $"{ni.Name} {ni.Description}";
+                if (desc.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) ||
+                    desc.Contains("WSL", StringComparison.OrdinalIgnoreCase) ||
+                    desc.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
+                    desc.Contains("VMware", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(ua.Address))
+                        continue;
+
+                    byte[] ipBytes = ua.Address.GetAddressBytes();
+                    byte[]? maskBytes = ua.IPv4Mask?.GetAddressBytes();
+                    if (maskBytes != null && maskBytes.Length == 4)
+                    {
+                        byte[] bcast = new byte[4];
+                        for (int i = 0; i < 4; i++) bcast[i] = (byte)(ipBytes[i] | ~maskBytes[i]);
+                        endpoints.Add(new IPEndPoint(new IPAddress(bcast), port));
+                    }
+                }
+            }
+        }
+        catch { }
+
+        endpoints.Add(new IPEndPoint(IPAddress.Broadcast, port));
+        return endpoints.Distinct().ToList();
+    }
+
     private async Task BroadcastLoopAsync(CancellationToken ct)
     {
-        var endpoint = new IPEndPoint(IPAddress.Broadcast, DiscoveryPort);
         while (!ct.IsCancellationRequested && _udpClient != null)
         {
             try
@@ -113,12 +152,16 @@ public sealed class DiscoveryService : IDisposable
                     fingerprint = Fingerprint
                 });
                 byte[] data = Encoding.UTF8.GetBytes(payload);
-                await _udpClient.SendAsync(data, data.Length, endpoint).ConfigureAwait(false);
+                foreach (var ep in GetBroadcastEndpoints(DiscoveryPort))
+                {
+                    try { await _udpClient.SendAsync(data, data.Length, ep).ConfigureAwait(false); }
+                    catch { }
+                }
             }
             catch (OperationCanceledException) { break; }
             catch { }
 
-            try { await Task.Delay(2000, ct).ConfigureAwait(false); }
+            try { await Task.Delay(1500, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
         }
     }

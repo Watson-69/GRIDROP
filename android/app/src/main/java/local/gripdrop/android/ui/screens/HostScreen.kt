@@ -118,7 +118,7 @@ fun HostScreen(
                     Spacer(modifier = Modifier.height(18.dp))
                     Button(
                         onClick = onStartHost,
-                        colors = ButtonDefaults.buttonColors(containerColor = tokens.accent),
+                        colors = ButtonDefaults.buttonColors(containerColor = tokens.ctaBg),
                         shape = RoundedCornerShape(tokens.controlRadius),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -127,7 +127,7 @@ fun HostScreen(
                     ) {
                         Text(
                             text = "Start Hosting →",
-                            color = tokens.onAccent,
+                            color = tokens.ctaFg,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
@@ -175,7 +175,7 @@ fun HostScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                         Button(
                             onClick = onSelectFileToSend,
-                            colors = ButtonDefaults.buttonColors(containerColor = tokens.accent),
+                            colors = ButtonDefaults.buttonColors(containerColor = tokens.ctaBg),
                             shape = RoundedCornerShape(tokens.controlRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -184,7 +184,7 @@ fun HostScreen(
                         ) {
                             Text(
                                 text = "Send File to Peer →",
-                                color = tokens.onAccent,
+                                color = tokens.ctaFg,
                                 fontWeight = FontWeight.Bold
                             )
                         }

@@ -39,8 +39,27 @@ public sealed class JoinerClient : IDisposable
         Func<string, string, Task<bool>>? confirmHostAsync = null,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(HostIp))
+            throw new ArgumentException("Target Host IP is empty. Select a discovered peer or enter its LAN IP.");
+
         var tcp = new TcpClient();
-        await tcp.ConnectAsync(HostIp, HostPort, ct).ConfigureAwait(false);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(6));
+        try
+        {
+            await tcp.ConnectAsync(HostIp.Trim(), HostPort, timeoutCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            tcp.Dispose();
+            throw new TimeoutException($"Host {HostIp}:{HostPort} did not respond within 6s. Confirm Host Mode is running and port {HostPort} is reachable on LAN.");
+        }
+        catch (SocketException sex)
+        {
+            tcp.Dispose();
+            throw new SocketException(sex.ErrorCode);
+        }
+
         var conn = new SocketConnection(tcp, CryptoService.RoleJoiner);
         Connection = conn;
 

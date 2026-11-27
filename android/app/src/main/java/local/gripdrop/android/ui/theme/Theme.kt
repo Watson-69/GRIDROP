@@ -22,7 +22,7 @@ fun GripDropTheme(
         OvercutThemeMode.SIGNAL -> SignalBlueTokens
     }
 
-    val spec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 280)
+    val spec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 260)
     val animatedTokens = GripDropTokens(
         mode = themeMode,
         bg = animateColorAsState(target.bg, spec, label = "bg").value,
@@ -33,6 +33,8 @@ fun GripDropTheme(
         fgTertiary = animateColorAsState(target.fgTertiary, spec, label = "fgTertiary").value,
         accent = animateColorAsState(target.accent, spec, label = "accent").value,
         onAccent = animateColorAsState(target.onAccent, spec, label = "onAccent").value,
+        ctaBg = animateColorAsState(target.ctaBg, spec, label = "ctaBg").value,
+        ctaFg = animateColorAsState(target.ctaFg, spec, label = "ctaFg").value,
         border = animateColorAsState(target.border, spec, label = "border").value,
         rule = animateColorAsState(target.rule, spec, label = "rule").value,
         success = animateColorAsState(target.success, spec, label = "success").value,

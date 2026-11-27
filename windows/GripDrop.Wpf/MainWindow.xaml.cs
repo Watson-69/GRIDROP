@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         if (App.LoopbackMode)
         {
             LoopbackBadge.Visibility = Visibility.Visible;
+            JoinIpBox.Text = "127.0.0.1";
         }
 
         DiscoveredPeersList.ItemsSource = _discoveredPeers;
@@ -87,6 +88,11 @@ public partial class MainWindow : Window
                 {
                     _discoveredPeers.Add(peer);
                     NoPeersHint.Visibility = Visibility.Collapsed;
+                    if (string.IsNullOrWhiteSpace(JoinIpBox.Text))
+                    {
+                        JoinIpBox.Text = peer.Ip;
+                        JoinPortBox.Text = peer.Port.ToString();
+                    }
                 }
             });
         };
@@ -233,10 +239,12 @@ public partial class MainWindow : Window
                 res["GlassBgBrush"] = BrushOf("#FFE8E4DC");
                 res["GlassSurfaceBrush"] = BrushOf("#FFDFDBD2");
                 res["GlassSurfaceElevatedBrush"] = BrushOf("#FFD4CFC4");
-                res["GlassBorderBrush"] = BrushOf("#FFB5AFA3");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF0032FF");
-                res["GlassAccentTextBrush"] = BrushOf("#FF0032FF");
-                res["GlassOnAccentBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassBorderBrush"] = BrushOf("#FFC3BDB1");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF2554E8");
+                res["GlassAccentTextBrush"] = BrushOf("#FF2554E8");
+                res["GlassOnAccentBrush"] = BrushOf("#FFF8FAFC");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FF111112");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FFE8E4DC");
                 res["GlassRuleBrush"] = BrushOf("#FF111112");
                 res["GlassTextPrimaryBrush"] = BrushOf("#FF111112");
                 res["GlassTextSecondaryBrush"] = BrushOf("#FF4B4944");
@@ -245,33 +253,37 @@ public partial class MainWindow : Window
                 break;
 
             case "Signal":
-                res["GlassBgBrush"] = BrushOf("#FF0032FF");
-                res["GlassSurfaceBrush"] = BrushOf("#FF0029D6");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF0021B0");
-                res["GlassBorderBrush"] = BrushOf("#FF3B66FF");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF111112");
-                res["GlassAccentTextBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassOnAccentBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassRuleBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FFC8D4FF");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FF93ACFF");
+                res["GlassBgBrush"] = BrushOf("#FF0F1E46");
+                res["GlassSurfaceBrush"] = BrushOf("#FF16285A");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF1E3470");
+                res["GlassBorderBrush"] = BrushOf("#FF2C468C");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF60A5FA");
+                res["GlassAccentTextBrush"] = BrushOf("#FF60A5FA");
+                res["GlassOnAccentBrush"] = BrushOf("#FF0B132B");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFF1EFEA");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF0F1E46");
+                res["GlassRuleBrush"] = BrushOf("#FF3E5EB0");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFF1EFEA");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FFBAC8F0");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF889EDB");
                 res["GlassSuccessBrush"] = BrushOf("#FF34D399");
                 break;
 
-            default: // Graphite Dark
-                res["GlassBgBrush"] = BrushOf("#FF111112");
-                res["GlassSurfaceBrush"] = BrushOf("#FF18181A");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF222226");
-                res["GlassBorderBrush"] = BrushOf("#FF2C2C30");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF0032FF");
-                res["GlassAccentTextBrush"] = BrushOf("#FF4C74FF");
-                res["GlassOnAccentBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassRuleBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FFA6A29A");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FF706D67");
-                res["GlassSuccessBrush"] = BrushOf("#FF10B981");
+            default: // Graphite Charcoal Dark
+                res["GlassBgBrush"] = BrushOf("#FF0B0C0F");
+                res["GlassSurfaceBrush"] = BrushOf("#FF13151A");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF1B1E26");
+                res["GlassBorderBrush"] = BrushOf("#FF252934");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF4F7DF3");
+                res["GlassAccentTextBrush"] = BrushOf("#FF4F7DF3");
+                res["GlassOnAccentBrush"] = BrushOf("#FFF1EFEA");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFF1EFEA");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF0B0C0F");
+                res["GlassRuleBrush"] = BrushOf("#FF2B303D");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFF1EFEA");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF9CA3AF");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF6B7280");
+                res["GlassSuccessBrush"] = BrushOf("#FF22C55E");
                 break;
         }
         UpdateActiveNavHighlight(_currentView);
@@ -593,13 +605,28 @@ public partial class MainWindow : Window
 
     private async void OnConnectJoinClicked(object sender, RoutedEventArgs e)
     {
+        JoinErrorCard.Visibility = Visibility.Collapsed;
         string ip = JoinIpBox.Text.Trim();
-        if (!int.TryParse(JoinPortBox.Text.Trim(), out int port)) port = HostServer.DefaultPort;
+        if (string.IsNullOrWhiteSpace(ip))
+        {
+            JoinErrorTitle.Text = "No host IP selected";
+            JoinErrorMessage.Text = "Select a discovered peer from the list on the left, paste a gripdrop:// link, or enter the host's LAN IPv4 address.";
+            JoinErrorTechDetail.Text = "Target Host IP was blank.";
+            JoinErrorCard.Visibility = Visibility.Visible;
+            JoinIpBox.Focus();
+            return;
+        }
+
+        if (!int.TryParse(JoinPortBox.Text.Trim(), out int port) || port < 1 || port > 65535)
+            port = HostServer.DefaultPort;
         string code = (JoinCode0.Text + JoinCode1.Text + JoinCode2.Text + JoinCode3.Text).Trim();
 
         if (code.Length != 16)
         {
-            ShowProtocolError("CODE_MISMATCH", "Please enter all 16 digits across the 4 boxes.");
+            JoinErrorTitle.Text = "Incomplete 16-digit key";
+            JoinErrorMessage.Text = "Enter or paste all 16 digits across the 4 boxes before connecting.";
+            JoinErrorTechDetail.Text = $"Code length={code.Length}/16";
+            JoinErrorCard.Visibility = Visibility.Visible;
             return;
         }
 
@@ -625,11 +652,37 @@ public partial class MainWindow : Window
         catch (ProtocolException pex)
         {
             ShowProtocolError(pex.ErrorCode, pex.Message);
-            JoinStatusText.Text = pex.Message;
+            JoinStatusText.Text = "";
+            JoinErrorTitle.Text = pex.ErrorCode == "CODE_MISMATCH" ? "Incorrect 16-digit key" : $"Protocol error ({pex.ErrorCode})";
+            JoinErrorMessage.Text = pex.Message;
+            JoinErrorTechDetail.Text = pex.ToString();
+            JoinErrorCard.Visibility = Visibility.Visible;
+        }
+        catch (System.Net.Sockets.SocketException sex)
+        {
+            JoinStatusText.Text = "";
+            JoinErrorTitle.Text = "Couldn't reach host on LAN";
+            JoinErrorMessage.Text = (ip == "127.0.0.1" || ip == "::1")
+                ? $"Refused on localhost ({ip}:{port}). To connect to another device, select it in Discovered Peers or enter its Wi-Fi IPv4."
+                : $"Couldn't connect to {ip}:{port}. Check that Host Mode is running and firewall allows TCP port {port}.";
+            JoinErrorTechDetail.Text = $"{sex.SocketErrorCode}: {sex.Message}";
+            JoinErrorCard.Visibility = Visibility.Visible;
+        }
+        catch (TimeoutException tex)
+        {
+            JoinStatusText.Text = "";
+            JoinErrorTitle.Text = "Connection timed out";
+            JoinErrorMessage.Text = tex.Message;
+            JoinErrorTechDetail.Text = tex.ToString();
+            JoinErrorCard.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
         {
-            JoinStatusText.Text = $"Connection error: {ex.Message}";
+            JoinStatusText.Text = "";
+            JoinErrorTitle.Text = "Connection error";
+            JoinErrorMessage.Text = ex.Message;
+            JoinErrorTechDetail.Text = ex.ToString();
+            JoinErrorCard.Visibility = Visibility.Visible;
         }
         finally
         {

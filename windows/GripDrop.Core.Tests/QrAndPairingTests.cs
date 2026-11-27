@@ -51,4 +51,11 @@ public sealed class QrAndPairingTests
         Assert.True(matrix[6, 8]);     // Horizontal timing dark
         Assert.False(matrix[6, 9]);    // Horizontal timing light
     }
+
+    [Fact]
+    public async Task JoinerClient_BlankHostIpThrowsArgumentExceptionInsteadOfLoopback()
+    {
+        using var joiner = new JoinerClient("   ", 52821);
+        await Assert.ThrowsAsync<ArgumentException>(() => joiner.ConnectAndHandshakeAsync());
+    }
 }

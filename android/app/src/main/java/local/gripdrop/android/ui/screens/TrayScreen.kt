@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,9 +40,9 @@ import local.gripdrop.android.ui.theme.LocalGripDropTokens
 import kotlin.math.roundToInt
 
 /**
- * Desk / Tray Screen (Overcut-inspired Bento stack for Mobile):
- * - Interactive Halo Ring spatial file pocket + Art Preset selector (>=48dp targets)
- * - 2-column Bento telemetry tiles (04 Streams, 512K Chunk, Completed count, Port 52821)
+ * Desk / Tray Screen:
+ * - Restrained charcoal aesthetic, compact drop stage fitting all 4 telemetry cards above the fold
+ * - Smooth animated Art Preset pills & Halo Ring spatial file pocket
  */
 @Composable
 fun TrayScreen(
@@ -77,9 +78,8 @@ fun TrayScreen(
             .verticalScroll(scrollState),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Top section meta + Peer badge
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -97,17 +97,17 @@ fun TrayScreen(
                 Text(
                     text = "Drop Workspace",
                     color = tokens.fg,
-                    fontSize = 24.sp,
+                    fontSize = 23.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp
+                    letterSpacing = (-0.6).sp
                 )
             }
 
             if (isPairedWithPeer) {
                 Surface(
                     shape = RoundedCornerShape(tokens.controlRadius),
-                    color = tokens.success.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, tokens.success.copy(alpha = 0.55f))
+                    color = tokens.success.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, tokens.success.copy(alpha = 0.45f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -132,10 +132,10 @@ fun TrayScreen(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
-        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
-        Spacer(modifier = Modifier.height(14.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(tokens.rule))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Art Preset Selector (animated container/text morph + 44dp touch targets)
+        // Disciplined Segmented Preset Pills (animated charcoal / cobalt indicator, zero harsh neon blue)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -143,18 +143,18 @@ fun TrayScreen(
             ArtPreset.values().forEach { preset ->
                 val isSelected = selectedPreset == preset
                 val pillBg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isSelected) tokens.accent else tokens.surface,
-                    animationSpec = androidx.compose.animation.core.tween(260),
+                    targetValue = if (isSelected) tokens.surfaceElevated else tokens.surface,
+                    animationSpec = androidx.compose.animation.core.tween(240),
                     label = "presetBg_${preset.name}"
                 )
                 val pillFg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isSelected) tokens.onAccent else tokens.fgSecondary,
-                    animationSpec = androidx.compose.animation.core.tween(260),
+                    targetValue = if (isSelected) tokens.fg else tokens.fgSecondary,
+                    animationSpec = androidx.compose.animation.core.tween(240),
                     label = "presetFg_${preset.name}"
                 )
                 val pillBorder by androidx.compose.animation.animateColorAsState(
                     targetValue = if (isSelected) tokens.accent else tokens.border,
-                    animationSpec = androidx.compose.animation.core.tween(260),
+                    animationSpec = androidx.compose.animation.core.tween(240),
                     label = "presetBorder_${preset.name}"
                 )
                 Button(
@@ -162,23 +162,32 @@ fun TrayScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = pillBg),
                     border = BorderStroke(1.dp, pillBorder),
                     shape = RoundedCornerShape(tokens.controlRadius),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 42.dp)
                 ) {
-                    Text(
-                        text = preset.displayName,
-                        color = pillFg,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(preset.colors[2])
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = preset.displayName,
+                            color = pillFg,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         GlassFolderCards(
             files = files,
@@ -190,7 +199,7 @@ fun TrayScreen(
             preset = selectedPreset
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (selectedFile != null) {
             FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
@@ -217,19 +226,19 @@ fun TrayScreen(
                         fontSize = 11.sp
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Button(
                         onClick = onSendSelectedFile,
                         enabled = isPairedWithPeer,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = tokens.accent,
+                            containerColor = tokens.ctaBg,
                             disabledContainerColor = tokens.surfaceElevated
                         ),
                         shape = RoundedCornerShape(tokens.controlRadius),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(48.dp)
                             .semantics {
                                 contentDescription = if (isPairedWithPeer) {
                                     "Send ${selectedFile.name} to $pairedPeerName"
@@ -241,20 +250,20 @@ fun TrayScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = null,
-                            tint = if (isPairedWithPeer) tokens.onAccent else tokens.fgTertiary,
-                            modifier = Modifier.size(18.dp)
+                            tint = if (isPairedWithPeer) tokens.ctaFg else tokens.fgTertiary,
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isPairedWithPeer) "Send Card to Peer →" else "Pair with Peer to Send",
-                            color = if (isPairedWithPeer) tokens.onAccent else tokens.fgTertiary,
+                            color = if (isPairedWithPeer) tokens.ctaFg else tokens.fgTertiary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
         if (gestureEnabled) {
@@ -262,10 +271,10 @@ fun TrayScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(88.dp)
+                        .height(84.dp)
                         .clip(RoundedCornerShape(tokens.cardRadius))
-                        .background(if (gestureState == GestureState.ARMED) tokens.accent.copy(alpha = 0.2f) else tokens.surface)
-                        .border(BorderStroke(1.5.dp, if (gestureState == GestureState.ARMED) tokens.accent else tokens.border), RoundedCornerShape(tokens.cardRadius)),
+                        .background(if (gestureState == GestureState.ARMED) tokens.accent.copy(alpha = 0.16f) else tokens.surface)
+                        .border(BorderStroke(1.dp, if (gestureState == GestureState.ARMED) tokens.accent else tokens.border), RoundedCornerShape(tokens.cardRadius)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -285,18 +294,18 @@ fun TrayScreen(
                             }
                             .size(width = 76.dp, height = 28.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(tokens.accent),
+                            .background(tokens.ctaBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = selectedFile?.name?.take(8) ?: "Card",
-                            color = tokens.onAccent,
+                            color = tokens.ctaFg,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             GestureDebugOverlay(
@@ -307,10 +316,10 @@ fun TrayScreen(
                 pipelineNotice = gesturePipelineNotice,
                 onReplay30sLog = onReplay30sLog
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
-        // Stacked 2x2 Bento Telemetry Grid matching Laptop Workspace
+        // Compact 2x2 Bento Telemetry Grid (fits cleanly above the fold)
         val streamsStat by androidx.compose.animation.core.animateIntAsState(targetValue = 4, label = "streams")
         val chunkStat by androidx.compose.animation.core.animateIntAsState(targetValue = 512, label = "chunks")
         val doneStat by androidx.compose.animation.core.animateIntAsState(targetValue = completedTransfersCount, label = "done")
@@ -325,9 +334,17 @@ fun TrayScreen(
             BentoMetricTile(label = "LAN PORT", value = "52821", modifier = Modifier.weight(1f))
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(tokens.cardRadius))
+                .background(tokens.surface)
+                .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = buildAnnotatedString {
                     append("Peer transfers run ")
@@ -341,12 +358,12 @@ fun TrayScreen(
                     append(" with zero cloud.")
                 },
                 color = tokens.fgSecondary,
-                fontSize = 13.sp,
-                lineHeight = 19.sp
+                fontSize = 12.sp,
+                lineHeight = 17.sp
             )
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
@@ -363,7 +380,7 @@ private fun BentoMetricTile(
             .clip(RoundedCornerShape(tokens.cardRadius))
             .background(tokens.surface)
             .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
-            .padding(14.dp)
+            .padding(horizontal = 14.dp, vertical = 11.dp)
     ) {
         Text(
             text = label,
@@ -373,12 +390,12 @@ private fun BentoMetricTile(
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = value,
             color = if (highlight) tokens.accent else tokens.fg,
             fontFamily = FontFamily.Monospace,
-            fontSize = 22.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold
         )
     }

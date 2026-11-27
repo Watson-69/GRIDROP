@@ -249,7 +249,7 @@ fun CodeDisplay4x4(
                         .size(136.dp)
                         .clip(RoundedCornerShape(tokens.controlRadius))
                         .background(Color(0xFFF8FAFC))
-                        .border(BorderStroke(1.5.dp, tokens.accent), RoundedCornerShape(tokens.controlRadius))
+                        .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.controlRadius))
                         .padding(6.dp),
                     contentAlignment = Alignment.Center
                 ) {

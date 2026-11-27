@@ -46,6 +46,7 @@ import local.gripdrop.android.gesture.*
 import local.gripdrop.android.model.TransferEntity
 import local.gripdrop.android.service.TransferForegroundService
 import local.gripdrop.android.transfer.TransferManager
+import local.gripdrop.android.transport.ConnectionDiagnosticException
 import local.gripdrop.android.transport.DiscoveredPeer
 import local.gripdrop.android.transport.Discovery
 import local.gripdrop.android.transport.HostServer
@@ -172,6 +173,7 @@ class MainActivity : ComponentActivity() {
         var isJoinerConnecting by remember { mutableStateOf(false) }
         var isJoinerPaired by remember { mutableStateOf(false) }
         var joinerStatusText by remember { mutableStateOf("") }
+        var joinerConnectionError by remember { mutableStateOf<ConnectionErrorUi?>(null) }
         var confirmHostData by remember { mutableStateOf<Pair<String, String>?>(null) }
         var joinerDecisionContinuation by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
@@ -210,11 +212,14 @@ class MainActivity : ComponentActivity() {
         var isTrayOpen by remember { mutableStateOf(true) }
         var selectedTrayFile by remember { mutableStateOf<TrayFile?>(null) }
 
-        // Listen for discovery peers
+        // Listen for discovery peers and auto-target sole host
         LaunchedEffect(Unit) {
             discovery?.peers?.collectLatest { peer ->
                 if (discoveredPeers.none { it.fingerprint == peer.fingerprint }) {
                     discoveredPeers.add(peer)
+                    if (selectedIp.isBlank()) {
+                        selectedIp = peer.ip
+                    }
                 }
             }
         }
@@ -347,9 +352,9 @@ class MainActivity : ComponentActivity() {
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = tokens.onAccent,
+                                    selectedIconColor = tokens.accent,
                                     selectedTextColor = tokens.fg,
-                                    indicatorColor = tokens.accent,
+                                    indicatorColor = tokens.surfaceElevated,
                                     unselectedIconColor = tokens.fgSecondary,
                                     unselectedTextColor = tokens.fgTertiary
                                 ),
@@ -548,6 +553,8 @@ class MainActivity : ComponentActivity() {
                             isConnecting = isJoinerConnecting,
                             isPaired = isJoinerPaired,
                             statusText = joinerStatusText,
+                            connectionError = joinerConnectionError,
+                            onDismissConnectionError = { joinerConnectionError = null },
                             confirmHostData = confirmHostData,
                             onConfirmHost = {
                                 joinerDecisionContinuation?.invoke(true)
@@ -561,6 +568,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onConnectAndJoin = { ip, port, code ->
                                 isJoinerConnecting = true
+                                joinerConnectionError = null
                                 joinerStatusText = "Connecting to $ip:$port..."
 
                                 lifecycleScope.launch(Dispatchers.IO) {
@@ -593,6 +601,7 @@ class MainActivity : ComponentActivity() {
                                             activeConn = conn
                                             pairedPeerName = joiner.hostName ?: "Host"
                                             joinerStatusText = "Authenticated and Paired with Host!"
+                                            joinerConnectionError = null
                                         }
 
                                         // Listen for incoming files
@@ -611,12 +620,35 @@ class MainActivity : ComponentActivity() {
                                                 transferBytesPerSec = 1024L * 1024L * 4L
                                             }
                                         )
+                                    } catch (e: ConnectionDiagnosticException) {
+                                        withContext(Dispatchers.Main) {
+                                            isJoinerConnecting = false
+                                            joinerStatusText = ""
+                                            joinerConnectionError = ConnectionErrorUi(
+                                                title = e.userTitle,
+                                                message = e.userMessage,
+                                                technicalDetail = e.technicalDetail
+                                            )
+                                        }
                                     } catch (e: Exception) {
                                         withContext(Dispatchers.Main) {
                                             isJoinerConnecting = false
-                                            joinerStatusText = "Error: ${e.message}"
-                                            activeErrorCode = if (e.message?.contains("CODE_MISMATCH") == true) "CODE_MISMATCH" else "JOIN_FAILED"
-                                            activeErrorDetail = e.message ?: "Authentication failed"
+                                            val rawMsg = e.message ?: "Authentication failed"
+                                            val title = if (rawMsg.contains("CODE_MISMATCH")) {
+                                                "Incorrect 16-digit key"
+                                            } else if (rawMsg.contains("RATE_LIMITED")) {
+                                                "Host locked out"
+                                            } else {
+                                                "Pairing failed"
+                                            }
+                                            joinerStatusText = ""
+                                            joinerConnectionError = ConnectionErrorUi(
+                                                title = title,
+                                                message = rawMsg,
+                                                technicalDetail = e.toString()
+                                            )
+                                            activeErrorCode = if (rawMsg.contains("CODE_MISMATCH")) "CODE_MISMATCH" else "JOIN_FAILED"
+                                            activeErrorDetail = rawMsg
                                         }
                                     } finally {
                                         TransferForegroundService.stopService(this@MainActivity)

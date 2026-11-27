@@ -15,12 +15,26 @@ public static class PairingPayload
     {
         try
         {
-            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != OperationalStatus.Up ||
-                    ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                    continue;
+            var candidates = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(ni =>
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up ||
+                        ni.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                        ni.NetworkInterfaceType == NetworkInterfaceType.Tunnel)
+                        return false;
 
+                    string desc = $"{ni.Name} {ni.Description}";
+                    return !desc.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) &&
+                           !desc.Contains("WSL", StringComparison.OrdinalIgnoreCase) &&
+                           !desc.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) &&
+                           !desc.Contains("VMware", StringComparison.OrdinalIgnoreCase) &&
+                           !desc.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase);
+                })
+                .OrderByDescending(ni => ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? 2 :
+                    ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet ? 1 : 0);
+
+            foreach (var ni in candidates)
+            {
                 var props = ni.GetIPProperties();
                 foreach (var ua in props.UnicastAddresses)
                 {

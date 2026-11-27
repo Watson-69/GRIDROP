@@ -194,7 +194,7 @@ fun CodeInput4x4(
             .border(
                 BorderStroke(
                     1.dp,
-                    if (totalDigits == 16) tokens.success else tokens.border
+                    if (totalDigits == 16) tokens.success.copy(alpha = 0.55f) else tokens.border
                 ),
                 RoundedCornerShape(tokens.cardRadius)
             )

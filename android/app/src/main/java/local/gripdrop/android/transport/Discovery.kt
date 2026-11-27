@@ -10,7 +10,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
 
 data class DiscoveredPeer(
     val name: String,
@@ -29,8 +32,28 @@ class Discovery(
     private var broadcastSocket: DatagramSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
 
-    private val _peers = MutableSharedFlow<DiscoveredPeer>(extraBufferCapacity = 10)
+    private val _peers = MutableSharedFlow<DiscoveredPeer>(extraBufferCapacity = 16)
     val peers = _peers.asSharedFlow()
+
+    private fun getBroadcastTargets(): List<InetAddress> {
+        val targets = linkedSetOf<InetAddress>()
+        try {
+            val ifaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            for (ni in ifaces) {
+                if (!ni.isUp || ni.isLoopback) continue
+                for (ifAddr in ni.interfaceAddresses) {
+                    val addr = ifAddr.address
+                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                        ifAddr.broadcast?.let { targets.add(it) }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        try {
+            targets.add(InetAddress.getByName("255.255.255.255"))
+        } catch (_: Exception) {}
+        return targets.toList()
+    }
 
     fun start(scope: CoroutineScope) {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -41,8 +64,10 @@ class Discovery(
 
         scope.launch(Dispatchers.IO) {
             try {
-                val socket = DatagramSocket(discoveryPort).apply {
+                val socket = DatagramSocket(null).apply {
+                    reuseAddress = true
                     broadcast = true
+                    bind(InetSocketAddress(discoveryPort))
                 }
                 broadcastSocket = socket
 
@@ -60,24 +85,27 @@ class Discovery(
                             if (fp != null && fp != fingerprint) {
                                 val name = json["name"]?.jsonPrimitive?.content ?: "Unknown"
                                 val port = json["port"]?.jsonPrimitive?.content?.toIntOrNull() ?: 52821
-                                val ip = packet.address.hostAddress ?: "127.0.0.1"
-                                _peers.tryEmit(DiscoveredPeer(name, ip, port, fp))
+                                val ip = packet.address.hostAddress?.substringBefore('%') ?: ""
+                                if (ip.isNotEmpty() && ip != "0.0.0.0") {
+                                    _peers.tryEmit(DiscoveredPeer(name, ip, port, fp))
+                                }
                             }
                         } catch (_: Exception) {}
                     }
                 }
 
-                // Periodic broadcaster job
+                // Periodic broadcaster job (subnet directed broadcast + 255.255.255.255)
                 launch {
-                    val broadcastAddr = InetAddress.getByName("255.255.255.255")
                     while (isActive && !socket.isClosed) {
-                        try {
-                            val msg = """{"name":"$deviceName","port":$tcpPort,"fingerprint":"$fingerprint"}"""
-                            val data = msg.toByteArray(Charsets.UTF_8)
-                            val packet = DatagramPacket(data, data.size, broadcastAddr, discoveryPort)
-                            socket.send(packet)
-                        } catch (_: Exception) {}
-                        delay(2000L)
+                        val msg = """{"name":"$deviceName","port":$tcpPort,"fingerprint":"$fingerprint"}"""
+                        val data = msg.toByteArray(Charsets.UTF_8)
+                        for (addr in getBroadcastTargets()) {
+                            try {
+                                val packet = DatagramPacket(data, data.size, addr, discoveryPort)
+                                socket.send(packet)
+                            } catch (_: Exception) {}
+                        }
+                        delay(1500L)
                     }
                 }
             } catch (_: Exception) {}
