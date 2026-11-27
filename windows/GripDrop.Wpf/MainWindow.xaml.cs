@@ -915,6 +915,8 @@ public partial class MainWindow : Window
 
     private void ApplyHistoryFilters()
     {
+        if (HistoryListBox == null) return;
+
         string search = HistorySearchBox?.Text?.Trim() ?? "";
         string mimeTag = (HistoryMimeFilter?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
 
