@@ -120,7 +120,7 @@ public sealed class ChunkReceiver
         OfferMessage? offer = null;
         while (offer == null)
         {
-            var msg = await _connection.ReceiveMessageAsync(ct).ConfigureAwait(false);
+            var msg = await _connection.ReceiveForReceiverAsync(ct).ConfigureAwait(false);
             if (msg is OfferMessage o) offer = o;
             else if (msg is HeartbeatMessage)
                 await _connection.SendEncryptedAsync(new HeartbeatAckMessage(), ct).ConfigureAwait(false);
@@ -181,7 +181,7 @@ public sealed class ChunkReceiver
 
             while (!ct.IsCancellationRequested)
             {
-                var msg = await _connection.ReceiveMessageAsync(ct).ConfigureAwait(false);
+                var msg = await _connection.ReceiveForReceiverAsync(ct).ConfigureAwait(false);
                 switch (msg)
                 {
                     case ChunkMessage chunk when chunk.FileId == offer.FileId:

@@ -11,7 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import local.gripdrop.android.transport.SocketConnection
-import java.io.InputStream
+import java.io.FileNotFoundException
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -43,13 +43,12 @@ class ChunkSender(
         private set
 
     init {
-        // Query SAF metadata
         contentResolver.query(fileUri, null, null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
                 if (nameIndex != -1) fileName = cursor.getString(nameIndex) ?: "file.bin"
-                if (sizeIndex != -1) fileSize = cursor.getLong(sizeIndex)
+                if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) fileSize = cursor.getLong(sizeIndex)
             }
         }
     }
@@ -57,67 +56,129 @@ class ChunkSender(
     suspend fun start(startOffset: Long = 0L): String = withContext(Dispatchers.IO) {
         _status.value = "sending"
 
-        // Compute SHA-256
+        // Compute SHA-256 & confirm exact byte size cleanly
         val md = MessageDigest.getInstance("SHA-256")
-        contentResolver.openInputStream(fileUri)?.use { stream ->
+        var measuredSize = 0L
+        val hashStream = contentResolver.openInputStream(fileUri)
+            ?: throw FileNotFoundException("Cannot open selected file URI: $fileUri")
+        hashStream.use { stream ->
             val buf = ByteArray(64 * 1024)
             var read: Int
             while (stream.read(buf).also { read = it } != -1) {
                 md.update(buf, 0, read)
+                measuredSize += read
             }
+        }
+        if (fileSize <= 0L && measuredSize > 0L) {
+            fileSize = measuredSize
         }
         fileSha256 = md.digest().joinToString("") { "%02x".format(it) }
 
-        val totalChunks = Math.ceil(fileSize.toDouble() / chunkSize).toInt()
+        val totalChunks = if (fileSize == 0L) 0 else Math.ceil(fileSize.toDouble() / chunkSize).toInt()
 
-        // 1. Send offer message
-        val offerMsg = """{"type":"offer","fileId":"$fileId","name":"$fileName","size":$fileSize,"mime":"application/octet-stream","sha256":"$fileSha256","chunks":$totalChunks}"""
+        // 1. Send safe JSON offer message
+        val offerMsg = buildJsonObject {
+            put("type", "offer")
+            put("fileId", fileId)
+            put("name", fileName)
+            put("size", fileSize)
+            put("mime", "application/octet-stream")
+            put("sha256", fileSha256)
+            put("chunks", totalChunks)
+        }.toString()
         connection.sendEncrypted(offerMsg)
 
-        // 2. Await accept
-        val acceptRaw = connection.receiveMessage()
-        val acceptJson = Json.parseToJsonElement(acceptRaw).jsonObject
-        val acceptType = acceptJson["type"]?.jsonPrimitive?.content
-
-        if (acceptType == "reject") {
-            _status.value = "failed"
-            throw IllegalStateException("Transfer rejected: ${acceptJson["reason"]?.jsonPrimitive?.content}")
-        }
-        require(acceptType == "accept") { "Expected accept, got $acceptType" }
-
-        // Start ack listening coroutine
-        val ackJob = launch {
-            while (isActive && ackedSeq.size < totalChunks && !isCancelled) {
-                try {
-                    val raw = connection.receiveMessage()
-                    val json = Json.parseToJsonElement(raw).jsonObject
-                    if (json["type"]?.jsonPrimitive?.content == "ack") {
-                        val seq = json["seq"]?.jsonPrimitive?.intOrNull ?: continue
-                        ackMutex.withLock {
-                            ackedSeq.add(seq)
-                            val pct = (ackedSeq.size.toDouble() / totalChunks.coerceAtLeast(1)) * 100.0
-                            _progress.value = pct
-                        }
-                    }
-                } catch (_: Exception) {
+        // 2. Await accept / resume / reject / error via demuxed sender channel
+        var effectiveStartOffset = startOffset
+        while (true) {
+            val rawResp = connection.receiveForSender()
+            val respJson = Json.parseToJsonElement(rawResp).jsonObject
+            when (val respType = respJson["type"]?.jsonPrimitive?.content) {
+                "accept" -> break
+                "resume" -> {
+                    effectiveStartOffset = respJson["offset"]?.jsonPrimitive?.longOrNull ?: startOffset
                     break
+                }
+                "reject" -> {
+                    _status.value = "failed"
+                    throw IllegalStateException("Peer rejected file: ${respJson["reason"]?.jsonPrimitive?.content ?: "Unknown reason"}")
+                }
+                "error" -> {
+                    _status.value = "failed"
+                    val code = respJson["code"]?.jsonPrimitive?.content ?: "ERROR"
+                    val detail = respJson["detail"]?.jsonPrimitive?.content ?: "Peer reported an error"
+                    throw IllegalStateException("$code: $detail")
+                }
+                else -> {
+                    _status.value = "failed"
+                    throw IllegalStateException("Unexpected response waiting for accept: $respType")
                 }
             }
         }
 
-        // 3. Stream chunks with 4 parallel sliding window
-        val startSeq = (startOffset / chunkSize).toInt()
+        if (totalChunks == 0) {
+            val doneMsg = buildJsonObject {
+                put("type", "done")
+                put("fileId", fileId)
+                put("sha256", fileSha256)
+            }.toString()
+            connection.sendEncrypted(doneMsg)
+            _progress.value = 100.0
+            _status.value = "done"
+            return@withContext fileSha256
+        }
+
+        val startSeq = (effectiveStartOffset / chunkSize).toInt()
+        val expectedAcks = totalChunks - startSeq
+
+        val ackJob = launch {
+            while (isActive && !isCancelled && !isPaused) {
+                val ackCount = ackMutex.withLock { ackedSeq.size }
+                if (ackCount >= expectedAcks) break
+
+                val raw = connection.receiveForSender()
+                val json = Json.parseToJsonElement(raw).jsonObject
+                when (json["type"]?.jsonPrimitive?.content) {
+                    "ack" -> {
+                        val seq = json["seq"]?.jsonPrimitive?.intOrNull ?: continue
+                        ackMutex.withLock {
+                            ackedSeq.add(seq)
+                            val pct = (ackedSeq.size.toDouble() / expectedAcks.coerceAtLeast(1)) * 100.0
+                            _progress.value = pct.coerceIn(0.0, 100.0)
+                        }
+                    }
+                    "error" -> {
+                        val code = json["code"]?.jsonPrimitive?.content ?: "ERROR"
+                        val detail = json["detail"]?.jsonPrimitive?.content ?: "Peer reported an error"
+                        throw IllegalStateException("$code: $detail")
+                    }
+                }
+            }
+        }
+
+        // 3. Stream chunks with 4-parallel sliding window
         var nextSeq = startSeq
         val inFlight = mutableSetOf<Int>()
 
-        contentResolver.openInputStream(fileUri)?.use { stream ->
-            // Skip to offset if resuming
-            if (startOffset > 0) {
-                stream.skip(startOffset)
+        val dataStream = contentResolver.openInputStream(fileUri)
+            ?: throw FileNotFoundException("Cannot reopen file URI for streaming: $fileUri")
+        dataStream.use { stream ->
+            if (effectiveStartOffset > 0) {
+                var remaining = effectiveStartOffset
+                while (remaining > 0) {
+                    val skipped = stream.skip(remaining)
+                    if (skipped <= 0) break
+                    remaining -= skipped
+                }
             }
 
-            while (ackedSeq.size < totalChunks && !isCancelled && !isPaused) {
-                // Dispatch up to 4 parallel chunks in flight
+            while (!isCancelled && !isPaused) {
+                val ackCount = ackMutex.withLock {
+                    inFlight.removeAll(ackedSeq)
+                    ackedSeq.size
+                }
+                if (ackCount >= expectedAcks) break
+
                 while (inFlight.size < 4 && nextSeq < totalChunks && !isCancelled && !isPaused) {
                     val seq = nextSeq++
                     val offset = seq.toLong() * chunkSize
@@ -134,25 +195,42 @@ class ChunkSender(
                     val base64Data = Base64.encodeToString(buffer, 0, readTotal, Base64.NO_WRAP)
                     inFlight.add(seq)
 
-                    connection.sendEncrypted(
-                        """{"type":"chunk","fileId":"$fileId","seq":$seq,"offset":$offset,"bytes":"$base64Data"}"""
-                    )
+                    val chunkMsg = buildJsonObject {
+                        put("type", "chunk")
+                        put("fileId", fileId)
+                        put("seq", seq)
+                        put("offset", offset)
+                        put("bytes", base64Data)
+                    }.toString()
+                    connection.sendEncrypted(chunkMsg)
                 }
 
                 delay(5)
-
-                // Clean acknowledged chunks from inFlight
-                ackMutex.withLock {
-                    inFlight.removeAll(ackedSeq)
-                }
             }
+        }
+
+        if (isCancelled) {
+            ackJob.cancel()
+            val cancelMsg = buildJsonObject {
+                put("type", "cancel")
+                put("fileId", fileId)
+            }.toString()
+            try { connection.sendEncrypted(cancelMsg) } catch (_: Exception) {}
+            _status.value = "failed"
+            throw IllegalStateException("Transfer cancelled")
         }
 
         ackJob.join()
 
         // 4. Send done message
-        connection.sendEncrypted("""{"type":"done","fileId":"$fileId","sha256":"$fileSha256"}""")
+        val doneMsg = buildJsonObject {
+            put("type", "done")
+            put("fileId", fileId)
+            put("sha256", fileSha256)
+        }.toString()
+        connection.sendEncrypted(doneMsg)
 
+        _progress.value = 100.0
         _status.value = "done"
         fileSha256
     }

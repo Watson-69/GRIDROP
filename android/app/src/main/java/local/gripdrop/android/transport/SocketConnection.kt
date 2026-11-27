@@ -1,9 +1,18 @@
 package local.gripdrop.android.transport
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.Socket
@@ -11,7 +20,8 @@ import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 
 /**
- * Manages length-prefixed stream framing, encryption, replay protection, and dispatch over a raw Socket.
+ * Manages length-prefixed stream framing, encryption, replay protection, and
+ * single-reader session demultiplexing so simultaneous send & receive never race on DataInputStream.
  */
 class SocketConnection(
     val socket: Socket,
@@ -20,16 +30,24 @@ class SocketConnection(
     private val inputStream = DataInputStream(socket.getInputStream())
     private val outputStream = DataOutputStream(socket.getOutputStream())
     private val sendMutex = Mutex()
+    private val recvMutex = Mutex()
 
     private var sessionKey: ByteArray? = null
     private var sendCounter = 1L
     private var lastRecvCounter = 0L
+
+    @Volatile
+    private var demuxActive = false
+    private var demuxJob: Job? = null
+    private val senderChannel = Channel<String>(Channel.UNLIMITED)
+    private val receiverChannel = Channel<String>(Channel.UNLIMITED)
 
     fun setSessionKey(key: ByteArray) {
         this.sessionKey = key
     }
 
     val isEncrypted: Boolean get() = sessionKey != null
+    val isConnected: Boolean get() = !socket.isClosed && socket.isConnected
 
     suspend fun sendPlain(json: String) = withContext(Dispatchers.IO) {
         val utf8 = json.toByteArray(StandardCharsets.UTF_8)
@@ -51,19 +69,24 @@ class SocketConnection(
     }
 
     suspend fun receiveMessage(): String = withContext(Dispatchers.IO) {
+        recvMutex.withLock {
+            readNextFrameLocked()
+        }
+    }
+
+    private fun readNextFrameLocked(): String {
         val payloadLen = inputStream.readInt()
         require(payloadLen in 1..32 * 1024 * 1024) { "Invalid frame length: $payloadLen" }
 
         val framePayload = ByteArray(payloadLen)
         inputStream.readFully(framePayload)
 
-        // If the payload starts with '{' (0x7B), it's plaintext JSON (e.g. handshake or unauthenticated error)
         if (framePayload.isNotEmpty() && framePayload[0] == 0x7B.toByte()) {
-            return@withContext String(framePayload, StandardCharsets.UTF_8)
+            return String(framePayload, StandardCharsets.UTF_8)
         }
 
         val key = sessionKey
-        if (key != null) {
+        return if (key != null) {
             val nonceBuf = ByteBuffer.wrap(framePayload, 0, Crypto.NONCE_LEN)
             val senderRole = nonceBuf.int
             val counter = nonceBuf.long
@@ -79,7 +102,57 @@ class SocketConnection(
         }
     }
 
+    /**
+     * Starts a single sequential reader loop after pairing completes, routing
+     * sender responses (accept/resume/reject/ack) and receiver frames (offer/chunk/done/cancel)
+     * into disjoint channels with zero stream corruption.
+     */
+    fun startSessionDemux(scope: CoroutineScope) {
+        if (demuxActive) return
+        demuxActive = true
+        demuxJob = scope.launch(Dispatchers.IO) {
+            try {
+                while (isActive && isConnected) {
+                    val raw = receiveMessage()
+                    val type = try {
+                        Json.parseToJsonElement(raw).jsonObject["type"]?.jsonPrimitive?.content
+                    } catch (_: Exception) {
+                        null
+                    }
+                    when (type) {
+                        "accept", "resume", "reject", "ack" -> senderChannel.trySend(raw)
+                        "offer", "chunk", "done", "cancel", "leave" -> receiverChannel.trySend(raw)
+                        "heartbeat" -> {
+                            try { sendEncrypted("""{"type":"heartbeat_ack"}""") } catch (_: Exception) {}
+                        }
+                        "heartbeat_ack" -> {}
+                        "error" -> {
+                            senderChannel.trySend(raw)
+                            receiverChannel.trySend(raw)
+                        }
+                        else -> receiverChannel.trySend(raw)
+                    }
+                }
+            } catch (ce: CancellationException) {
+                senderChannel.close(ce)
+                receiverChannel.close(ce)
+            } catch (e: Exception) {
+                senderChannel.close(e)
+                receiverChannel.close(e)
+            }
+        }
+    }
+
+    suspend fun receiveForSender(): String =
+        if (demuxActive) senderChannel.receive() else receiveMessage()
+
+    suspend fun receiveForReceiver(): String =
+        if (demuxActive) receiverChannel.receive() else receiveMessage()
+
     fun close() {
+        demuxJob?.cancel()
+        senderChannel.close()
+        receiverChannel.close()
         try {
             socket.close()
         } catch (_: Exception) {}

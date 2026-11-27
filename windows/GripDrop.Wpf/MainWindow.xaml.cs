@@ -720,6 +720,7 @@ public partial class MainWindow : Window
 
     private void SetPairedState(SocketConnection conn, string peerName)
     {
+        conn.StartSessionDemux();
         _activeConnection = conn;
         _pairedPeerName = peerName;
         PeerDot.Fill = (Brush)FindResource("GlassSuccessBrush");

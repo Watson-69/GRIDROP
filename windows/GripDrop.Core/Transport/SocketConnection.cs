@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using GripDrop.Core.Crypto;
 using GripDrop.Shared.Model;
 
@@ -22,6 +23,11 @@ public sealed class SocketConnection : IDisposable
     private long _sendCounter = 1L;
     private long _lastRecvCounter = 0L;
     private bool _disposed;
+
+    private bool _demuxActive;
+    private CancellationTokenSource? _demuxCts;
+    private readonly Channel<GripDropMessage> _senderChannel = Channel.CreateUnbounded<GripDropMessage>();
+    private readonly Channel<GripDropMessage> _receiverChannel = Channel.CreateUnbounded<GripDropMessage>();
 
     public int Role { get; }
     public bool IsEncrypted => _sessionKey != null;
@@ -140,6 +146,68 @@ public sealed class SocketConnection : IDisposable
         return DecodeMessageSafe(json);
     }
 
+    /// <summary>
+    /// Starts a single sequential background reader pump after pairing so concurrent
+    /// ChunkSender and ChunkReceiver tasks never deadlock or steal each other's frames.
+    /// </summary>
+    public void StartSessionDemux()
+    {
+        if (_demuxActive || _disposed) return;
+        _demuxActive = true;
+        _demuxCts = new CancellationTokenSource();
+        var ct = _demuxCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            Exception? fatal = null;
+            try
+            {
+                while (!ct.IsCancellationRequested && IsConnected)
+                {
+                    var msg = await ReceiveMessageAsync(ct).ConfigureAwait(false);
+                    if (msg == null) continue;
+
+                    switch (msg)
+                    {
+                        case AcceptMessage:
+                        case ResumeMessage:
+                        case RejectMessage:
+                        case AckMessage:
+                            _senderChannel.Writer.TryWrite(msg);
+                            break;
+                        case HeartbeatMessage:
+                            try { await SendEncryptedAsync(new HeartbeatAckMessage(), ct).ConfigureAwait(false); } catch { }
+                            break;
+                        case HeartbeatAckMessage:
+                            break;
+                        case ErrorMessage:
+                            _senderChannel.Writer.TryWrite(msg);
+                            _receiverChannel.Writer.TryWrite(msg);
+                            break;
+                        default:
+                            _receiverChannel.Writer.TryWrite(msg);
+                            break;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { fatal = ex; }
+            finally
+            {
+                _senderChannel.Writer.TryComplete(fatal);
+                _receiverChannel.Writer.TryComplete(fatal);
+            }
+        }, ct);
+    }
+
+    public async Task<GripDropMessage?> ReceiveForSenderAsync(CancellationToken ct = default) =>
+        _demuxActive ? await _senderChannel.Reader.ReadAsync(ct).ConfigureAwait(false)
+                     : await ReceiveMessageAsync(ct).ConfigureAwait(false);
+
+    public async Task<GripDropMessage?> ReceiveForReceiverAsync(CancellationToken ct = default) =>
+        _demuxActive ? await _receiverChannel.Reader.ReadAsync(ct).ConfigureAwait(false)
+                     : await ReceiveMessageAsync(ct).ConfigureAwait(false);
+
     public static GripDropMessage? DecodeMessageSafe(string json)
     {
         try
@@ -197,6 +265,10 @@ public sealed class SocketConnection : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        try { _demuxCts?.Cancel(); } catch { }
+        try { _demuxCts?.Dispose(); } catch { }
+        _senderChannel.Writer.TryComplete();
+        _receiverChannel.Writer.TryComplete();
         try { _stream.Dispose(); } catch { }
         try { _client.Dispose(); } catch { }
         _sendLock.Dispose();

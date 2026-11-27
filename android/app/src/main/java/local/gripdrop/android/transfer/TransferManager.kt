@@ -2,8 +2,11 @@ package local.gripdrop.android.transfer
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import local.gripdrop.android.db.GripDropDatabase
 import local.gripdrop.android.model.TransferEntity
 import local.gripdrop.android.transport.SocketConnection
@@ -25,7 +28,7 @@ class TransferManager(val context: Context) {
         uri: Uri,
         peerName: String,
         onProgress: (Double) -> Unit
-    ): TransferEntity {
+    ): TransferEntity = coroutineScope {
         val sender = ChunkSender(connection, context.contentResolver, uri)
         activeSender = sender
 
@@ -45,13 +48,27 @@ class TransferManager(val context: Context) {
         dao.insertOrUpdate(entity)
         _activeTransfer.value = entity
 
+        val progressJob = launch {
+            sender.progress.collectLatest { pct ->
+                onProgress(pct)
+            }
+        }
+
         try {
             val hash = sender.start()
-            val completed = entity.copy(status = "done", pct = 100.0, sha256 = hash)
+            progressJob.cancel()
+            onProgress(100.0)
+            val completed = entity.copy(
+                size = sender.fileSize,
+                status = "done",
+                pct = 100.0,
+                sha256 = hash
+            )
             dao.insertOrUpdate(completed)
             _activeTransfer.value = completed
-            return completed
+            completed
         } catch (e: Exception) {
+            progressJob.cancel()
             val failed = entity.copy(status = "failed")
             dao.insertOrUpdate(failed)
             _activeTransfer.value = failed
@@ -64,8 +81,9 @@ class TransferManager(val context: Context) {
     suspend fun receiveFile(
         connection: SocketConnection,
         peerName: String,
+        onOffer: ((fileName: String, fileSize: Long) -> Unit)? = null,
         onProgress: (Double) -> Unit
-    ): TransferEntity {
+    ): TransferEntity = coroutineScope {
         val receiver = ChunkReceiver(context, connection)
         activeReceiver = receiver
 
@@ -83,11 +101,21 @@ class TransferManager(val context: Context) {
             ts = System.currentTimeMillis(),
             path = ""
         )
-        dao.insertOrUpdate(entity)
-        _activeTransfer.value = entity
+
+        val progressJob = launch {
+            receiver.progress.collectLatest { pct ->
+                onProgress(pct)
+            }
+        }
 
         try {
-            val finalUri = receiver.startReceive()
+            val finalUri = receiver.startReceive { fileName, fileSize ->
+                entity = entity.copy(name = fileName, size = fileSize, status = "receiving")
+                onOffer?.invoke(fileName, fileSize)
+            }
+            progressJob.cancel()
+            dao.insertOrUpdate(entity)
+            onProgress(100.0)
             val completed = entity.copy(
                 status = "done",
                 pct = 100.0,
@@ -96,11 +124,14 @@ class TransferManager(val context: Context) {
             )
             dao.insertOrUpdate(completed)
             _activeTransfer.value = completed
-            return completed
+            completed
         } catch (e: Exception) {
-            val failed = entity.copy(status = "failed")
-            dao.insertOrUpdate(failed)
-            _activeTransfer.value = failed
+            progressJob.cancel()
+            if (entity.status == "receiving") {
+                val failed = entity.copy(status = "failed")
+                dao.insertOrUpdate(failed)
+                _activeTransfer.value = failed
+            }
             throw e
         } finally {
             activeReceiver = null

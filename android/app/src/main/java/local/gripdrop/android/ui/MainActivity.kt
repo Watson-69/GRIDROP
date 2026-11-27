@@ -397,31 +397,49 @@ class MainActivity : ComponentActivity() {
                                 if (file != null && conn != null) {
                                     currentTab = AppTab.TRANSFER
                                     isTransferActive = true
+                                    activeErrorCode = null
+                                    activeErrorDetail = null
                                     transferFileName = file.name
                                     transferDirection = "Sending"
+                                    transferPercent = 0.0
+                                    transferBytesDone = 0L
                                     transferBytesTotal = file.sizeBytes
+                                    transferBytesPerSec = 0L
 
-                                    TransferForegroundService.startService(this@MainActivity, "Sending ${file.name}")
+                                    try { TransferForegroundService.startService(this@MainActivity, "Sending ${file.name}") } catch (_: Exception) {}
 
                                     lifecycleScope.launch(Dispatchers.IO) {
+                                        val startedAtMs = System.currentTimeMillis()
                                         try {
                                             transferManager.sendFile(
                                                 connection = conn,
                                                 uri = Uri.parse(file.uriString),
                                                 peerName = pairedPeerName ?: "Peer",
                                                 onProgress = { pct ->
-                                                    transferPercent = pct
-                                                    transferBytesDone = (file.sizeBytes * (pct / 100.0)).toLong()
-                                                    transferBytesPerSec = 1024L * 1024L * 4L // Sliding window speed
+                                                    val done = (file.sizeBytes * (pct / 100.0)).toLong()
+                                                    val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
+                                                    val speed = (done / elapsedSec).toLong()
+                                                    runOnUiThread {
+                                                        transferPercent = pct
+                                                        transferBytesDone = done
+                                                        transferBytesPerSec = speed
+                                                        if (pct >= 100.0) isTransferActive = false
+                                                    }
                                                 }
                                             )
+                                            withContext(Dispatchers.Main) {
+                                                isTransferActive = false
+                                                transferPercent = 100.0
+                                                transferBytesDone = file.sizeBytes
+                                            }
                                         } catch (e: Exception) {
                                             withContext(Dispatchers.Main) {
+                                                isTransferActive = false
                                                 activeErrorCode = "TRANSFER_ERROR"
-                                                activeErrorDetail = e.message ?: "Transfer encountered an error"
+                                                activeErrorDetail = "${e.javaClass.simpleName}: ${e.message ?: "Stream interrupted"}"
                                             }
                                         } finally {
-                                            TransferForegroundService.stopService(this@MainActivity)
+                                            try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
                                         }
                                     }
                                 }
@@ -479,36 +497,60 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 host.onPairedCallback = { conn ->
+                                    conn.startSessionDemux(lifecycleScope)
                                     activeConn = conn
                                     isHostPaired = true
                                     pairedPeerName = "Joined Peer"
                                     hostStatusText = "Paired with peer! Ready to send or receive."
+                                    currentTab = AppTab.TRAY
 
-                                    // Listen for incoming files
+                                    // Background incoming-file listener via demuxed receiver channel
                                     lifecycleScope.launch(Dispatchers.IO) {
                                         try {
-                                            TransferForegroundService.startService(this@MainActivity, "Receiving file")
-                                            withContext(Dispatchers.Main) {
-                                                currentTab = AppTab.TRANSFER
-                                                isTransferActive = true
-                                                transferDirection = "Receiving"
-                                                transferFileName = "Incoming File"
+                                            while (conn.isConnected) {
+                                                var offeredSize = 0L
+                                                val startedAtMs = System.currentTimeMillis()
+                                                transferManager.receiveFile(
+                                                    connection = conn,
+                                                    peerName = pairedPeerName ?: "Peer",
+                                                    onOffer = { fileName, fileSize ->
+                                                        offeredSize = fileSize
+                                                        try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
+                                                        runOnUiThread {
+                                                            currentTab = AppTab.TRANSFER
+                                                            isTransferActive = true
+                                                            activeErrorCode = null
+                                                            activeErrorDetail = null
+                                                            transferDirection = "Receiving"
+                                                            transferFileName = fileName
+                                                            transferBytesTotal = fileSize
+                                                            transferBytesDone = 0L
+                                                            transferPercent = 0.0
+                                                        }
+                                                    },
+                                                    onProgress = { pct ->
+                                                        val done = (offeredSize * (pct / 100.0)).toLong()
+                                                        val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
+                                                        runOnUiThread {
+                                                            transferPercent = pct
+                                                            transferBytesDone = done
+                                                            transferBytesPerSec = (done / elapsedSec).toLong()
+                                                            if (pct >= 100.0) isTransferActive = false
+                                                        }
+                                                    }
+                                                )
+                                                try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
                                             }
-                                            transferManager.receiveFile(
-                                                connection = conn,
-                                                peerName = "Peer",
-                                                onProgress = { pct ->
-                                                    transferPercent = pct
-                                                    transferBytesPerSec = 1024L * 1024L * 4L
-                                                }
-                                            )
                                         } catch (e: Exception) {
                                             withContext(Dispatchers.Main) {
-                                                activeErrorCode = "RECEIVE_ERROR"
-                                                activeErrorDetail = e.message ?: "Failed receiving file"
+                                                isTransferActive = false
+                                                if (offeredSizeActiveOrNonEof(e)) {
+                                                    activeErrorCode = "RECEIVE_ERROR"
+                                                    activeErrorDetail = "${e.javaClass.simpleName}: ${e.message ?: "Failed receiving file"}"
+                                                }
                                             }
                                         } finally {
-                                            TransferForegroundService.stopService(this@MainActivity)
+                                            try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
                                         }
                                     }
                                 }
@@ -596,30 +638,66 @@ class MainActivity : ComponentActivity() {
                                         joiner.submitCode(code)
 
                                         withContext(Dispatchers.Main) {
+                                            conn.startSessionDemux(lifecycleScope)
                                             isJoinerConnecting = false
                                             isJoinerPaired = true
                                             activeConn = conn
                                             pairedPeerName = joiner.hostName ?: "Host"
                                             joinerStatusText = "Authenticated and Paired with Host!"
                                             joinerConnectionError = null
+                                            currentTab = AppTab.TRAY
+                                            Toast.makeText(this@MainActivity, "Paired with ${pairedPeerName}! Tap + to send a file.", Toast.LENGTH_SHORT).show()
                                         }
 
-                                        // Listen for incoming files
-                                        TransferForegroundService.startService(this@MainActivity, "Receiving file")
-                                        withContext(Dispatchers.Main) {
-                                            currentTab = AppTab.TRANSFER
-                                            isTransferActive = true
-                                            transferDirection = "Receiving"
-                                            transferFileName = "Incoming File"
-                                        }
-                                        transferManager.receiveFile(
-                                            connection = conn,
-                                            peerName = joiner.hostName ?: "Host",
-                                            onProgress = { pct ->
-                                                transferPercent = pct
-                                                transferBytesPerSec = 1024L * 1024L * 4L
+                                        // Background incoming-file listener via demuxed receiver channel (stays on Desk until an offer arrives)
+                                        try {
+                                            while (conn.isConnected) {
+                                                var offeredSize = 0L
+                                                val startedAtMs = System.currentTimeMillis()
+                                                transferManager.receiveFile(
+                                                    connection = conn,
+                                                    peerName = joiner.hostName ?: "Host",
+                                                    onOffer = { fileName, fileSize ->
+                                                        offeredSize = fileSize
+                                                        try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
+                                                        runOnUiThread {
+                                                            currentTab = AppTab.TRANSFER
+                                                            isTransferActive = true
+                                                            activeErrorCode = null
+                                                            activeErrorDetail = null
+                                                            transferDirection = "Receiving"
+                                                            transferFileName = fileName
+                                                            transferBytesTotal = fileSize
+                                                            transferBytesDone = 0L
+                                                            transferPercent = 0.0
+                                                        }
+                                                    },
+                                                    onProgress = { pct ->
+                                                        val done = (offeredSize * (pct / 100.0)).toLong()
+                                                        val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
+                                                        runOnUiThread {
+                                                            transferPercent = pct
+                                                            transferBytesDone = done
+                                                            transferBytesPerSec = (done / elapsedSec).toLong()
+                                                            if (pct >= 100.0) isTransferActive = false
+                                                        }
+                                                    }
+                                                )
+                                                try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
                                             }
-                                        )
+                                        } catch (e: Exception) {
+                                            withContext(Dispatchers.Main) {
+                                                isTransferActive = false
+                                                if (offeredSizeActiveOrNonEof(e)) {
+                                                    activeErrorCode = "RECEIVE_ERROR"
+                                                    activeErrorDetail = "${e.javaClass.simpleName}: ${e.message ?: "Failed receiving file"}"
+                                                } else {
+                                                    isJoinerPaired = false
+                                                    activeConn = null
+                                                    joinerStatusText = "Peer disconnected."
+                                                }
+                                            }
+                                        }
                                     } catch (e: ConnectionDiagnosticException) {
                                         withContext(Dispatchers.Main) {
                                             isJoinerConnecting = false
@@ -768,6 +846,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun offeredSizeActiveOrNonEof(e: Exception): Boolean =
+        e !is java.io.EOFException && e !is kotlinx.coroutines.channels.ClosedReceiveChannelException
 
     override fun onDestroy() {
         super.onDestroy()

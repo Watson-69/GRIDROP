@@ -72,7 +72,7 @@ public sealed class ChunkSender
         long effectiveOffset = startOffset;
         while (true)
         {
-            var resp = await _connection.ReceiveMessageAsync(ct).ConfigureAwait(false);
+            var resp = await _connection.ReceiveForSenderAsync(ct).ConfigureAwait(false);
             switch (resp)
             {
                 case AcceptMessage acc when acc.FileId == FileId:
@@ -109,7 +109,7 @@ public sealed class ChunkSender
             {
                 while (ackedSeq.Count < (totalChunks - startSeq) && !ct.IsCancellationRequested && !_isCancelled)
                 {
-                    var msg = await _connection.ReceiveMessageAsync(ct).ConfigureAwait(false);
+                    var msg = await _connection.ReceiveForSenderAsync(ct).ConfigureAwait(false);
                     switch (msg)
                     {
                         case AckMessage ack when ack.FileId == FileId:

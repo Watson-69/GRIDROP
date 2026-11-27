@@ -41,7 +41,8 @@ fun ErrorBanner(
         "DISK_FULL" -> "Storage space exhausted. Free up disk space before receiving this file."
         "RESUME_FAILED" -> "Offset resume failed. Restarting transfer from byte zero."
         "RATE_LIMITED" -> "Permanently locked out after 10 failed code attempts. Restart host app to reset."
-        else -> detail.ifEmpty { "An unexpected protocol error occurred." }
+        "TRANSFER_ERROR", "RECEIVE_ERROR" -> detail.ifBlank { "The active file stream was interrupted by the peer or storage." }
+        else -> detail.ifBlank { "An unexpected protocol error occurred." }
     }
 
     Box(

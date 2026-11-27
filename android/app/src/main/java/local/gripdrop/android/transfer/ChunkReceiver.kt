@@ -66,12 +66,30 @@ class ChunkReceiver(
         }
     }
 
-    suspend fun startReceive(): Uri = withContext(Dispatchers.IO) {
+    var receivedFileName: String = "Incoming File"
+        private set
+    var receivedFileSize: Long = 0L
+        private set
+
+    suspend fun startReceive(onOffer: ((fileName: String, fileSize: Long) -> Unit)? = null): Uri = withContext(Dispatchers.IO) {
         _status.value = "receiving"
 
-        // 1. Receive offer
-        val offerRaw = connection.receiveMessage()
-        val offerJson = Json.parseToJsonElement(offerRaw).jsonObject
+        // 1. Receive offer via demuxed receiver channel
+        var offerJson: JsonObject? = null
+        while (offerJson == null) {
+            val raw = connection.receiveForReceiver()
+            val parsed = Json.parseToJsonElement(raw).jsonObject
+            when (parsed["type"]?.jsonPrimitive?.content) {
+                "offer" -> offerJson = parsed
+                "error" -> {
+                    val code = parsed["code"]?.jsonPrimitive?.content ?: "ERROR"
+                    val detail = parsed["detail"]?.jsonPrimitive?.content ?: "Peer reported error"
+                    throw IllegalStateException("$code: $detail")
+                }
+                "leave" -> throw IllegalStateException("PEER_LEFT: Peer disconnected")
+            }
+        }
+
         val rawFileId = offerJson["fileId"]?.jsonPrimitive?.content ?: "unknown"
         val fileId = sanitizeFilename(rawFileId)
         val rawFileName = offerJson["name"]?.jsonPrimitive?.content ?: "file.bin"
@@ -79,6 +97,10 @@ class ChunkReceiver(
         val fileSize = offerJson["size"]?.jsonPrimitive?.longOrNull ?: 0L
         val expectedSha256 = offerJson["sha256"]?.jsonPrimitive?.content ?: ""
         val totalChunks = offerJson["chunks"]?.jsonPrimitive?.intOrNull ?: 0
+
+        receivedFileName = fileName
+        receivedFileSize = fileSize
+        onOffer?.invoke(fileName, fileSize)
 
         // 2. Pre-check disk space (fileSize + 10MB headroom)
         val filesDir = context.filesDir
@@ -100,7 +122,7 @@ class ChunkReceiver(
 
         try {
             while (isActive && receivedChunks.size < totalChunks) {
-                val rawMsg = connection.receiveMessage()
+                val rawMsg = connection.receiveForReceiver()
                 val json = Json.parseToJsonElement(rawMsg).jsonObject
                 val type = json["type"]?.jsonPrimitive?.content
 
@@ -116,7 +138,13 @@ class ChunkReceiver(
                     receivedChunks.add(seq)
 
                     // Send ack
-                    connection.sendEncrypted("""{"type":"ack","fileId":"$fileId","seq":$seq,"offset":$offset}""")
+                    val ackMsg = buildJsonObject {
+                        put("type", "ack")
+                        put("fileId", rawFileId)
+                        put("seq", seq)
+                        put("offset", offset)
+                    }.toString()
+                    connection.sendEncrypted(ackMsg)
 
                     val pct = (receivedChunks.size.toDouble() / totalChunks.coerceAtLeast(1)) * 100.0
                     _progress.value = pct
@@ -124,11 +152,15 @@ class ChunkReceiver(
                     tmpFile.delete()
                     _status.value = "failed"
                     throw IllegalStateException("Transfer cancelled by peer")
+                } else if (type == "error") {
+                    tmpFile.delete()
+                    _status.value = "failed"
+                    throw IllegalStateException("${json["code"]?.jsonPrimitive?.content}: ${json["detail"]?.jsonPrimitive?.content}")
                 }
             }
 
             // Receive done message
-            val doneRaw = connection.receiveMessage()
+            val doneRaw = connection.receiveForReceiver()
             val doneJson = Json.parseToJsonElement(doneRaw).jsonObject
             val doneSha256 = doneJson["sha256"]?.jsonPrimitive?.content ?: ""
 
