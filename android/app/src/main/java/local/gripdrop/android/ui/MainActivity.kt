@@ -1,5 +1,7 @@
 package local.gripdrop.android.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -7,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -23,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import local.gripdrop.android.gesture.*
 import local.gripdrop.android.model.TransferEntity
 import local.gripdrop.android.service.TransferForegroundService
 import local.gripdrop.android.transfer.TransferManager
@@ -51,6 +55,19 @@ class MainActivity : ComponentActivity() {
     private var discovery: Discovery? = null
     private var hostServer: HostServer? = null
     private var joinerClient: JoinerClient? = null
+    private var cameraPipeline: CameraGesturePipeline? = null
+    private var pendingCameraStart: (() -> Unit)? = null
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            pendingCameraStart?.invoke()
+        } else {
+            Toast.makeText(this, "Camera permission denied; buttons & replay remain active", Toast.LENGTH_SHORT).show()
+        }
+        pendingCameraStart = null
+    }
 
     // Tray files state
     private val trayFiles = mutableStateListOf<TrayFile>()
@@ -147,6 +164,14 @@ class MainActivity : ComponentActivity() {
         // Settings State
         var gestureEnabled by remember { mutableStateOf(false) } // OFF by default
         var deviceName by remember { mutableStateOf("Android-${android.os.Build.MODEL}") }
+
+        // Gesture Engine State (Phase 6)
+        val gestureMachine = remember { GestureStateMachine() }
+        var gestureState by remember { mutableStateOf(GestureState.IDLE) }
+        var smoothedAnchor by remember { mutableStateOf(LandmarkPoint(0.5f, 0.7f, 0f)) }
+        var gestureTransitions by remember { mutableStateOf<List<TransitionLog>>(emptyList()) }
+        var gestureMisTriggers by remember { mutableStateOf<List<MisTriggerLog>>(emptyList()) }
+        var gesturePipelineNotice by remember { mutableStateOf<String?>(null) }
 
         // History Data
         val allTransfers by transferManager.allTransfers.collectAsState(initial = emptyList())
@@ -260,6 +285,33 @@ class MainActivity : ComponentActivity() {
                                             }
                                         } finally {
                                             TransferForegroundService.stopService(this@MainActivity)
+                                        }
+                                    }
+                                }
+                            },
+                            gestureEnabled = gestureEnabled,
+                            gestureState = gestureState,
+                            smoothedAnchor = smoothedAnchor,
+                            gestureTransitions = gestureTransitions,
+                            gestureMisTriggers = gestureMisTriggers,
+                            gesturePipelineNotice = gesturePipelineNotice,
+                            onReplay30sLog = {
+                                lifecycleScope.launch(Dispatchers.Default) {
+                                    try {
+                                        val raw = assets.open("gesture_log_30s.json").bufferedReader().use { it.readText() }
+                                        val log = GestureLogReplay.parse(raw)
+                                        gestureMachine.reset()
+                                        GestureLogReplay.replay(log, gestureMachine)
+                                        withContext(Dispatchers.Main) {
+                                            gestureState = gestureMachine.state
+                                            smoothedAnchor = gestureMachine.smoothedAnchor
+                                            gestureTransitions = gestureMachine.getTransitions()
+                                            gestureMisTriggers = gestureMachine.getMisTriggers()
+                                            gesturePipelineNotice = "Replayed ${log.frames.size} frames (${log.durationMs / 1000}s)"
+                                        }
+                                    } catch (e: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            gesturePipelineNotice = "Replay error: ${e.message}"
                                         }
                                     }
                                 }
@@ -495,6 +547,43 @@ class MainActivity : ComponentActivity() {
                             gestureEnabled = gestureEnabled,
                             onGestureToggle = { enabled ->
                                 gestureEnabled = enabled
+                                if (enabled) {
+                                    val startPipeline: () -> Unit = {
+                                        cameraPipeline?.stop()
+                                        val pipe = CameraGesturePipeline(
+                                            context = this@MainActivity,
+                                            stateMachine = gestureMachine,
+                                            onStateUpdated = { newState, anchor ->
+                                                runOnUiThread {
+                                                    gestureState = newState
+                                                    smoothedAnchor = anchor
+                                                    gestureTransitions = gestureMachine.getTransitions()
+                                                    gestureMisTriggers = gestureMachine.getMisTriggers()
+                                                    if (newState == GestureState.TRAY_OPEN) isTrayOpen = true
+                                                    if (newState == GestureState.HOLDING && selectedTrayFile == null && trayFiles.isNotEmpty()) {
+                                                        selectedTrayFile = trayFiles.first()
+                                                    }
+                                                }
+                                            },
+                                            onPipelineError = { msg ->
+                                                runOnUiThread { gesturePipelineNotice = msg }
+                                            }
+                                        )
+                                        cameraPipeline = pipe
+                                        pipe.start(this@MainActivity)
+                                    }
+                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                        startPipeline()
+                                    } else {
+                                        pendingCameraStart = startPipeline
+                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                } else {
+                                    cameraPipeline?.stop()
+                                    cameraPipeline = null
+                                    gestureMachine.reset()
+                                    gestureState = GestureState.IDLE
+                                }
                                 Toast.makeText(
                                     this@MainActivity,
                                     if (enabled) "Gesture engine enabled (Beta)" else "Gesture engine disabled",
@@ -513,6 +602,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        cameraPipeline?.stop()
         discovery?.stop()
         hostServer?.stop()
         joinerClient?.disconnect()

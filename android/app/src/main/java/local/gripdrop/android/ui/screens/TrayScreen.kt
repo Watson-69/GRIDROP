@@ -1,27 +1,37 @@
 package local.gripdrop.android.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import local.gripdrop.android.gesture.GestureState
+import local.gripdrop.android.gesture.LandmarkPoint
+import local.gripdrop.android.gesture.MisTriggerLog
+import local.gripdrop.android.gesture.TransitionLog
 import local.gripdrop.android.ui.components.ArtPreset
 import local.gripdrop.android.ui.components.FrostedGlassBox
+import local.gripdrop.android.ui.components.GestureDebugOverlay
 import local.gripdrop.android.ui.components.GlassFolderCards
 import local.gripdrop.android.ui.components.TrayFile
 import local.gripdrop.android.ui.theme.*
+import kotlin.math.roundToInt
 
 /**
  * Tray Screen:
@@ -39,6 +49,13 @@ fun TrayScreen(
     isPairedWithPeer: Boolean,
     pairedPeerName: String?,
     onSendSelectedFile: () -> Unit,
+    gestureEnabled: Boolean = false,
+    gestureState: GestureState = GestureState.IDLE,
+    smoothedAnchor: LandmarkPoint = LandmarkPoint(0.5f, 0.7f, 0f),
+    gestureTransitions: List<TransitionLog> = emptyList(),
+    gestureMisTriggers: List<MisTriggerLog> = emptyList(),
+    gesturePipelineNotice: String? = null,
+    onReplay30sLog: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedPreset by remember { mutableStateOf(ArtPreset.GLACIER) }
@@ -194,7 +211,7 @@ fun TrayScreen(
                             }
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Send,
+                            imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = null,
                             tint = if (isPairedWithPeer) GlassBackground else GlassTextTertiary,
                             modifier = Modifier.size(18.dp)
@@ -209,6 +226,75 @@ fun TrayScreen(
                     }
                 }
             }
+        }
+
+        if (gestureEnabled) {
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Send Zone Visual Indicator & Lerped Card Preview when HOLDING / ARMED
+            if (gestureState == GestureState.HOLDING || gestureState == GestureState.ARMED) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(90.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (gestureState == GestureState.ARMED) GlassAccentCyan.copy(alpha = 0.25f)
+                            else GlassSurface
+                        )
+                        .border(
+                            BorderStroke(
+                                1.5.dp,
+                                if (gestureState == GestureState.ARMED) GlassAccentCyan else GlassBorder
+                            ),
+                            RoundedCornerShape(16.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (gestureState == GestureState.ARMED) {
+                            "ARMED IN SEND ZONE — Open palm to drop"
+                        } else {
+                            "HOLDING CARD — Lift hand to top half to arm"
+                        },
+                        color = if (gestureState == GestureState.ARMED) GlassAccentCyan else GlassTextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    // Floating card marker following lerped hand anchor
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    ((smoothedAnchor.x - 0.5f) * 200f).roundToInt(),
+                                    ((smoothedAnchor.y - 0.5f) * 60f).roundToInt()
+                                )
+                            }
+                            .size(width = 76.dp, height = 28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(GlassAccentCyan.copy(alpha = 0.85f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = selectedFile?.name?.take(8) ?: "Card",
+                            color = GlassBackground,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            GestureDebugOverlay(
+                currentState = gestureState,
+                smoothedAnchor = smoothedAnchor,
+                transitions = gestureTransitions,
+                misTriggers = gestureMisTriggers,
+                pipelineNotice = gesturePipelineNotice,
+                onReplay30sLog = onReplay30sLog
+            )
         }
 
         Spacer(modifier = Modifier.height(40.dp))
