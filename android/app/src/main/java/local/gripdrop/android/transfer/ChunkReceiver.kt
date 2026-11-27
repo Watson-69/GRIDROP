@@ -35,14 +35,47 @@ class ChunkReceiver(
     var receivedSha256: String? = null
         private set
 
+    companion object {
+        const val MAX_FILENAME_LENGTH = 200
+        private val BLOCKED_EXTENSIONS = setOf("exe", "bat", "cmd", "sh", "apk", "msi", "vbs", "ps1")
+
+        fun sanitizeFilename(rawName: String): String {
+            if (rawName.isBlank()) return "gripdrop_${System.currentTimeMillis()}.bin"
+            val noNulls = rawName.replace("\u0000", "")
+            val baseName = File(noNulls.replace('\\', '/')).name
+            var cleaned = if (baseName.isBlank() || baseName == "." || baseName == "..") {
+                "gripdrop_${System.currentTimeMillis()}.bin"
+            } else {
+                baseName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            }
+            if (cleaned.length > MAX_FILENAME_LENGTH) {
+                val dot = cleaned.lastIndexOf('.')
+                cleaned = if (dot > 0) {
+                    val ext = cleaned.substring(dot)
+                    val stem = cleaned.substring(0, (MAX_FILENAME_LENGTH - ext.length).coerceAtLeast(1))
+                    stem + ext
+                } else {
+                    cleaned.take(MAX_FILENAME_LENGTH)
+                }
+            }
+            val ext = cleaned.substringAfterLast('.', "").lowercase()
+            if (ext in BLOCKED_EXTENSIONS) {
+                cleaned = "$cleaned.gripdrop_quarantine"
+            }
+            return cleaned
+        }
+    }
+
     suspend fun startReceive(): Uri = withContext(Dispatchers.IO) {
         _status.value = "receiving"
 
         // 1. Receive offer
         val offerRaw = connection.receiveMessage()
         val offerJson = Json.parseToJsonElement(offerRaw).jsonObject
-        val fileId = offerJson["fileId"]?.jsonPrimitive?.content ?: "unknown"
-        val fileName = offerJson["name"]?.jsonPrimitive?.content ?: "file.bin"
+        val rawFileId = offerJson["fileId"]?.jsonPrimitive?.content ?: "unknown"
+        val fileId = sanitizeFilename(rawFileId)
+        val rawFileName = offerJson["name"]?.jsonPrimitive?.content ?: "file.bin"
+        val fileName = sanitizeFilename(rawFileName)
         val fileSize = offerJson["size"]?.jsonPrimitive?.longOrNull ?: 0L
         val expectedSha256 = offerJson["sha256"]?.jsonPrimitive?.content ?: ""
         val totalChunks = offerJson["chunks"]?.jsonPrimitive?.intOrNull ?: 0
@@ -77,6 +110,7 @@ class ChunkReceiver(
                     val bytesBase64 = json["bytes"]?.jsonPrimitive?.content ?: continue
 
                     val chunkBytes = Base64.decode(bytesBase64, Base64.NO_WRAP)
+                    require(offset >= 0L && offset + chunkBytes.size <= fileSize) { "RESUME_FAILED: Chunk offset out of bounds" }
                     raf.seek(offset)
                     raf.write(chunkBytes)
                     receivedChunks.add(seq)

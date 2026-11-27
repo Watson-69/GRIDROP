@@ -41,3 +41,24 @@
 17. Full SHA-256 verification completes in $< 10\text{ ms}$.
 18. Atomic rename moves the file to `<Downloads>/photo.jpg`.
 19. Windows rings a local chime and displays the file card in History. User clicks **Open Folder** to reveal the verified file.
+
+---
+
+## Developer Loopback Demo (No Wi-Fi / Single Machine)
+- Run Windows Host in loopback mode: `GripDrop.exe --loopback --port 52821`
+- Run Windows Joiner or CLI peer (`node shared/transport/cli.js --loopback ...`) targeting `127.0.0.1:52821`.
+- Click **Replay 30s Log** inside the Tray Debug panel on either Android or Windows to preview the full `IDLE -> TRAY_OPEN -> HOLDING -> ARMED -> SENDING -> DONE` gesture flight without a webcam.
+
+---
+
+## Known Failure Modes & Quick Recovery
+| Symptom | Cause | User Action |
+| :--- | :--- | :--- |
+| Peer chip not appearing | AP Client Isolation / UDP 52820 blocked | Switch to **Manual IP** tab and enter Peer IP + `52821`. |
+| `CODE_MISMATCH` / Lockout | 10 failed 16-digit pairing attempts | Restart the Host app to clear lockout and generate a fresh 16-digit code. |
+| `HASH_MISMATCH` | Corrupted payload or bit-flip on wire | `.tmp`/`.part` file is purged automatically; re-initiate transfer. |
+| `DISK_FULL` | Free space $< \text{size} + 10\text{ MB}$ | Free storage space on receiver before retrying. |
+| `PEER_LEFT` | App backgrounded or Wi-Fi switched mid-transfer | Reconnect & confirm-tap; transfer resumes from last verified chunk offset. |
+| Sidecar crash notice on Windows | Missing webcam / MediaPipe crash | Use window Drag-and-Drop & buttons directly (always active). |
+
+See [failure-modes.md](failure-modes.md) and [firewall.md](firewall.md) for deep diagnostics.

@@ -19,6 +19,7 @@ class SecurePeerConnection extends EventEmitter {
     this.role = role;
     this.sessionKey = null;
     this.sendCounter = 1n;
+    this.lastRecvCounter = 0n;
     this.receiveBuffer = Buffer.alloc(0);
     this.isClosed = false;
 
@@ -64,8 +65,19 @@ class SecurePeerConnection extends EventEmitter {
         if (framePayload.length > 0 && framePayload[0] === 0x7B) {
           msg = JSON.parse(framePayload.toString('utf8'));
         } else if (this.sessionKey) {
+          // Enforce monotonic counter & peer role prefix to thwart replay attacks
+          if (framePayload.length < 28) {
+            throw new Error('Encrypted frame too short');
+          }
+          const senderRole = framePayload.readUInt32BE(0);
+          const counter = framePayload.readBigUInt64BE(4);
+          const expectedPeerRole = this.role === ROLE_HOST ? ROLE_JOINER : ROLE_HOST;
+          if (senderRole !== expectedPeerRole || counter <= this.lastRecvCounter) {
+            throw new Error('REPLAY_DETECTED: Invalid nonce role or non-monotonic counter');
+          }
           // Encrypted frame: unpack and decrypt
           const decrypted = unpackEncryptedFrame(framePayload, this.sessionKey);
+          this.lastRecvCounter = counter;
           msg = JSON.parse(decrypted.toString('utf8'));
         } else {
           // Plain frame

@@ -59,4 +59,22 @@ This document details all recognized failure modes, corresponding wire error cod
 
 ### Malicious Filename / Path Traversal
 - **Trigger:** Offer containing paths like `../../etc/passwd` or `..\System32\cmd.exe` or filenames $> 255$ chars.
-- **Receiver Defense:** Filename is sanitized to `Path.GetFileName(name)`, stripped of path delimiters, length truncated to 255 chars, and checked against illegal Windows/Android characters.
+- **Receiver Defense:** Filename is sanitized to `Path.GetFileName(name)`, stripped of path delimiters, length truncated to 200 chars, blocked executable extensions quarantined, and checked against illegal Windows/Android characters.
+
+---
+
+## 4. Security Threat Defenses & Gesture Fallbacks
+
+### Replayed Old Handshake / Packet Replay
+- **Trigger:** An attacker on the LAN replays captured `hello`/`auth_verify` packets or duplicates an encrypted frame.
+- **Defense:**
+  - Every Host and Joiner generates a fresh 32-byte random salt per session, invalidating prior derived HKDF session keys.
+  - Encrypted frames enforce monotonically increasing 64-bit counters per role prefix (`REPLAY_DETECTED`); replayed or reflected packets are dropped immediately and the socket closes.
+
+### ARP-Spoofed LAN Peer
+- **Trigger:** A rogue device on the same subnet spoofs the Host IP address.
+- **Defense:** The rogue peer lacks the 16-digit secret code, fails HKDF-SHA256 / AES-256-GCM mutual verification (`CODE_MISMATCH`), and cannot bypass the mandatory confirm-tap prompt displaying peer device identity.
+
+### Windows Gesture Sidecar Crash / Missing Webcam
+- **Trigger:** Python webcam sidecar exits unexpectedly, crashes mid-stream, or `opencv-python`/`mediapipe` is absent.
+- **Behavior:** C# catches process exit / WebSocket disconnect cleanly, shows a one-line notice banner (`Gesture sidecar unavailable — switched to button & drag-and-drop fallback`), and keeps all drag-and-drop and button controls 100% functional.

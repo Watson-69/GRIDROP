@@ -11,9 +11,9 @@ import javax.crypto.spec.SecretKeySpec
 
 object Crypto {
     private val HKDF_INFO = "gripdrop-v1".toByteArray(StandardCharsets.UTF_8)
-    private const val KEY_LEN = 32
-    private const val NONCE_LEN = 12
-    private const val TAG_LEN = 16 // 128-bit authentication tag
+    const val KEY_LEN = 32
+    const val NONCE_LEN = 12
+    const val TAG_LEN = 16 // 128-bit authentication tag
 
     const val ROLE_HOST = 0x01
     const val ROLE_JOINER = 0x02

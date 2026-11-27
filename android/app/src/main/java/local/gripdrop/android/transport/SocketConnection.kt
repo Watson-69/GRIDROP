@@ -1,14 +1,17 @@
 package local.gripdrop.android.transport
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 
 /**
- * Manages length-prefixed stream framing, encryption, and dispatch over a raw Socket.
+ * Manages length-prefixed stream framing, encryption, replay protection, and dispatch over a raw Socket.
  */
 class SocketConnection(
     val socket: Socket,
@@ -16,9 +19,11 @@ class SocketConnection(
 ) {
     private val inputStream = DataInputStream(socket.getInputStream())
     private val outputStream = DataOutputStream(socket.getOutputStream())
+    private val sendMutex = Mutex()
 
     private var sessionKey: ByteArray? = null
     private var sendCounter = 1L
+    private var lastRecvCounter = 0L
 
     fun setSessionKey(key: ByteArray) {
         this.sessionKey = key
@@ -29,16 +34,20 @@ class SocketConnection(
     suspend fun sendPlain(json: String) = withContext(Dispatchers.IO) {
         val utf8 = json.toByteArray(StandardCharsets.UTF_8)
         val frame = Crypto.packPlainFrame(utf8)
-        outputStream.write(frame)
-        outputStream.flush()
+        sendMutex.withLock {
+            outputStream.write(frame)
+            outputStream.flush()
+        }
     }
 
     suspend fun sendEncrypted(json: String) = withContext(Dispatchers.IO) {
         val key = checkNotNull(sessionKey) { "Session key not established" }
         val utf8 = json.toByteArray(StandardCharsets.UTF_8)
-        val frame = Crypto.packEncryptedFrame(utf8, key, role, sendCounter++)
-        outputStream.write(frame)
-        outputStream.flush()
+        sendMutex.withLock {
+            val frame = Crypto.packEncryptedFrame(utf8, key, role, sendCounter++)
+            outputStream.write(frame)
+            outputStream.flush()
+        }
     }
 
     suspend fun receiveMessage(): String = withContext(Dispatchers.IO) {
@@ -55,7 +64,15 @@ class SocketConnection(
 
         val key = sessionKey
         if (key != null) {
+            val nonceBuf = ByteBuffer.wrap(framePayload, 0, Crypto.NONCE_LEN)
+            val senderRole = nonceBuf.int
+            val counter = nonceBuf.long
+            val expectedPeerRole = if (role == Crypto.ROLE_HOST) Crypto.ROLE_JOINER else Crypto.ROLE_HOST
+            if (senderRole != expectedPeerRole || counter <= lastRecvCounter) {
+                throw SecurityException("REPLAY_DETECTED: Invalid nonce role or non-monotonic counter")
+            }
             val decrypted = Crypto.unpackEncryptedFrame(framePayload, key)
+            lastRecvCounter = counter
             String(decrypted, StandardCharsets.UTF_8)
         } else {
             String(framePayload, StandardCharsets.UTF_8)

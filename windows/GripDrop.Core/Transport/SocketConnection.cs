@@ -20,6 +20,7 @@ public sealed class SocketConnection : IDisposable
 
     private byte[]? _sessionKey;
     private long _sendCounter = 1L;
+    private long _lastRecvCounter = 0L;
     private bool _disposed;
 
     public int Role { get; }
@@ -111,7 +112,17 @@ public sealed class SocketConnection : IDisposable
 
             if (_sessionKey != null)
             {
+                if (framePayload.Length < CryptoService.NonceLen + CryptoService.TagLen)
+                    throw new InvalidDataException("Encrypted frame too short");
+
+                int senderRole = BinaryPrimitives.ReadInt32BigEndian(framePayload.AsSpan(0, 4));
+                long counter = BinaryPrimitives.ReadInt64BigEndian(framePayload.AsSpan(4, 8));
+                int expectedPeerRole = Role == CryptoService.RoleHost ? CryptoService.RoleJoiner : CryptoService.RoleHost;
+                if (senderRole != expectedPeerRole || counter <= _lastRecvCounter)
+                    throw new System.Security.SecurityException("REPLAY_DETECTED: Invalid nonce role or replayed counter");
+
                 byte[] plaintext = CryptoService.UnpackEncryptedFrame(framePayload, _sessionKey);
+                _lastRecvCounter = counter;
                 return Encoding.UTF8.GetString(plaintext);
             }
 
