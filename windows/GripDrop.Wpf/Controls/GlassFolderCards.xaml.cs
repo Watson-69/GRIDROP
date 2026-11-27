@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 
 public sealed record DeskFileItem(string FilePath, string FileName, long SizeBytes, string Extension)
 {
@@ -27,11 +28,14 @@ public partial class GlassFolderCards : UserControl
         int Index,
         ScaleTransform Scale,
         RotateTransform Rotate,
-        TranslateTransform Translate);
+        TranslateTransform Translate,
+        Grid InnerContent,
+        Ellipse ActiveDot);
 
     private readonly List<DeskFileItem> _files = new();
     private readonly List<CardVisual> _cardVisuals = new();
     private readonly Stopwatch _frameClock = new();
+    private readonly Stopwatch _dragClock = Stopwatch.StartNew();
 
     private bool _renderHooked;
     private double _lastFrameSeconds;
@@ -39,11 +43,13 @@ public partial class GlassFolderCards : UserControl
     private double _openProgress = 1.0;
     private string? _selectedPath;
     private double _orbitAngleDeg;
-    private double _orbitVelocityDeg;
+    private double _orbitVelocityDegPerSec;
+    private double? _snapTargetDeg;
     private bool _isDraggingOrbit;
     private bool _dragMoved;
     private double _dragStartX;
     private double _lastDragX;
+    private double _lastDragSeconds;
 
     public event Action<DeskFileItem>? FileSelected;
     public event Action? AddFileRequested;
@@ -59,12 +65,57 @@ public partial class GlassFolderCards : UserControl
         RefreshCards();
     }
 
+    private static double ShortestDegDelta(double target, double current)
+    {
+        double diff = (target - current) % 360.0;
+        if (diff > 180.0) diff -= 360.0;
+        if (diff < -180.0) diff += 360.0;
+        return diff;
+    }
+
+    private int FindFrontIndex()
+    {
+        int n = _files.Count;
+        if (n <= 1) return 0;
+        double spacingDeg = 360.0 / n;
+        int bestIdx = 0;
+        double bestCos = -2.0;
+        for (int i = 0; i < n; i++)
+        {
+            double deg = (i * spacingDeg + _orbitAngleDeg) * Math.PI / 180.0;
+            double c = Math.Cos(deg);
+            if (c > bestCos)
+            {
+                bestCos = c;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    private void RotateToIndex(int index)
+    {
+        if (_files.Count == 0) return;
+        int n = _files.Count;
+        int safeIdx = ((index % n) + n) % n;
+        double idealMod = -safeIdx * (360.0 / n);
+        _orbitVelocityDegPerSec = 0.0;
+        _snapTargetDeg = _orbitAngleDeg + ShortestDegDelta(idealMod, _orbitAngleDeg);
+
+        var item = _files[safeIdx];
+        if (_selectedPath != item.FilePath)
+        {
+            _selectedPath = item.FilePath;
+            FileSelected?.Invoke(item);
+        }
+        EnsureRenderLoop();
+    }
+
     private void EnsureRenderLoop()
     {
         if (_renderHooked || !IsLoaded) return;
         bool needsAnim = Math.Abs((_isOpen ? 1.0 : 0.0) - _openProgress) > 0.002 ||
-                         (_isOpen && _files.Count > 1) ||
-                         Math.Abs(_orbitVelocityDeg) > 0.01;
+                         (_isOpen && _files.Count > 1 && (Math.Abs(_orbitVelocityDegPerSec) > 1.0 || _snapTargetDeg != null));
         if (!needsAnim) return;
 
         _frameClock.Restart();
@@ -85,7 +136,6 @@ public partial class GlassFolderCards : UserControl
         double now = _frameClock.Elapsed.TotalSeconds;
         double dt = Math.Clamp(now - _lastFrameSeconds, 0.001, 0.05);
         _lastFrameSeconds = now;
-        double frameScale = dt * 60.0;
 
         bool active = false;
 
@@ -93,7 +143,7 @@ public partial class GlassFolderCards : UserControl
         double targetOpen = _isOpen ? 1.0 : 0.0;
         if (Math.Abs(targetOpen - _openProgress) > 0.002)
         {
-            _openProgress += (targetOpen - _openProgress) * Math.Min(1.0, 0.18 * frameScale);
+            _openProgress += (targetOpen - _openProgress) * (1.0 - Math.Exp(-12.0 * dt));
             active = true;
         }
         else
@@ -101,16 +151,41 @@ public partial class GlassFolderCards : UserControl
             _openProgress = targetOpen;
         }
 
-        // Smooth VSync Halo Ring orbit & momentum decay
-        if (_isOpen && (_files.Count > 1 || Math.Abs(_orbitVelocityDeg) > 0.01) && !_isDraggingOrbit)
+        // Force-momentum spin + magnetic detent snap to nearest card
+        if (_isOpen && !_isDraggingOrbit && _files.Count > 1)
         {
-            if (_files.Count > 1)
+            if (Math.Abs(_orbitVelocityDegPerSec) > 32.0)
             {
-                _orbitAngleDeg = (_orbitAngleDeg + (0.14 + _orbitVelocityDeg) * frameScale) % 360.0;
+                _orbitAngleDeg += _orbitVelocityDegPerSec * dt;
+                _orbitVelocityDegPerSec *= Math.Exp(-3.1 * dt);
                 active = true;
             }
-            _orbitVelocityDeg *= Math.Pow(0.92, frameScale);
-            if (Math.Abs(_orbitVelocityDeg) < 0.01) _orbitVelocityDeg = 0.0;
+            else
+            {
+                _orbitVelocityDegPerSec = 0.0;
+                int frontIdx = FindFrontIndex();
+                double target = _snapTargetDeg ?? (_orbitAngleDeg + ShortestDegDelta(-(frontIdx * (360.0 / _files.Count)), _orbitAngleDeg));
+                _snapTargetDeg = target;
+
+                double diff = target - _orbitAngleDeg;
+                if (Math.Abs(diff) < 0.2)
+                {
+                    _orbitAngleDeg = target;
+                    _snapTargetDeg = null;
+                    int settledIdx = FindFrontIndex();
+                    var settledItem = _files[settledIdx];
+                    if (_selectedPath != settledItem.FilePath)
+                    {
+                        _selectedPath = settledItem.FilePath;
+                        FileSelected?.Invoke(settledItem);
+                    }
+                }
+                else
+                {
+                    _orbitAngleDeg += diff * (1.0 - Math.Exp(-11.5 * dt));
+                    active = true;
+                }
+            }
         }
 
         UpdateOrbitTransforms();
@@ -121,10 +196,10 @@ public partial class GlassFolderCards : UserControl
     {
         var stops = presetName switch
         {
-            "Aurora" => new[] { "#0D2818", "#0F766E", "#0032FF", "#E8E4DC" },
-            "Ember" => new[] { "#2A0A0A", "#7F1D1D", "#DC2626", "#F59E0B" },
-            "Verdant" => new[] { "#111112", "#14532D", "#10B981", "#E8E4DC" },
-            _ => new[] { "#090D16", "#0032FF", "#3B82F6", "#E8E4DC" } // Glacier
+            "Aurora" => new[] { "#091815", "#0F766E", "#1D4ED8", "#111522" },
+            "Ember" => new[] { "#1C0B0B", "#7F1D1D", "#DC2626", "#1F1412" },
+            "Verdant" => new[] { "#0B1110", "#14532D", "#10B981", "#111716" },
+            _ => new[] { "#090D16", "#0F296B", "#2554E8", "#141824" } // Glacier
         };
 
         var targetColors = stops.Select(hex => (Color)ColorConverter.ConvertFromString(hex)).ToArray();
@@ -133,8 +208,8 @@ public partial class GlassFolderCards : UserControl
         {
             var fresh = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
             fresh.GradientStops.Add(new GradientStop(targetColors[0], 0.0));
-            fresh.GradientStops.Add(new GradientStop(targetColors[1], 0.4));
-            fresh.GradientStops.Add(new GradientStop(targetColors[2], 0.8));
+            fresh.GradientStops.Add(new GradientStop(targetColors[1], 0.45));
+            fresh.GradientStops.Add(new GradientStop(targetColors[2], 0.85));
             fresh.GradientStops.Add(new GradientStop(targetColors[3], 1.0));
             BackArtPanel.Background = fresh;
             return;
@@ -160,16 +235,20 @@ public partial class GlassFolderCards : UserControl
             _files.Add(item);
             _selectedPath = item.FilePath;
             _isOpen = true;
+            int idx = _files.Count - 1;
+            _orbitVelocityDegPerSec = 0.0;
+            _snapTargetDeg = _files.Count > 1
+                ? _orbitAngleDeg + ShortestDegDelta(-(idx * (360.0 / _files.Count)), _orbitAngleDeg)
+                : 0.0;
             RefreshCards();
             EnsureRenderLoop();
             FileSelected?.Invoke(item);
         }
         else
         {
-            _selectedPath = existing.FilePath;
+            int idx = _files.IndexOf(existing);
+            RotateToIndex(idx);
             RefreshCards();
-            EnsureRenderLoop();
-            FileSelected?.Invoke(existing);
         }
     }
 
@@ -178,16 +257,16 @@ public partial class GlassFolderCards : UserControl
         FileCardsCanvas.Children.Clear();
         _cardVisuals.Clear();
         EmptyHintText.Visibility = _files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        OrbitCounterPill.Visibility = (_isOpen && _files.Count > 1) ? Visibility.Visible : Visibility.Collapsed;
 
         string stateLabel = _isOpen ? "Halo Orbit" : "Tucked";
-        string dragHint = _files.Count > 1 && _isOpen ? " • Drag to spin" : " • Drop files onto window";
+        string dragHint = _files.Count > 1 && _isOpen ? " • Flick fast or scroll to spin" : " • Drop files onto window";
         TrayCountText.Text = $"{_files.Count} {(_files.Count == 1 ? "file" : "files")} • {stateLabel}{dragHint}";
 
         int n = _files.Count;
         for (int i = 0; i < n; i++)
         {
             var file = _files[i];
-            bool isSelected = file.FilePath == _selectedPath;
 
             var scaleTransform = new ScaleTransform(1.0, 1.0);
             var rotateTransform = new RotateTransform(0.0);
@@ -195,20 +274,19 @@ public partial class GlassFolderCards : UserControl
 
             var card = new Border
             {
-                Width = 248,
-                Height = 144,
+                Width = 228,
+                Height = 136,
                 CornerRadius = new CornerRadius(12),
-                BorderThickness = new Thickness(isSelected ? 2 : 1),
-                BorderBrush = isSelected
-                    ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0032FF"))
-                    : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2C2C30")),
+                BorderThickness = new Thickness(1),
+                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252934")),
                 Background = new LinearGradientBrush(
-                    (Color)ColorConverter.ConvertFromString("#1D1D21"),
-                    (Color)ColorConverter.ConvertFromString("#111112"),
+                    (Color)ColorConverter.ConvertFromString("#1D202A"),
+                    (Color)ColorConverter.ConvertFromString("#12141A"),
                     90),
                 Padding = new Thickness(14),
                 Cursor = Cursors.Hand,
-                RenderTransformOrigin = new Point(0.5, 0.8),
+                Opacity = 1.0, // Always opaque so rear cards never bleed text through!
+                RenderTransformOrigin = new Point(0.5, 0.75),
                 RenderTransform = new TransformGroup
                 {
                     Children = new TransformCollection
@@ -225,10 +303,11 @@ public partial class GlassFolderCards : UserControl
             stack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             stack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
+            var headerRow = new Grid();
             var badge = new Border
             {
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#260032FF")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#660032FF")),
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF0B0C0F")),
+                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF252934")),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 3, 8, 3),
@@ -237,45 +316,65 @@ public partial class GlassFolderCards : UserControl
             badge.Child = new TextBlock
             {
                 Text = string.IsNullOrEmpty(file.Extension) ? "FILE" : file.Extension,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E4DC")),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4F7DF3")),
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 10,
                 FontWeight = FontWeights.Bold
             };
-            stack.Children.Add(badge);
+            headerRow.Children.Add(badge);
+
+            var activeDot = new Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4F7DF3")),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed
+            };
+            headerRow.Children.Add(activeDot);
+            stack.Children.Add(headerRow);
 
             var infoPanel = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
             Grid.SetRow(infoPanel, 2);
             infoPanel.Children.Add(new TextBlock
             {
                 Text = file.FileName,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E8E4DC")),
-                FontSize = 14,
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1EFEA")),
+                FontSize = 13.5,
                 FontWeight = FontWeights.Bold,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
             infoPanel.Children.Add(new TextBlock
             {
                 Text = file.FormattedSize,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A6A29A")),
+                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9CA3AF")),
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 11,
-                Margin = new Thickness(0, 2, 0, 0)
+                Margin = new Thickness(0, 3, 0, 0)
             });
             stack.Children.Add(infoPanel);
 
             card.Child = stack;
+            int captureIndex = i;
             card.MouseLeftButtonUp += (_, args) =>
             {
                 if (_dragMoved) return;
                 args.Handled = true;
-                _selectedPath = file.FilePath;
-                RefreshCards();
-                FileSelected?.Invoke(file);
+                if (_files.Count > 1)
+                {
+                    RotateToIndex(captureIndex);
+                }
+                else
+                {
+                    _selectedPath = file.FilePath;
+                    FileSelected?.Invoke(file);
+                    UpdateOrbitTransforms();
+                }
             };
 
             FileCardsCanvas.Children.Add(card);
-            _cardVisuals.Add(new CardVisual(card, file, i, scaleTransform, rotateTransform, translateTransform));
+            _cardVisuals.Add(new CardVisual(card, file, i, scaleTransform, rotateTransform, translateTransform, stack, activeDot));
         }
 
         UpdateOrbitTransforms();
@@ -287,21 +386,27 @@ public partial class GlassFolderCards : UserControl
         if (n == 0) return;
 
         double openK = _openProgress;
-        double spacingDeg = 360.0 / Math.Max(n, 4);
+        double spacingDeg = 360.0 / n;
+        int frontIdx = FindFrontIndex();
+
+        OrbitCounterText.Text = $"{frontIdx + 1} / {n}  •  FLICK TO SPIN";
 
         foreach (var cv in _cardVisuals)
         {
-            bool isSelected = cv.Item.FilePath == _selectedPath;
+            bool isFront = cv.Index == frontIdx;
 
             if (n == 1)
             {
-                double scale = 0.96 + 0.04 * openK;
+                double scale = 0.96 + 0.05 * openK;
                 cv.Scale.ScaleX = scale;
                 cv.Scale.ScaleY = scale;
                 cv.Rotate.Angle = 0.0;
                 cv.Translate.X = 0.0;
-                cv.Translate.Y = 42.0 - 58.0 * openK;
-                cv.Card.Opacity = 1.0;
+                cv.Translate.Y = 38.0 - 52.0 * openK;
+                cv.InnerContent.Opacity = 1.0;
+                cv.ActiveDot.Visibility = Visibility.Visible;
+                cv.Card.BorderThickness = new Thickness(1.5);
+                cv.Card.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4F7DF3"));
                 Panel.SetZIndex(cv.Card, 100);
                 continue;
             }
@@ -313,24 +418,33 @@ public partial class GlassFolderCards : UserControl
             double rad = deg * Math.PI / 180.0;
             double depth = Math.Cos(rad);
             double sinA = Math.Sin(rad);
-            double depthNorm = (depth + 1.0) * 0.5;
+            double depthNorm = Math.Clamp((depth + 1.0) * 0.5, 0.0, 1.0);
 
             double slot = (2.0 * cv.Index / (n - 1)) - 1.0;
-            double openX = sinA * 136.0;
+            double openX = sinA * 144.0;
             double closedX = slot * 8.0;
-            double openY = -20.0 + (1.0 - depthNorm) * 28.0;
-            double closedY = 42.0;
+            double openY = -20.0 + (1.0 - depthNorm) * 26.0 - (isFront ? 6.0 : 0.0);
+            double closedY = 38.0;
 
             cv.Translate.X = closedX + (openX - closedX) * openK;
             cv.Translate.Y = closedY + (openY - closedY) * openK;
 
-            double openScale = 0.74 + 0.26 * depthNorm;
+            double openScale = 0.76 + 0.25 * depthNorm;
             double finalScale = 0.94 + (openScale - 0.94) * openK;
             cv.Scale.ScaleX = finalScale;
             cv.Scale.ScaleY = finalScale;
-            cv.Rotate.Angle = sinA * 5.5 * openK;
-            cv.Card.Opacity = 0.90 + ((0.35 + 0.65 * depthNorm) - 0.90) * openK;
-            Panel.SetZIndex(cv.Card, (int)Math.Round(depthNorm * 100.0) + (isSelected ? 4 : 0));
+            cv.Rotate.Angle = sinA * 5.0 * openK;
+
+            // Keep Card.Opacity = 1.0 so underlying cards stay obscured; dim inner content instead!
+            cv.InnerContent.Opacity = 0.42 + 0.58 * depthNorm;
+            cv.ActiveDot.Visibility = isFront ? Visibility.Visible : Visibility.Collapsed;
+            cv.Card.BorderThickness = new Thickness(isFront ? 1.5 : 1.0);
+            cv.Card.BorderBrush = isFront
+                ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4F7DF3"))
+                : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252934"));
+
+            // Depth-strict ZIndex eliminates selected-card bleeding when rotated around back
+            Panel.SetZIndex(cv.Card, (int)Math.Round(depthNorm * 100.0));
         }
     }
 
@@ -339,8 +453,11 @@ public partial class GlassFolderCards : UserControl
         if (!_isOpen || _files.Count <= 1) return;
         _isDraggingOrbit = true;
         _dragMoved = false;
+        _snapTargetDeg = null;
+        _orbitVelocityDegPerSec = 0.0;
         _dragStartX = e.GetPosition(FileCardsCanvas).X;
         _lastDragX = _dragStartX;
+        _lastDragSeconds = _dragClock.Elapsed.TotalSeconds;
         FileCardsCanvas.CaptureMouse();
     }
 
@@ -350,10 +467,20 @@ public partial class GlassFolderCards : UserControl
         double x = e.GetPosition(FileCardsCanvas).X;
         if (Math.Abs(x - _dragStartX) > 6.0) _dragMoved = true;
 
+        double now = _dragClock.Elapsed.TotalSeconds;
+        double dtDrag = Math.Max(0.004, now - _lastDragSeconds);
         double dx = x - _lastDragX;
         _lastDragX = x;
-        _orbitVelocityDeg = dx * 0.45;
-        _orbitAngleDeg = (_orbitAngleDeg + _orbitVelocityDeg) % 360.0;
+        _lastDragSeconds = now;
+
+        double canvasW = Math.Max(260.0, FileCardsCanvas.ActualWidth);
+        double degPerPx = 360.0 / (canvasW * 0.68);
+        double dDeg = dx * degPerPx;
+
+        double instantVel = dDeg / dtDrag;
+        double forceBoost = 1.0 + Math.Min(0.85, Math.Abs(instantVel) / 850.0);
+        _orbitVelocityDegPerSec = Math.Clamp(0.65 * instantVel * forceBoost + 0.35 * _orbitVelocityDegPerSec, -1250.0, 1250.0);
+        _orbitAngleDeg = (_orbitAngleDeg + dDeg) % 360.0;
         UpdateOrbitTransforms();
     }
 
@@ -373,6 +500,28 @@ public partial class GlassFolderCards : UserControl
             FileCardsCanvas.ReleaseMouseCapture();
             EnsureRenderLoop();
         }
+    }
+
+    private void OnOrbitMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (!_isOpen || _files.Count <= 1) return;
+        e.Handled = true;
+        _snapTargetDeg = null;
+        double impulse = e.Delta * 3.6; // Effortless multi-card scroll-wheel / trackpad flick
+        _orbitVelocityDegPerSec = Math.Clamp(_orbitVelocityDegPerSec + impulse, -1250.0, 1250.0);
+        EnsureRenderLoop();
+    }
+
+    private void OnStepPrevClicked(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_files.Count > 1) RotateToIndex(FindFrontIndex() - 1);
+    }
+
+    private void OnStepNextClicked(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_files.Count > 1) RotateToIndex(FindFrontIndex() + 1);
     }
 
     private void OnToggleTrayClicked(object sender, MouseButtonEventArgs e)

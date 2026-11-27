@@ -3,24 +3,26 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              AllowDrop="True"
              DragOver="OnDragOver"
-             Drop="OnDrop">
-    <Grid Height="330">
-        <!-- LAYER 1: Back Panel (Liquid Art Backdrop) -->
+             Drop="OnDrop"
+             MouseWheel="OnOrbitMouseWheel">
+    <Grid Height="320">
+        <!-- LAYER 1: Back Panel (Liquid Art Backdrop + Orbital Reticles) -->
         <Border x:Name="BackArtPanel"
                 CornerRadius="12"
                 BorderBrush="{DynamicResource GlassBorderBrush}"
                 BorderThickness="1"
-                Margin="8,24,8,8">
+                Margin="8,14,8,8"
+                ClipToBounds="True">
             <Border.Background>
                 <LinearGradientBrush x:Name="ArtGradient" StartPoint="0,0" EndPoint="1,1">
                     <GradientStop Color="#090D16" Offset="0" />
-                    <GradientStop Color="#0032FF" Offset="0.55" />
-                    <GradientStop Color="#3B82F6" Offset="0.88" />
-                    <GradientStop Color="#E8E4DC" Offset="1" />
+                    <GradientStop Color="#0F296B" Offset="0.45" />
+                    <GradientStop Color="#2554E8" Offset="0.85" />
+                    <GradientStop Color="#141824" Offset="1" />
                 </LinearGradientBrush>
             </Border.Background>
             <Grid>
-                <Ellipse Width="200" Height="200" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-30,-40,0,0" Opacity="0.18">
+                <Ellipse Width="220" Height="220" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-40,-50,0,0" Opacity="0.20">
                     <Ellipse.Fill>
                         <RadialGradientBrush>
                             <GradientStop Color="#FFFFFFFF" Offset="0" />
@@ -28,12 +30,16 @@
                         </RadialGradientBrush>
                     </Ellipse.Fill>
                 </Ellipse>
+                <Ellipse Width="170" Height="170" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"
+                         Stroke="#1AFFFFFF" StrokeThickness="1" StrokeDashArray="4 4" IsHitTestVisible="False" />
+                <Ellipse Width="250" Height="250" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-16,0,0"
+                         Stroke="#0DFFFFFF" StrokeThickness="1" IsHitTestVisible="False" />
             </Grid>
         </Border>
 
         <!-- LAYER 2: Halo Ring Spatial Orbiting File Sheets -->
         <Grid x:Name="FileCardsCanvas"
-              Margin="18,8,18,112"
+              Margin="18,4,18,104"
               Background="Transparent"
               MouseLeftButtonDown="OnOrbitMouseDown"
               MouseMove="OnOrbitMouseMove"
@@ -49,12 +55,38 @@
                    FontWeight="Bold"
                    HorizontalAlignment="Center"
                    VerticalAlignment="Center"
-                   Margin="0,0,0,48"
+                   Margin="0,0,0,58"
                    IsHitTestVisible="False" />
 
-        <!-- LAYER 3: Frosted Front Pocket -->
+        <!-- Orbit Counter & Step Controls (visible when 2+ files are staged) -->
+        <Border x:Name="OrbitCounterPill"
+                Visibility="Collapsed"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,104"
+                CornerRadius="14"
+                Background="#DD0B0C0F"
+                BorderBrush="{DynamicResource GlassBorderBrush}"
+                BorderThickness="1"
+                Padding="6,2"
+                Panel.ZIndex="40">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="StepPrevBtn" Content="‹" Click="OnStepPrevClicked"
+                        Width="22" Height="22" Padding="0" FontSize="14" FontWeight="Bold"
+                        Background="Transparent" BorderThickness="0" Foreground="{DynamicResource GlassTextSecondaryBrush}" Cursor="Hand" />
+                <TextBlock x:Name="OrbitCounterText" Text="1 / 1  •  FLICK TO SPIN"
+                           Foreground="{DynamicResource GlassTextSecondaryBrush}"
+                           FontFamily="Consolas" FontSize="10" FontWeight="Bold"
+                           Margin="6,0" VerticalAlignment="Center" />
+                <Button x:Name="StepNextBtn" Content="›" Click="OnStepNextClicked"
+                        Width="22" Height="22" Padding="0" FontSize="14" FontWeight="Bold"
+                        Background="Transparent" BorderThickness="0" Foreground="{DynamicResource GlassTextSecondaryBrush}" Cursor="Hand" />
+            </StackPanel>
+        </Border>
+
+        <!-- LAYER 3: Sleek Charcoal Front Pocket -->
         <Border x:Name="FrontGlassPanel"
-                Height="118"
+                Height="92"
                 VerticalAlignment="Bottom"
                 Margin="8,0,8,8"
                 CornerRadius="12"
@@ -62,8 +94,9 @@
                 BorderThickness="1"
                 Background="{DynamicResource GlassSurfaceBrush}"
                 Cursor="Hand"
+                Panel.ZIndex="50"
                 MouseLeftButtonDown="OnToggleTrayClicked">
-            <Grid Margin="20,16">
+            <Grid Margin="18,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -74,7 +107,7 @@
                         <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource GlassAccentCyanBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="GRIPDROP POCKET"
                                    Foreground="{DynamicResource GlassTextPrimaryBrush}"
-                                   FontSize="15" FontWeight="Bold"
+                                   FontSize="14" FontWeight="Bold"
                                    Margin="10,0,0,0"
                                    VerticalAlignment="Center" />
                     </StackPanel>
@@ -83,15 +116,15 @@
                                Foreground="{DynamicResource GlassTextSecondaryBrush}"
                                FontFamily="Consolas"
                                FontSize="11"
-                               Margin="0,6,0,0" />
+                               Margin="0,5,0,0" />
                 </StackPanel>
 
                 <Button Grid.Column="1"
                         Content="+"
                         FontSize="20" FontWeight="Bold"
                         Width="44" Height="44"
-                        Foreground="{DynamicResource GlassOnAccentBrush}"
-                        Background="{DynamicResource GlassAccentCyanBrush}"
+                        Foreground="{DynamicResource GlassPrimaryCtaFgBrush}"
+                        Background="{DynamicResource GlassPrimaryCtaBrush}"
                         BorderBrush="{DynamicResource GlassBorderBrush}"
                         BorderThickness="1"
                         Click="OnAddFileClicked"

@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -265,33 +266,50 @@ class MainActivity : ComponentActivity() {
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // 3-dot Overcut live theme switcher (each dot wrapped in >=44dp touch area)
-                                OvercutThemeMode.values().forEach { mode ->
-                                    val active = themeMode == mode
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clickable { onThemeModeChange(mode) }
-                                            .semantics { contentDescription = "Switch to ${mode.label} theme" },
-                                        contentAlignment = Alignment.Center
+                                // Grouped 3-dot Overcut live theme capsule
+                                Surface(
+                                    shape = RoundedCornerShape(100.dp),
+                                    color = tokens.surfaceElevated,
+                                    border = BorderStroke(1.dp, tokens.border)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(if (active) 16.dp else 13.dp)
-                                                .clip(CircleShape)
-                                                .background(mode.dotColor)
-                                                .border(
-                                                    BorderStroke(if (active) 2.dp else 1.dp, tokens.fg),
-                                                    CircleShape
+                                        OvercutThemeMode.values().forEach { mode ->
+                                            val active = themeMode == mode
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable { onThemeModeChange(mode) }
+                                                    .semantics { contentDescription = "Switch to ${mode.label} theme" },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(if (active) 15.dp else 11.dp)
+                                                        .clip(CircleShape)
+                                                        .background(mode.dotColor)
+                                                        .border(
+                                                            BorderStroke(
+                                                                if (active) 2.dp else 1.dp,
+                                                                if (active) tokens.accent else tokens.border
+                                                            ),
+                                                            CircleShape
+                                                        )
                                                 )
-                                        )
+                                            }
+                                        }
                                     }
                                 }
+
+                                Spacer(modifier = Modifier.width(4.dp))
 
                                 IconButton(
                                     onClick = { showPreloader = true },
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(40.dp)
                                         .semantics { contentDescription = "Replay intro animation" }
                                 ) {
                                     Icon(
@@ -305,14 +323,14 @@ class MainActivity : ComponentActivity() {
                                 IconButton(
                                     onClick = { currentTab = AppTab.SETTINGS },
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(40.dp)
                                         .semantics { contentDescription = "Open settings and diagnostics" }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Settings,
                                         contentDescription = null,
                                         tint = if (currentTab == AppTab.SETTINGS) tokens.accent else tokens.fgSecondary,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
@@ -334,8 +352,21 @@ class MainActivity : ComponentActivity() {
                                 selected = isSelected,
                                 onClick = { currentTab = tab },
                                 icon = {
-                                    if (tab == AppTab.TRANSFER && isTransferActive) {
-                                        BadgedBox(badge = { Badge { Text("${transferPercent.toInt()}%") } }) {
+                                    if (tab == AppTab.TRANSFER && isTransferActive && activeErrorCode == null) {
+                                        BadgedBox(
+                                            badge = {
+                                                if (transferPercent >= 1.0) {
+                                                    Badge(
+                                                        containerColor = tokens.accent,
+                                                        contentColor = tokens.onAccent
+                                                    ) {
+                                                        Text("${transferPercent.toInt()}%", fontSize = 9.sp)
+                                                    }
+                                                } else {
+                                                    Badge(containerColor = tokens.accent)
+                                                }
+                                            }
+                                        ) {
                                             Icon(tab.icon, contentDescription = null)
                                         }
                                     } else {

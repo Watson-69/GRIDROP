@@ -270,12 +270,17 @@
                                                    Foreground="{DynamicResource GlassTextSecondaryBrush}"
                                                    FontSize="12" Margin="0,3,0,0" />
                                     </StackPanel>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                                        <Button x:Name="PresetBtnGlacier" Content="Glacier" Click="OnPresetClick" Tag="Glacier" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
-                                        <Button x:Name="PresetBtnAurora" Content="Aurora" Click="OnPresetClick" Tag="Aurora" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
-                                        <Button x:Name="PresetBtnEmber" Content="Ember" Click="OnPresetClick" Tag="Ember" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
-                                        <Button x:Name="PresetBtnVerdant" Content="Verdant" Click="OnPresetClick" Tag="Verdant" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" />
-                                    </StackPanel>
+                                    <Border Background="{DynamicResource GlassSurfaceElevatedBrush}"
+                                            BorderBrush="{DynamicResource GlassBorderBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="3"
+                                            HorizontalAlignment="Right" VerticalAlignment="Top">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button x:Name="PresetBtnGlacier" Content="Glacier" Click="OnPresetClick" Tag="Glacier" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
+                                            <Button x:Name="PresetBtnAurora" Content="Aurora" Click="OnPresetClick" Tag="Aurora" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
+                                            <Button x:Name="PresetBtnEmber" Content="Ember" Click="OnPresetClick" Tag="Ember" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
+                                            <Button x:Name="PresetBtnVerdant" Content="Verdant" Click="OnPresetClick" Tag="Verdant" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" />
+                                        </StackPanel>
+                                    </Border>
                                 </Grid>
 
                                 <Border x:Name="SidecarNoticeBanner" Visibility="Collapsed"
