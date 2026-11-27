@@ -70,3 +70,18 @@ The Glass Folder Card UI directly binds to the GripDrop gesture engine:
   - Open pocket cards orbit in perspective along a curved horizontal ring with z-index depth scaling, slow idle turn, and horizontal drag/swipe-to-spin with velocity inertia while keeping click selection, file drop, and gesture bindings active.
 - **Editorial Telemetry Bar:**
   - Displays accented inline copy (`directly`, `encrypted`) alongside live transfer metrics (`4 STREAMS`, `512K CHUNK SIZE`, `COMPLETED` transfer count).
+
+---
+
+## 6. Overcut-Inspired Design System, Layouts & Registration-Cut Icon Spec
+- **Design Tokens (`OvercutThemeMode` / WPF Dynamic Brushes):**
+  - **Graphite (Default Dark):** Background `#111112`, Surface `#18181A`, Elevated `#222226`, Foreground `#E8E4DC`, Border `#2C2C30`, Signal Accent `#0032FF`.
+  - **Bone Ink (Minimalist Light):** Background `#E8E4DC`, Surface `#DFDBD2`, Elevated `#D5D0C5`, Foreground `#111112`, Border `#B5AFA3`, Signal Accent `#0032FF`.
+  - **Signal Blue (Electric Cobalt):** Background `#0032FF`, Surface `#0029D6`, Elevated `#0021B0`, Foreground `#E8E4DC`, Border `#3B66FF`, Ink Accent `#111112`.
+  - **Typography & Radii:** Clean geometric Sans-Serif headings with tight tracking (`-0.8sp`), uppercase Monospace metrics/meta labels, `3px` structural divider rules, `12px` Bento container radius, and `8px` button/input radius.
+- **Desktop / Laptop Workspace (`MainWindow.xaml`):**
+  - Left collapsible navigation sidebar (`232px` expanded / `70px` collapsed via `Ctrl+B`), 3-dot live theme switcher, keyboard shortcuts (`Ctrl+1..6`, `Ctrl+O`, `Ctrl+R`), and 2-column Bento grid workspaces for Desk, Host, Join, and Settings.
+- **Mobile Workspace (`MainActivity.kt`):**
+  - Compact top bar featuring `GRIPDROP®`, 3-dot live theme switcher (`>=36–44dp` targets), Replay button, and Settings gear; thumb-friendly 5-item bottom navigation (`Desk`, `Host`, `Join`, `Transfer`, `History`) with single-line labels and `>=48dp` primary action controls.
+- **App Icon SVG Specification (`docs/assets/gripdrop-icon.svg`):**
+  - `1024×1024` vector canvas on `#111112` obsidian chassis: N/E/S/W registration crosshairs (`#E8E4DC`), Signal Blue halo ring (`#0032FF`), central geometric droplet sliced by a 45° diagonal cut-twice line + signal center dot (`#0032FF`), well-padded within the safe zone for scaling from `1024px` dock icon down to `16px` taskbar/badge icons.

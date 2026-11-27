@@ -1,53 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
-  <defs>
-    <linearGradient id="bgGrad" x1="40" y1="24" x2="472" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#070B12"/>
-      <stop offset="55%" stop-color="#0D1524"/>
-      <stop offset="100%" stop-color="#080D17"/>
-    </linearGradient>
-    <linearGradient id="frameGrad" x1="24" y1="24" x2="488" y2="488" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.95"/>
-      <stop offset="50%" stop-color="#6366F1" stop-opacity="0.75"/>
-      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.9"/>
-    </linearGradient>
-    <linearGradient id="arcGrad" x1="90" y1="140" x2="422" y2="372" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.15"/>
-      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.2"/>
-    </linearGradient>
-    <linearGradient id="dropGrad" x1="256" y1="114" x2="256" y2="394" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#E0F2FE"/>
-      <stop offset="48%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#3B82F6"/>
-    </linearGradient>
-    <radialGradient id="ambientGlow" cx="50%" cy="46%" r="44%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#070B12" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <!-- Safe-zone geometric squircle/square chassis (#111112 Graphite Ink) -->
+  <rect width="1024" height="1024" rx="224" fill="#111112"/>
+  <rect x="28" y="28" width="968" height="968" rx="196" stroke="#2C2C30" stroke-width="8"/>
 
-  <!-- Obsidian Squircle Chassis -->
-  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#bgGrad)"/>
-  <rect x="20" y="20" width="472" height="472" rx="112" stroke="url(#frameGrad)" stroke-width="6"/>
-  <circle cx="256" cy="240" r="196" fill="url(#ambientGlow)"/>
+  <!-- Overcut-inspired N/E/S/W registration crosshairs -->
+  <g stroke="#E8E4DC" stroke-width="34" stroke-linecap="square">
+    <path d="M512 136V252"/>
+    <path d="M512 772V888"/>
+    <path d="M136 512H252"/>
+    <path d="M772 512H888"/>
+  </g>
 
-  <!-- Segmented Precision Halo Reticle -->
-  <circle cx="256" cy="256" r="168" stroke="#1E293B" stroke-width="4" stroke-dasharray="36 14"/>
-  <path d="M 104 184 A 168 168 0 0 1 328 104" stroke="#38BDF8" stroke-width="5" stroke-linecap="round"/>
-  <path d="M 408 328 A 168 168 0 0 1 184 408" stroke="#6366F1" stroke-width="5" stroke-linecap="round"/>
+  <!-- Primary Signal Blue Halo Ring (#0032FF) -->
+  <circle cx="512" cy="512" r="244" stroke="#0032FF" stroke-width="44"/>
 
-  <!-- Tilted Spatial Orbit Ring -->
-  <ellipse cx="256" cy="264" rx="188" ry="66" transform="rotate(-18 256 264)"
-           stroke="url(#arcGrad)" stroke-width="7" stroke-linecap="round"/>
+  <!-- Central Geometric Droplet Cut Twice -->
+  <path d="M512 316 L628 486 C650 518 646 566 616 600 C588 632 552 648 512 648 C472 648 436 632 408 600 C378 566 374 518 396 486 Z"
+        fill="#E8E4DC"/>
 
-  <!-- Precision Faceted Liquid Droplet -->
-  <path d="M 256 112 L 348 242 C 368 270 364 316 338 346 C 316 372 288 386 256 386 C 224 386 196 372 174 346 C 148 316 144 270 164 242 Z"
-        fill="url(#dropGrad)" stroke="#BAE6FD" stroke-width="3" stroke-linejoin="round"/>
-
-  <!-- Inner Specular Facet + Transfer Vector Chevron -->
-  <path d="M 256 112 L 256 386 C 224 386 196 372 174 346 C 148 316 144 270 164 242 Z"
-        fill="#FFFFFF" fill-opacity="0.14"/>
-  <path d="M 224 268 L 256 232 L 288 268" stroke="#070B12" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" opacity="0.28"/>
-  <path d="M 224 266 L 256 230 L 288 266" stroke="#F8FAFC" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="256" cy="310" r="8" fill="#F8FAFC"/>
+  <!-- Clean 45-degree diagonal Overcut slice + Signal dot -->
+  <path d="M352 672 L672 352" stroke="#111112" stroke-width="52" stroke-linecap="square"/>
+  <path d="M360 664 L664 360" stroke="#0032FF" stroke-width="26" stroke-linecap="square"/>
+  <circle cx="512" cy="512" r="24" fill="#0032FF"/>
 </svg>

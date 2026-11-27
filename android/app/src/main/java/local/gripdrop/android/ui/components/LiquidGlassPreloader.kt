@@ -1,8 +1,10 @@
 package local.gripdrop.android.ui.components
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,21 +27,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 import kotlin.math.floor
 import kotlin.math.pow
 
 /**
- * Unified Preloader:
- * - Centerpiece matches the exact GripDrop App Icon (GripDropAppLogo: Halo Ring + Liquid Droplet)
- *   housed inside a Liquid Glass squircle that dives into the framed workspace.
- * - Top-left rising editorial wordmark + bottom-right mechanical odometer (000% -> 100%).
+ * Overcut-Inspired Unified Preloader:
+ * - Adapts live to Graphite / Bone Ink / Signal Blue tokens
+ * - Exact Registration-Cut GripDropAppLogo inside framed centerpiece
+ * - Top-left architectural GRIPDROP® mark + 3dp rule + bottom-right rolling odometer (000% -> 100%)
  */
 @Composable
 fun LiquidGlassPreloader(
     modifier: Modifier = Modifier,
     onComplete: () -> Unit
 ) {
+    val tokens = LocalGripDropTokens.current
     val dropProgress = remember { Animatable(0f) }
     val spreadProgress = remember { Animatable(0f) }
     val sheenProgress = remember { Animatable(-1f) }
@@ -51,25 +54,25 @@ fun LiquidGlassPreloader(
         val countJob = launch {
             countAnim.animateTo(
                 targetValue = 100f,
-                animationSpec = tween(durationMillis = 1200, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+                animationSpec = tween(durationMillis = 1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
             )
         }
         dropProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
         )
         spreadProgress.animateTo(
             targetValue = 1f,
             animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
         )
-        launch { skyGlow.animateTo(1f, animationSpec = tween(durationMillis = 500)) }
+        launch { skyGlow.animateTo(1f, animationSpec = tween(durationMillis = 480)) }
         sheenProgress.animateTo(
             targetValue = 2f,
-            animationSpec = tween(durationMillis = 550, easing = LinearOutSlowInEasing)
+            animationSpec = tween(durationMillis = 520, easing = LinearOutSlowInEasing)
         )
         countJob.join()
-        delay(260)
-        fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 320))
+        delay(240)
+        fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 280))
         onComplete()
     }
 
@@ -83,148 +86,139 @@ fun LiquidGlassPreloader(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassBackground)
+            .background(tokens.bg)
             .alpha(fadeOut.value)
             .clickable { onComplete() }
             .semantics { contentDescription = "GripDrop startup intro, tap anywhere to skip" }
     ) {
-        // Atmospheric sunset/aurora halo bloom fading in
+        // Subtle Signal Blue radial field
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(skyGlow.value * 0.55f)
+                .alpha(skyGlow.value * 0.45f)
         ) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        GlassAccentCyan.copy(alpha = 0.28f),
-                        GlassAccentViolet.copy(alpha = 0.22f),
-                        GlassAccentAmber.copy(alpha = 0.14f),
+                        tokens.accent.copy(alpha = 0.28f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.5f, size.height * 0.42f),
-                    radius = size.maxDimension * 0.65f
+                    center = Offset(size.width * 0.5f, size.height * 0.44f),
+                    radius = size.maxDimension * 0.6f
                 )
             )
         }
 
-        // Top-Left Editorial Wordmark
+        // Top-Left Swiss Wordmark + 3dp Rule
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 24.dp, top = (44 - spreadProgress.value * 14).dp)
+                .padding(start = 24.dp, top = (48 - spreadProgress.value * 16).dp)
         ) {
             Text(
-                text = "GripDrop.",
-                color = GlassTextPrimary.copy(alpha = dropProgress.value.coerceIn(0f, 1f)),
-                fontFamily = FontFamily.Serif,
-                fontSize = (40 - spreadProgress.value * 14).sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = (-0.8).sp
+                text = "GRIPDROP®",
+                color = tokens.fg.copy(alpha = dropProgress.value.coerceIn(0f, 1f)),
+                fontSize = (34 - spreadProgress.value * 8).sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-1.2).sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .width((120 * spreadProgress.value).dp)
+                    .height(3.dp)
+                    .background(tokens.accent)
             )
             if (spreadProgress.value > 0.45f) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Direct LAN • Zero Cloud",
-                    color = GlassAccentCyan.copy(alpha = ((spreadProgress.value - 0.45f) * 2f).coerceIn(0f, 1f)),
-                    fontSize = 12.sp,
+                    text = "DIRECT LAN • ZERO CLOUD",
+                    color = tokens.fgSecondary.copy(alpha = ((spreadProgress.value - 0.45f) * 2f).coerceIn(0f, 1f)),
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 1.sp
                 )
             }
         }
 
-        // Centerpiece: Exact GripDrop App Icon inside Liquid Glass Squircle
+        // Centerpiece: Exact Registration-Cut GripDropAppLogo
         Box(modifier = Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
             if (spreadProgress.value > 0.08f) {
                 Canvas(
                     modifier = Modifier
-                        .size(280.dp)
-                        .scale(0.85f + spreadProgress.value * 0.55f)
-                        .alpha(1f - spreadProgress.value * 0.78f)
+                        .size(250.dp)
+                        .scale(0.85f + spreadProgress.value * 0.45f)
+                        .alpha(1f - spreadProgress.value * 0.8f)
                 ) {
                     drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                GlassAccentCyan.copy(alpha = 0.32f),
-                                GlassAccentAmber.copy(alpha = 0.14f),
-                                Color.Transparent
-                            )
-                        ),
-                        radius = size.minDimension / 2
-                    )
-                    drawCircle(
-                        color = GlassAccentCyan.copy(alpha = 0.45f),
-                        radius = size.minDimension / 2,
+                        color = tokens.accent.copy(alpha = 0.35f),
                         style = Stroke(width = 2.dp.toPx())
                     )
                 }
             }
 
-            val boxSize = (64 + spreadProgress.value * 96).dp
-            val cornerRadius = (48 - spreadProgress.value * 12).coerceAtLeast(32f).dp
-
             Box(
                 modifier = Modifier
-                    .size(boxSize)
-                    .clip(RoundedCornerShape(cornerRadius))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF0A0E17),
-                                Color(0xFF111827)
-                            )
-                        )
-                    ),
+                    .offset(y = (-100 * (1f - dropProgress.value)).dp)
+                    .scale(0.45f + spreadProgress.value * 0.55f)
+                    .size(144.dp)
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(tokens.surface)
+                    .border(BorderStroke(1.5.dp, tokens.border), RoundedCornerShape(32.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 GripDropAppLogo(
-                    modifier = Modifier.fillMaxSize(0.88f),
+                    modifier = Modifier.size(116.dp),
                     sheenOffset = sheenProgress.value
                 )
             }
         }
 
-        // Bottom-Right Mechanical Odometer Counter
+        // Bottom-Right Rolling Odometer Counter
         Column(
-            horizontalAlignment = Alignment.End,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 24.dp, bottom = 36.dp)
+                .padding(end = 24.dp, bottom = 36.dp),
+            horizontalAlignment = Alignment.End
         ) {
             Text(
-                text = "INITIALIZING P2P RING",
-                color = GlassTextTertiary,
-                fontSize = 9.sp,
+                text = "LINK READY",
+                color = tokens.fgTertiary,
+                fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 1.6.sp
             )
-            Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = "${odometerDigit(2)}${odometerDigit(1)}${odometerDigit(0)}",
-                    color = GlassTextPrimary,
-                    fontSize = 48.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Light,
-                    letterSpacing = (-2).sp
-                )
+                listOf(2, 1, 0).forEach { place ->
+                    Text(
+                        text = odometerDigit(place).toString(),
+                        color = tokens.fg,
+                        fontSize = 38.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1).sp
+                    )
+                }
                 Text(
                     text = "%",
-                    color = GlassAccentCyan,
-                    fontSize = 14.sp,
+                    color = tokens.accent,
+                    fontSize = 18.sp,
                     fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 9.dp)
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 3.dp, bottom = 6.dp)
                 )
             }
         }
 
         Text(
-            text = "Tap to skip",
-            color = GlassTextTertiary,
-            fontSize = 11.sp,
+            text = "TAP TO SKIP",
+            color = tokens.fgTertiary.copy(alpha = 0.8f),
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 1.4.sp,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 24.dp, bottom = 44.dp)
+                .padding(start = 24.dp, bottom = 42.dp)
         )
     }
 }

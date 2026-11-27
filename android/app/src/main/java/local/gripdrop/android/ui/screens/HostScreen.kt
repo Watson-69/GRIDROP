@@ -1,5 +1,6 @@
 package local.gripdrop.android.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,18 +16,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.gripdrop.android.ui.components.CodeDisplay4x4
 import local.gripdrop.android.ui.components.ConfirmTapDialog
 import local.gripdrop.android.ui.components.FrostedGlassBox
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
- * Host Screen:
- * Displays the 16-digit code in bold 4x4 digit boxes, TTL timer,
- * advertising status, incoming pairing request confirm-tap dialog.
+ * Host Screen (Overcut-inspired Swiss Mobile Layout):
+ * Displays 16-digit 4x4 PIN key + Instant QR Pair card + >=48dp action controls.
  */
 @Composable
 fun HostScreen(
@@ -43,9 +44,9 @@ fun HostScreen(
     onSelectFileToSend: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGripDropTokens.current
     val scrollState = rememberScrollState()
 
-    // Confirm-tap dialog
     if (incomingPairingPeer != null) {
         ConfirmTapDialog(
             peerName = incomingPairingPeer.second,
@@ -59,34 +60,36 @@ fun HostScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassBackground)
-            .padding(horizontal = 20.dp)
+            .background(tokens.bg)
+            .padding(horizontal = 16.dp)
             .verticalScroll(scrollState),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
+        Text(
+            text = "02 / HOST NODE",
+            color = tokens.fgTertiary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.4.sp,
+            modifier = Modifier.align(Alignment.Start)
+        )
         Text(
             text = "Host Mode",
-            color = GlassTextPrimary,
-            fontSize = 28.sp,
+            color = tokens.fg,
+            fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.8).sp,
             modifier = Modifier.align(Alignment.Start)
         )
-        Text(
-            text = "Generate a 16-digit code for a nearby peer to join",
-            color = GlassTextSecondary,
-            fontSize = 14.sp,
-            modifier = Modifier.align(Alignment.Start)
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
+        Spacer(modifier = Modifier.height(16.dp))
 
         if (!isHosting) {
-            // Idle State: Start Hosting Card
-            FrostedGlassBox(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -94,45 +97,44 @@ fun HostScreen(
                     Icon(
                         imageVector = Icons.Default.Lan,
                         contentDescription = null,
-                        tint = GlassAccentCyan,
-                        modifier = Modifier.size(48.dp)
+                        tint = tokens.accent,
+                        modifier = Modifier.size(44.dp)
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = "Ready to Host",
-                        color = GlassTextPrimary,
+                        color = tokens.fg,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Start listening on LAN and broadcast your presence over UDP port 52820.",
-                        color = GlassTextSecondary,
+                        text = "Generate a 16-digit pairing key & instant QR code over LAN UDP 52820 / TCP $hostPort.",
+                        color = tokens.fgSecondary,
                         fontSize = 13.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         lineHeight = 18.sp
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(18.dp))
                     Button(
                         onClick = onStartHost,
-                        colors = ButtonDefaults.buttonColors(containerColor = GlassAccentCyan),
-                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = tokens.accent),
+                        shape = RoundedCornerShape(tokens.controlRadius),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
                             .semantics { contentDescription = "Start hosting and generate pairing code" }
                     ) {
                         Text(
-                            text = "Start Hosting",
-                            color = GlassBackground,
+                            text = "Start Hosting →",
+                            color = tokens.onAccent,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
+                            fontSize = 15.sp
                         )
                     }
                 }
             }
         } else {
-            // Active Hosting State
             CodeDisplay4x4(
                 code = hostCode,
                 hostPort = hostPort,
@@ -140,12 +142,9 @@ fun HostScreen(
                 onExpired = onStopHost
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Hosting Status Card
-            FrostedGlassBox(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -154,38 +153,38 @@ fun HostScreen(
                         Icon(
                             imageVector = if (isPaired) Icons.Default.CheckCircle else Icons.Default.Lan,
                             contentDescription = null,
-                            tint = if (isPaired) GlassSuccess else GlassAccentCyan,
+                            tint = if (isPaired) tokens.success else tokens.fg,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = if (isPaired) "Paired & Connected" else "Listening for Peer...",
-                            color = if (isPaired) GlassSuccess else GlassTextPrimary,
-                            fontWeight = FontWeight.SemiBold,
+                            color = if (isPaired) tokens.success else tokens.fg,
+                            fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = statusText,
-                        color = GlassTextSecondary,
+                        color = tokens.fgSecondary,
                         fontSize = 13.sp
                     )
 
                     if (isPaired) {
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
                         Button(
                             onClick = onSelectFileToSend,
-                            colors = ButtonDefaults.buttonColors(containerColor = GlassAccentCyan),
-                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = tokens.accent),
+                            shape = RoundedCornerShape(tokens.controlRadius),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .height(48.dp)
                                 .semantics { contentDescription = "Select a file to send to the paired peer" }
                         ) {
                             Text(
-                                text = "Send File to Peer",
-                                color = GlassBackground,
+                                text = "Send File to Peer →",
+                                color = tokens.onAccent,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -195,27 +194,27 @@ fun HostScreen(
 
                     OutlinedButton(
                         onClick = onStopHost,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = GlassError),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, GlassError.copy(alpha = 0.5f)),
-                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.error),
+                        border = BorderStroke(1.dp, tokens.error.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(tokens.controlRadius),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
+                            .height(48.dp)
                             .semantics { contentDescription = "Stop hosting and close listening socket" }
                     ) {
                         Icon(
                             imageVector = Icons.Default.StopCircle,
                             contentDescription = null,
-                            tint = GlassError,
+                            tint = tokens.error,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Stop Hosting")
+                        Text("Stop Hosting", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(32.dp))
     }
 }

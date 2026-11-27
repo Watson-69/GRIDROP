@@ -10,16 +10,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,18 +44,20 @@ import local.gripdrop.android.transport.Discovery
 import local.gripdrop.android.transport.HostServer
 import local.gripdrop.android.transport.JoinerClient
 import local.gripdrop.android.transport.SocketConnection
+import local.gripdrop.android.ui.components.GripDropAppLogo
 import local.gripdrop.android.ui.components.LiquidGlassPreloader
+import local.gripdrop.android.ui.components.PairingQrUtils
 import local.gripdrop.android.ui.components.TrayFile
 import local.gripdrop.android.ui.screens.*
 import local.gripdrop.android.ui.theme.*
 
-enum class AppTab(val label: String, val icon: ImageVector) {
-    TRAY("Tray", Icons.Default.Folder),
-    HOST("Host", Icons.Default.Lan),
-    JOIN("Join", Icons.Default.GroupAdd),
-    TRANSFER("Transfer", Icons.Default.SwapHoriz),
-    HISTORY("History", Icons.Default.History),
-    SETTINGS("Settings", Icons.Default.Settings)
+enum class AppTab(val label: String, val icon: ImageVector, val inBottomBar: Boolean = true) {
+    TRAY("Desk", Icons.Default.Folder, true),
+    HOST("Host", Icons.Default.Lan, true),
+    JOIN("Join", Icons.Default.GroupAdd, true),
+    TRANSFER("Transfer", Icons.Default.SwapHoriz, true),
+    HISTORY("History", Icons.Default.History, true),
+    SETTINGS("Settings", Icons.Default.Settings, false)
 }
 
 class MainActivity : ComponentActivity() {
@@ -93,8 +102,12 @@ class MainActivity : ComponentActivity() {
         disc.start(lifecycleScope)
 
         setContent {
-            GripDropTheme {
-                MainAppRoot()
+            var themeMode by remember { mutableStateOf(OvercutThemeMode.GRAPHITE) }
+            GripDropTheme(themeMode = themeMode) {
+                MainAppRoot(
+                    themeMode = themeMode,
+                    onThemeModeChange = { themeMode = it }
+                )
             }
         }
     }
@@ -130,7 +143,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun MainAppRoot() {
+    private fun MainAppRoot(
+        themeMode: OvercutThemeMode,
+        onThemeModeChange: (OvercutThemeMode) -> Unit
+    ) {
+        val tokens = LocalGripDropTokens.current
         var showPreloader by remember { mutableStateOf(true) }
         var currentTab by remember { mutableStateOf(AppTab.TRAY) }
 
@@ -203,46 +220,137 @@ class MainActivity : ComponentActivity() {
         }
 
         Scaffold(
-            bottomBar = {
-                NavigationBar(
-                    containerColor = GlassSurface,
-                    contentColor = GlassAccentCyan
+            containerColor = tokens.bg,
+            topBar = {
+                Surface(
+                    color = tokens.surface,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    AppTab.values().forEach { tab ->
-                        // Show Transfer tab indicator if active
-                        val isSelected = currentTab == tab
-                        NavigationBarItem(
-                            selected = isSelected,
-                            onClick = { currentTab = tab },
-                            icon = {
-                                if (tab == AppTab.TRANSFER && isTransferActive) {
-                                    BadgedBox(badge = { Badge { Text("${transferPercent.toInt()}%") } }) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clickable { currentTab = AppTab.TRAY }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                GripDropAppLogo(modifier = Modifier.size(28.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "GRIPDROP®",
+                                    color = tokens.fg,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp
+                                )
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // 3-dot Overcut live theme switcher (each dot wrapped in >=44dp touch area)
+                                OvercutThemeMode.values().forEach { mode ->
+                                    val active = themeMode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clickable { onThemeModeChange(mode) }
+                                            .semantics { contentDescription = "Switch to ${mode.label} theme" },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (active) 16.dp else 13.dp)
+                                                .clip(CircleShape)
+                                                .background(mode.dotColor)
+                                                .border(
+                                                    BorderStroke(if (active) 2.dp else 1.dp, tokens.fg),
+                                                    CircleShape
+                                                )
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = { showPreloader = true },
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .semantics { contentDescription = "Replay intro animation" }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Replay,
+                                        contentDescription = null,
+                                        tint = tokens.fgSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = { currentTab = AppTab.SETTINGS },
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .semantics { contentDescription = "Open settings and diagnostics" }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Settings,
+                                        contentDescription = null,
+                                        tint = if (currentTab == AppTab.SETTINGS) tokens.accent else tokens.fgSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = tokens.border, thickness = 1.dp)
+                    }
+                }
+            },
+            bottomBar = {
+                Column {
+                    HorizontalDivider(color = tokens.border, thickness = 1.dp)
+                    NavigationBar(
+                        containerColor = tokens.surface,
+                        contentColor = tokens.fg
+                    ) {
+                        AppTab.values().filter { it.inBottomBar }.forEach { tab ->
+                            val isSelected = currentTab == tab
+                            NavigationBarItem(
+                                selected = isSelected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    if (tab == AppTab.TRANSFER && isTransferActive) {
+                                        BadgedBox(badge = { Badge { Text("${transferPercent.toInt()}%") } }) {
+                                            Icon(tab.icon, contentDescription = null)
+                                        }
+                                    } else {
                                         Icon(tab.icon, contentDescription = null)
                                     }
-                                } else {
-                                    Icon(tab.icon, contentDescription = null)
+                                },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontSize = 11.sp
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = tokens.onAccent,
+                                    selectedTextColor = tokens.fg,
+                                    indicatorColor = tokens.accent,
+                                    unselectedIconColor = tokens.fgSecondary,
+                                    unselectedTextColor = tokens.fgTertiary
+                                ),
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Navigate to ${tab.label} screen"
                                 }
-                            },
-                            label = {
-                                Text(
-                                    text = tab.label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontSize = 10.sp
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = GlassBackground,
-                                selectedTextColor = GlassAccentCyan,
-                                indicatorColor = GlassAccentCyan,
-                                unselectedIconColor = GlassTextSecondary,
-                                unselectedTextColor = GlassTextTertiary
-                            ),
-                            modifier = Modifier.semantics {
-                                contentDescription = "Navigate to ${tab.label} screen"
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
@@ -251,7 +359,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .background(GlassBackground)
+                    .background(tokens.bg)
             ) {
                 when (currentTab) {
                     AppTab.TRAY -> {
@@ -605,7 +713,9 @@ class MainActivity : ComponentActivity() {
                             },
                             deviceName = deviceName,
                             onDeviceNameChange = { deviceName = it },
-                            localIp = "127.0.0.1"
+                            localIp = PairingQrUtils.getLocalIpv4Address() ?: "127.0.0.1",
+                            currentThemeMode = themeMode,
+                            onThemeModeChange = onThemeModeChange
                         )
                     }
                 }

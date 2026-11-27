@@ -86,6 +86,7 @@ fun GlassFolderCards(
     onSelectFile: (TrayFile) -> Unit,
     preset: ArtPreset = ArtPreset.GLACIER
 ) {
+    val tokens = LocalGripDropTokens.current
     val fanProgress by animateFloatAsState(
         targetValue = if (isOpen) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f),
@@ -200,11 +201,11 @@ fun GlassFolderCards(
                         }
                         .width(210.dp)
                         .height(168.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFF1E293B), Color(0xFF0F172A))))
+                        .clip(RoundedCornerShape(tokens.cardRadius))
+                        .background(tokens.surfaceElevated)
                         .border(
-                            BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) GlassAccentCyan else GlassBorder),
-                            RoundedCornerShape(16.dp)
+                            BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) tokens.accent else tokens.border),
+                            RoundedCornerShape(tokens.cardRadius)
                         )
                         .clickable { onSelectFile(file) }
                         .semantics { contentDescription = "File ${file.name}, size ${file.formattedSize}" }
@@ -216,10 +217,10 @@ fun GlassFolderCards(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(shape = RoundedCornerShape(8.dp), color = GlassSurfaceElevated) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = tokens.bg) {
                                 Text(
                                     text = file.mime.substringAfterLast("/").uppercase().take(5),
-                                    color = GlassAccentCyan,
+                                    color = tokens.accent,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -228,7 +229,7 @@ fun GlassFolderCards(
                             Icon(
                                 imageVector = file.icon,
                                 contentDescription = null,
-                                tint = if (isSelected) GlassAccentCyan else GlassTextSecondary,
+                                tint = if (isSelected) tokens.accent else tokens.fgSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -236,34 +237,34 @@ fun GlassFolderCards(
                         Column {
                             Text(
                                 text = file.name,
-                                color = GlassTextPrimary,
+                                color = tokens.fg,
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text(text = file.formattedSize, color = GlassTextTertiary, fontSize = 12.sp)
+                            Text(text = file.formattedSize, color = tokens.fgTertiary, fontSize = 12.sp)
                         }
                     }
                 }
             }
         }
 
-        // LAYER 3: FROSTED FRONT GLASS POCKET
+        // LAYER 3: ARCHITECTURAL FRONT POCKET
         Box(
             modifier = Modifier
                 .zIndex(5f)
                 .fillMaxWidth(0.95f)
-                .height(124.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Brush.verticalGradient(listOf(GlassSurfaceElevated.copy(alpha = 0.88f), GlassSurface.copy(alpha = 0.96f))))
-                .border(BorderStroke(1.dp, GlassBorder), RoundedCornerShape(24.dp))
+                .height(120.dp)
+                .clip(RoundedCornerShape(tokens.cardRadius))
+                .background(tokens.surface)
+                .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
                 .clickable { onToggleOpen() }
                 .semantics {
                     contentDescription = "GripDrop Halo Tray, ${files.size} files, ${if (isOpen) "Open" else "Closed"}, tap to toggle or drag horizontally to spin"
                 }
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxSize(),
@@ -274,15 +275,15 @@ fun GlassFolderCards(
                     Icon(
                         imageVector = Icons.Default.Folder,
                         contentDescription = null,
-                        tint = GlassAccentCyan,
-                        modifier = Modifier.size(26.dp)
+                        tint = tokens.accent,
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(text = "GripDrop Halo Tray", color = GlassTextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(text = "GRIPDROP POCKET", color = tokens.fg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
                             text = "${files.size} ${if (files.size == 1) "file" else "files"} • ${if (isOpen) "Drag ring to spin" else "Tap to orbit"}",
-                            color = GlassTextSecondary,
+                            color = tokens.fgSecondary,
                             fontSize = 12.sp
                         )
                     }
@@ -291,12 +292,12 @@ fun GlassFolderCards(
                 IconButton(
                     onClick = onAddFile,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(GlassAccentCyan.copy(alpha = 0.2f))
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(tokens.controlRadius))
+                        .background(tokens.accent)
                         .semantics { contentDescription = "Add file to tray via system picker" }
                 ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = GlassAccentCyan)
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = tokens.onAccent)
                 }
             }
         }

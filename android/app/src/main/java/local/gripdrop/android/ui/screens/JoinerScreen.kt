@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -33,13 +32,13 @@ import local.gripdrop.android.ui.components.ConfirmTapDialog
 import local.gripdrop.android.ui.components.FrostedGlassBox
 import local.gripdrop.android.ui.components.PairingQrUtils
 import local.gripdrop.android.ui.components.QrScannerDialog
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
- * Joiner Screen:
- * - Segmented peer discovery + Manual IP input
- * - Instant QR Scanner dialog & URI/16-digit multi-box paste distribution
- * - Confirm-tap mutual authentication dialog
+ * Joiner Screen (Overcut Swiss Layout):
+ * - Peer discovery + Manual IP toggle
+ * - Live CameraX QR Scanner + multi-box 16-digit / URI paste
+ * - >=48dp touch targets across all actions
  */
 @Composable
 fun JoinerScreen(
@@ -56,6 +55,7 @@ fun JoinerScreen(
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGripDropTokens.current
     val scrollState = rememberScrollState()
 
     var manualIp by remember { mutableStateOf(if (selectedIp.isNotEmpty()) selectedIp else "127.0.0.1") }
@@ -63,9 +63,8 @@ fun JoinerScreen(
     var currentCode by remember { mutableStateOf("") }
     var externalScannedCode by remember { mutableStateOf("") }
     var showQrScanner by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableStateOf(0) } // 0: Discovered Peers, 1: Manual IP
+    var selectedTab by remember { mutableStateOf(0) }
 
-    // Confirm-tap dialog
     if (confirmHostData != null) {
         ConfirmTapDialog(
             peerName = confirmHostData.second,
@@ -102,12 +101,12 @@ fun JoinerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassBackground)
-            .padding(horizontal = 20.dp)
+            .background(tokens.bg)
+            .padding(horizontal = 16.dp)
             .verticalScroll(scrollState),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -116,15 +115,19 @@ fun JoinerScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Join Host",
-                    color = GlassTextPrimary,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold
+                    text = "03 / JOIN PEER",
+                    color = tokens.fgTertiary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
                 )
                 Text(
-                    text = "Discover LAN peer, scan Host QR, or paste 16-digit key",
-                    color = GlassTextSecondary,
-                    fontSize = 13.sp
+                    text = "Join Host",
+                    color = tokens.fg,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.8).sp
                 )
             }
 
@@ -132,15 +135,18 @@ fun JoinerScreen(
 
             OutlinedButton(
                 onClick = { showQrScanner = true },
-                border = BorderStroke(1.dp, GlassAccentCyan.copy(alpha = 0.6f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = GlassAccentCyan),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.semantics { contentDescription = "Open QR scanner to pair with host" }
+                border = BorderStroke(1.dp, tokens.accent),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.fg),
+                shape = RoundedCornerShape(tokens.controlRadius),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .heightIn(min = 46.dp)
+                    .semantics { contentDescription = "Open QR scanner to pair with host" }
             ) {
                 Icon(
                     imageVector = Icons.Default.QrCodeScanner,
                     contentDescription = null,
+                    tint = tokens.accent,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -148,24 +154,27 @@ fun JoinerScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Tab Row: Discovery vs Manual IP
         TabRow(
             selectedTabIndex = selectedTab,
-            containerColor = Color(0xFF0C121E),
-            contentColor = GlassAccentCyan,
-            divider = { HorizontalDivider(color = Color(0xFF1E293B)) }
+            containerColor = tokens.surface,
+            contentColor = tokens.fg,
+            divider = { HorizontalDivider(color = tokens.border) }
         ) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Discovered Peers", fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.heightIn(min = 48.dp),
+                text = { Text("Discovered Peers", fontWeight = FontWeight.SemiBold, color = tokens.fg) }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Manual IP", fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.heightIn(min = 48.dp),
+                text = { Text("Manual IP", fontWeight = FontWeight.SemiBold, color = tokens.fg) }
             )
         }
 
@@ -173,28 +182,25 @@ fun JoinerScreen(
 
         if (selectedTab == 0) {
             if (discoveredPeers.isEmpty()) {
-                FrostedGlassBox(
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         CircularProgressIndicator(
-                            color = GlassAccentCyan,
+                            color = tokens.accent,
                             modifier = Modifier.size(26.dp),
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "Scanning LAN for hosts...",
-                            color = GlassTextSecondary,
+                            color = tokens.fgSecondary,
                             fontSize = 14.sp
                         )
                         Text(
                             text = "Make sure the host is on the same Wi-Fi, or tap Scan QR above.",
-                            color = GlassTextTertiary,
+                            color = tokens.fgTertiary,
                             fontSize = 12.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.padding(top = 4.dp)
@@ -204,8 +210,9 @@ fun JoinerScreen(
             } else {
                 Text(
                     text = "DISCOVERED ON LAN",
-                    color = GlassAccentCyan,
-                    fontSize = 11.sp,
+                    color = tokens.fgTertiary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
                     modifier = Modifier.align(Alignment.Start)
@@ -218,14 +225,14 @@ fun JoinerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) GlassAccentCyan.copy(alpha = 0.14f) else Color(0xFF0C121E))
+                            .clip(RoundedCornerShape(tokens.cardRadius))
+                            .background(if (isSelected) tokens.accent.copy(alpha = 0.14f) else tokens.surface)
                             .border(
                                 BorderStroke(
                                     1.dp,
-                                    if (isSelected) GlassAccentCyan else Color(0xFF1E293B)
+                                    if (isSelected) tokens.accent else tokens.border
                                 ),
-                                RoundedCornerShape(12.dp)
+                                RoundedCornerShape(tokens.cardRadius)
                             )
                             .clickable {
                                 manualIp = peer.ip
@@ -248,20 +255,20 @@ fun JoinerScreen(
                                     Icons.Default.PhoneAndroid
                                 },
                                 contentDescription = null,
-                                tint = if (isSelected) GlassAccentCyan else GlassTextSecondary,
+                                tint = if (isSelected) tokens.accent else tokens.fgSecondary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = peer.name,
-                                    color = GlassTextPrimary,
+                                    color = tokens.fg,
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "${peer.ip}:${peer.port}",
-                                    color = GlassTextSecondary,
+                                    color = tokens.fgSecondary,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
@@ -269,11 +276,11 @@ fun JoinerScreen(
                             if (isSelected) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = GlassAccentCyan
+                                    color = tokens.accent
                                 ) {
                                     Text(
                                         text = "SELECTED",
-                                        color = GlassBackground,
+                                        color = tokens.onAccent,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -285,15 +292,13 @@ fun JoinerScreen(
                 }
             }
         } else {
-            FrostedGlassBox(
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "MANUAL PEER ADDRESS",
-                        color = GlassAccentCyan,
-                        fontSize = 11.sp,
+                        color = tokens.fgTertiary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     )
@@ -301,16 +306,16 @@ fun JoinerScreen(
                     OutlinedTextField(
                         value = manualIp,
                         onValueChange = { manualIp = it },
-                        label = { Text("Host IP Address (e.g. 192.168.1.100)") },
+                        label = { Text("Host IP Address") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics { contentDescription = "Host IP Address input" },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = GlassTextPrimary,
-                            unfocusedTextColor = GlassTextPrimary,
-                            focusedBorderColor = GlassAccentCyan,
-                            unfocusedBorderColor = Color(0xFF243247)
+                            focusedTextColor = tokens.fg,
+                            unfocusedTextColor = tokens.fg,
+                            focusedBorderColor = tokens.accent,
+                            unfocusedBorderColor = tokens.border
                         )
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -324,10 +329,10 @@ fun JoinerScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = GlassTextPrimary,
-                            unfocusedTextColor = GlassTextPrimary,
-                            focusedBorderColor = GlassAccentCyan,
-                            unfocusedBorderColor = Color(0xFF243247)
+                            focusedTextColor = tokens.fg,
+                            unfocusedTextColor = tokens.fg,
+                            focusedBorderColor = tokens.accent,
+                            unfocusedBorderColor = tokens.border
                         )
                     )
                 }
@@ -336,7 +341,6 @@ fun JoinerScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 4x4 Precision Code Input Box (supports pasting full 16 digits or gripdrop:// URI into any box)
         CodeInput4x4(
             externalCode = externalScannedCode,
             onCodeChanged = { currentCode = it },
@@ -365,10 +369,10 @@ fun JoinerScreen(
             },
             enabled = !isConnecting && currentCode.length == 16,
             colors = ButtonDefaults.buttonColors(
-                containerColor = GlassAccentCyan,
-                disabledContainerColor = Color(0xFF1A2436)
+                containerColor = tokens.accent,
+                disabledContainerColor = tokens.surfaceElevated
             ),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(tokens.controlRadius),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
@@ -376,20 +380,20 @@ fun JoinerScreen(
         ) {
             if (isConnecting) {
                 CircularProgressIndicator(
-                    color = GlassBackground,
+                    color = tokens.onAccent,
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Authenticating...",
-                    color = GlassBackground,
+                    color = tokens.onAccent,
                     fontWeight = FontWeight.Bold
                 )
             } else {
                 Text(
-                    text = if (currentCode.length == 16) "Connect & Pair" else "Enter 16-Digit Key (${currentCode.length}/16)",
-                    color = if (currentCode.length == 16) GlassBackground else GlassTextTertiary,
+                    text = if (currentCode.length == 16) "Connect & Pair →" else "Enter 16-Digit Key (${currentCode.length}/16)",
+                    color = if (currentCode.length == 16) tokens.onAccent else tokens.fgTertiary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
@@ -398,26 +402,26 @@ fun JoinerScreen(
 
         if (statusText.isNotEmpty()) {
             Spacer(modifier = Modifier.height(14.dp))
-            FrostedGlassBox(shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isPaired) {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = GlassSuccess,
+                            tint = tokens.success,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
                         text = statusText,
-                        color = if (isPaired) GlassSuccess else GlassTextSecondary,
+                        color = if (isPaired) tokens.success else tokens.fgSecondary,
                         fontSize = 13.sp
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(32.dp))
     }
 }

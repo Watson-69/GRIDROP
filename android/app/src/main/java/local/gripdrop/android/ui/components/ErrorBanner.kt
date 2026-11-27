@@ -15,10 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
  * Protocol Error Banner surfacing all seven spec error codes:
@@ -31,6 +32,7 @@ fun ErrorBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGripDropTokens.current
     val friendlyDescription = when (code) {
         "CODE_MISMATCH" -> "The 16-digit code did not match. Please verify the numbers on the host screen."
         "PEER_BUSY" -> "The peer is already in an active session with another device."
@@ -45,10 +47,10 @@ fun ErrorBanner(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(GlassError.copy(alpha = 0.15f))
-            .border(BorderStroke(1.dp, GlassError.copy(alpha = 0.5f)), RoundedCornerShape(16.dp))
-            .padding(16.dp)
+            .clip(RoundedCornerShape(tokens.cardRadius))
+            .background(tokens.error.copy(alpha = 0.14f))
+            .border(BorderStroke(1.dp, tokens.error.copy(alpha = 0.6f)), RoundedCornerShape(tokens.cardRadius))
+            .padding(14.dp)
             .semantics { contentDescription = "Error $code: $friendlyDescription" }
     ) {
         Row(
@@ -58,9 +60,9 @@ fun ErrorBanner(
             Icon(
                 imageVector = Icons.Default.ErrorOutline,
                 contentDescription = null,
-                tint = GlassError,
+                tint = tokens.error,
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(22.dp)
                     .padding(top = 2.dp)
             )
 
@@ -68,15 +70,16 @@ fun ErrorBanner(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Error: $code",
-                    color = GlassError,
-                    fontSize = 14.sp,
+                    text = "ERROR // $code",
+                    color = tokens.error,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = friendlyDescription,
-                    color = GlassTextPrimary,
+                    color = tokens.fg,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
@@ -85,14 +88,14 @@ fun ErrorBanner(
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(44.dp)
                     .semantics { contentDescription = "Dismiss error message" }
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = null,
-                    tint = GlassTextSecondary,
-                    modifier = Modifier.size(16.dp)
+                    tint = tokens.fgSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

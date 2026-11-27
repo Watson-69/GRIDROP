@@ -2,13 +2,12 @@ package local.gripdrop.android.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Wifi
@@ -24,14 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.gripdrop.android.ui.components.FrostedGlassBox
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
+import local.gripdrop.android.ui.theme.OvercutThemeMode
 
 /**
- * Settings Screen:
- * - Gesture Theatrics toggle: OFF by default per Master Build Prompt
- * - Device Display Name
- * - Network Diagnostics & Ports
- * - Security & Privacy notes (LAN-only, no cloud, AES-256-GCM)
+ * Settings Screen (Overcut Design Tokens + Tri-Theme Switcher + >=48dp controls):
  */
 @Composable
 fun SettingsScreen(
@@ -42,35 +38,95 @@ fun SettingsScreen(
     localIp: String,
     discoveryPort: Int = 52820,
     transferPort: Int = 52821,
+    currentThemeMode: OvercutThemeMode = OvercutThemeMode.GRAPHITE,
+    onThemeModeChange: (OvercutThemeMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGripDropTokens.current
     val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassBackground)
-            .padding(horizontal = 20.dp)
+            .background(tokens.bg)
+            .padding(horizontal = 16.dp)
             .verticalScroll(scrollState),
         horizontalAlignment = Alignment.Start
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Text(
-            text = "Settings",
-            color = GlassTextPrimary,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold
+            text = "06 / PREFERENCES",
+            color = tokens.fgTertiary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.4.sp
         )
         Text(
-            text = "Preferences, gesture controls, and network diagnostics",
-            color = GlassTextSecondary,
-            fontSize = 14.sp
+            text = "System & Theme",
+            color = tokens.fg,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.8).sp
         )
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        Spacer(modifier = Modifier.height(24.dp))
+        // Theme Mode Card
+        FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "VISUAL PALETTE",
+                    color = tokens.fgTertiary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OvercutThemeMode.values().forEach { mode ->
+                        val active = currentThemeMode == mode
+                        OutlinedButton(
+                            onClick = { onThemeModeChange(mode) },
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (active) tokens.accent else tokens.bg
+                            ),
+                            border = BorderStroke(1.dp, if (active) tokens.accent else tokens.border),
+                            shape = RoundedCornerShape(tokens.controlRadius),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(mode.dotColor)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = mode.label,
+                                color = if (active) tokens.onAccent else tokens.fg,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
-        // Section 1: Gesture Theatrics (OFF by default)
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Gesture Theatrics (OFF by default)
         FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -85,20 +141,20 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Default.PanTool,
                             contentDescription = null,
-                            tint = if (gestureEnabled) GlassAccentCyan else GlassTextTertiary,
-                            modifier = Modifier.size(24.dp)
+                            tint = if (gestureEnabled) tokens.accent else tokens.fgTertiary,
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
                                 text = "Gesture Theatrics",
-                                color = GlassTextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold
+                                color = tokens.fg,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "Palm open to open tray, fist to grab, release to send",
-                                color = GlassTextSecondary,
+                                color = tokens.fgSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp
                             )
@@ -109,10 +165,10 @@ fun SettingsScreen(
                         checked = gestureEnabled,
                         onCheckedChange = onGestureToggle,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = GlassBackground,
-                            checkedTrackColor = GlassAccentCyan,
-                            uncheckedThumbColor = GlassTextSecondary,
-                            uncheckedTrackColor = GlassSurfaceElevated
+                            checkedThumbColor = tokens.onAccent,
+                            checkedTrackColor = tokens.accent,
+                            uncheckedThumbColor = tokens.fgSecondary,
+                            uncheckedTrackColor = tokens.surfaceElevated
                         ),
                         modifier = Modifier.semantics {
                             contentDescription = "Toggle gesture theatrics. Currently ${if (gestureEnabled) "Enabled" else "Disabled, using tactile buttons"}"
@@ -123,40 +179,41 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (gestureEnabled) {
-                        "Status: Active. Front camera computes on-device landmarks (MediaPipe GPU). Never records or uploads video."
+                        "Status: Active. On-device MediaPipe landmarks only; never recorded or uploaded."
                     } else {
-                        "Status: OFF (default). Tactile buttons and drag-and-drop are fully active."
+                        "Status: OFF (default). Tactile buttons and drag-and-drop remain active."
                     },
-                    color = if (gestureEnabled) GlassAccentCyan else GlassTextTertiary,
+                    color = if (gestureEnabled) tokens.accent else tokens.fgTertiary,
                     fontSize = 11.sp,
                     lineHeight = 15.sp
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Section 2: Device Profile
+        // Device Name
         FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "DEVICE NAME",
-                    color = GlassAccentCyan,
-                    fontSize = 11.sp,
+                    color = tokens.fgTertiary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = deviceName,
                     onValueChange = onDeviceNameChange,
                     label = { Text("Display Name on LAN") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GlassTextPrimary,
-                        unfocusedTextColor = GlassTextPrimary,
-                        focusedBorderColor = GlassAccentCyan,
-                        unfocusedBorderColor = GlassBorder
+                        focusedTextColor = tokens.fg,
+                        unfocusedTextColor = tokens.fg,
+                        focusedBorderColor = tokens.accent,
+                        unfocusedBorderColor = tokens.border
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -165,78 +222,77 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Section 3: Network Diagnostics
+        // Network Diagnostics
         FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Wifi,
                         contentDescription = null,
-                        tint = GlassAccentCyan,
-                        modifier = Modifier.size(20.dp)
+                        tint = tokens.accent,
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "LOCAL NETWORK DIAGNOSTICS",
-                        color = GlassAccentCyan,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                DiagnosticRow(label = "Local IP Address", value = localIp.ifEmpty { "127.0.0.1 (Loopback)" })
-                DiagnosticRow(label = "UDP Discovery Port", value = "$discoveryPort (Broadcast / mDNS)")
-                DiagnosticRow(label = "TCP Transfer Port", value = "$transferPort (Direct P2P)")
-                DiagnosticRow(label = "Parallel Streams", value = "4 concurrent chunk streams")
-                DiagnosticRow(label = "Chunk Window Size", value = "512 KB per sliding frame")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Section 4: Architecture & Security Limits
-        FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Security,
-                        contentDescription = null,
-                        tint = GlassSuccess,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "SECURITY & PRIVACY DISCLOSURE",
-                        color = GlassSuccess,
+                        color = tokens.fg,
+                        fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
+                DiagnosticRow(label = "Local IP Address", value = localIp.ifEmpty { "127.0.0.1 (Loopback)" })
+                DiagnosticRow(label = "UDP Discovery Port", value = "$discoveryPort")
+                DiagnosticRow(label = "TCP Transfer Port", value = "$transferPort")
+                DiagnosticRow(label = "Parallel Streams", value = "4 streams")
+                DiagnosticRow(label = "Chunk Window", value = "512 KB")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Security,
+                        contentDescription = null,
+                        tint = tokens.success,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "SECURITY & PRIVACY",
+                        color = tokens.success,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "• NO SERVER: Transfers are direct device-to-device across LAN.\n" +
-                            "• ENCRYPTION: HKDF-SHA256 key derivation with random peer salts -> AES-256-GCM chunk framing.\n" +
-                            "• ENTROPY: 16-digit decimal code provides ~53 bits of entropy. Designed for casual local file sharing.\n" +
-                            "• RATE LIMITING: Host permanently locks out after 10 invalid attempts until restarted.\n" +
-                            "• VISION SAFETY: All MediaPipe hand landmarks are computed locally in memory. Zero frames are ever written to disk or sent across the network.",
-                    color = GlassTextSecondary,
+                        "• ENCRYPTION: HKDF-SHA256 + AES-256-GCM chunk framing.\n" +
+                        "• RATE LIMITING: Host locks out after 10 failed attempts.",
+                    color = tokens.fgSecondary,
                     fontSize = 12.sp,
                     lineHeight = 18.sp
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(32.dp))
     }
 }
 
 @Composable
 private fun DiagnosticRow(label: String, value: String) {
+    val tokens = LocalGripDropTokens.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -244,13 +300,13 @@ private fun DiagnosticRow(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, color = GlassTextSecondary, fontSize = 13.sp)
+        Text(text = label, color = tokens.fgSecondary, fontSize = 12.sp)
         Text(
             text = value,
-            color = GlassTextPrimary,
-            fontSize = 13.sp,
+            color = tokens.fg,
+            fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Bold
         )
     }
 }

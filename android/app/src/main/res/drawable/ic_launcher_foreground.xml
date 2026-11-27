@@ -1,82 +1,39 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
 
-    <!-- Segmented precision reticle -->
+    <!-- Safe-zone N/E/S/W registration crosshairs (scaled for 108dp adaptive safe zone) -->
     <path
-        android:pathData="M 54,19 A 35,35 0 1,1 53.99,19"
-        android:strokeColor="#2238BDF8"
-        android:strokeWidth="1.2" />
-    <path
-        android:pathData="M 22,39 A 35,35 0 0,1 69,22"
-        android:strokeColor="#FF38BDF8"
-        android:strokeWidth="1.6"
-        android:strokeLineCap="round" />
-    <path
-        android:pathData="M 86,69 A 35,35 0 0,1 39,86"
-        android:strokeColor="#CC6366F1"
-        android:strokeWidth="1.6"
-        android:strokeLineCap="round" />
+        android:pathData="M512,216V302 M512,722V808 M216,512H302 M722,512H808"
+        android:strokeColor="#E8E4DC"
+        android:strokeWidth="30"
+        android:strokeLineCap="square" />
 
-    <!-- Tilted spatial orbital arc -->
-    <group
-        android:pivotX="54"
-        android:pivotY="56"
-        android:rotation="-18">
-        <path
-            android:pathData="M 15,56 A 39,13.5 0 1,0 93,56 A 39,13.5 0 1,0 15,56 Z"
-            android:strokeWidth="1.8">
-            <aapt:attr name="android:strokeColor">
-                <gradient
-                    android:startX="15"
-                    android:startY="56"
-                    android:endX="93"
-                    android:endY="56"
-                    android:type="linear">
-                    <item android:offset="0.0" android:color="#2838BDF8" />
-                    <item android:offset="0.5" android:color="#F038BDF8" />
-                    <item android:offset="1.0" android:color="#33818CF8" />
-                </gradient>
-            </aapt:attr>
-        </path>
-    </group>
+    <!-- Primary Signal Blue Ring -->
+    <path
+        android:pathData="M512,320 A192,192 0 1,1 511.9,320 Z"
+        android:strokeColor="#0032FF"
+        android:strokeWidth="38" />
 
-    <!-- Faceted liquid droplet -->
+    <!-- Central minimalist droplet -->
     <path
-        android:pathData="M 54,24 L 73,51 C 77,57 76,67 71,73 C 66.5,78.5 60.5,81.5 54,81.5 C 47.5,81.5 41.5,78.5 37,73 C 32,67 31,57 35,51 Z"
-        android:strokeColor="#CCBAE6FD"
-        android:strokeWidth="0.9"
-        android:strokeLineJoin="round">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="54"
-                android:startY="24"
-                android:endX="54"
-                android:endY="81.5"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#FFE0F2FE" />
-                <item android:offset="0.48" android:color="#FF38BDF8" />
-                <item android:offset="1.0" android:color="#FF3B82F6" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:fillColor="#E8E4DC"
+        android:pathData="M512,356 L604,492 C622,518 618,556 594,584 C572,608 544,622 512,622 C480,622 452,608 430,584 C406,556 402,518 420,492 Z" />
 
-    <!-- Left specular facet -->
+    <!-- Cut-twice 45-degree diagonal slice -->
     <path
-        android:fillColor="#24FFFFFF"
-        android:pathData="M 54,24 L 54,81.5 C 47.5,81.5 41.5,78.5 37,73 C 32,67 31,57 35,51 Z" />
-
-    <!-- Inner transfer vector chevron + anchor dot -->
+        android:pathData="M388,636 L636,388"
+        android:strokeColor="#111112"
+        android:strokeWidth="44"
+        android:strokeLineCap="square" />
     <path
-        android:pathData="M 47.2,56.2 L 54,48.6 L 60.8,56.2"
-        android:strokeColor="#FFF8FAFC"
-        android:strokeWidth="2.4"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:pathData="M396,628 L628,396"
+        android:strokeColor="#0032FF"
+        android:strokeWidth="22"
+        android:strokeLineCap="square" />
     <path
-        android:fillColor="#FFF8FAFC"
-        android:pathData="M 54,63.2 m -1.8,0 a 1.8,1.8 0 1,0 3.6,0 a 1.8,1.8 0 1,0 -3.6,0" />
+        android:fillColor="#0032FF"
+        android:pathData="M512,512 m-20,0 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0" />
 </vector>

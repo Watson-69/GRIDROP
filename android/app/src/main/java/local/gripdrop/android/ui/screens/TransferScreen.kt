@@ -8,24 +8,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.gripdrop.android.ui.components.CircularTransferProgress
 import local.gripdrop.android.ui.components.ErrorBanner
-import local.gripdrop.android.ui.theme.GlassBackground
-import local.gripdrop.android.ui.theme.GlassTextPrimary
-import local.gripdrop.android.ui.theme.GlassTextSecondary
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
- * Transfer Screen:
- * Displays active transfer progress with live speed, ETA, pause/resume, cancel controls,
- * and surfaces any of the 7 protocol error codes.
+ * Transfer Screen (Overcut Swiss Stream Engine):
  */
 @Composable
 fun TransferScreen(
     fileName: String,
-    direction: String, // "Sending" or "Receiving"
+    direction: String,
     percent: Double,
     bytesTransferred: Long,
     totalBytes: Long,
@@ -38,35 +35,40 @@ fun TransferScreen(
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGripDropTokens.current
     val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassBackground)
-            .padding(horizontal = 20.dp)
+            .background(tokens.bg)
+            .padding(horizontal = 16.dp)
             .verticalScroll(scrollState),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
+        Text(
+            text = "04 / STREAM ENGINE",
+            color = tokens.fgTertiary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.4.sp,
+            modifier = Modifier.align(Alignment.Start)
+        )
         Text(
             text = "$direction File",
-            color = GlassTextPrimary,
-            fontSize = 28.sp,
+            color = tokens.fg,
+            fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.8).sp,
             modifier = Modifier.align(Alignment.Start)
         )
-        Text(
-            text = "Direct peer-to-peer 4-stream encrypted transfer",
-            color = GlassTextSecondary,
-            fontSize = 14.sp,
-            modifier = Modifier.align(Alignment.Start)
-        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Protocol Error Banner if active
         if (!errorCode.isNullOrEmpty()) {
             ErrorBanner(
                 code = errorCode,
@@ -76,7 +78,6 @@ fun TransferScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
 
-        // Circular Transfer Progress Widget
         CircularTransferProgress(
             fileName = fileName,
             percent = percent,
@@ -88,6 +89,6 @@ fun TransferScreen(
             onCancel = onCancel
         )
 
-        Spacer(modifier = Modifier.height(40.dp))
+        Spacer(modifier = Modifier.height(32.dp))
     }
 }

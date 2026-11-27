@@ -23,7 +23,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -42,7 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
  * Distributes typed or pasted digits across the 4 pairing boxes cleanly,
@@ -83,9 +82,9 @@ fun distributeCodeDigitsAcrossBoxes(
 
 /**
  * 4x4 PIN Matrix for Joiner mode:
- * - Precision BasicTextField segments with zero inner padding clipping
- * - Automatic 16-digit & gripdrop:// URI distribution whether pasted via button OR OS keyboard into ANY box
- * - Backspace navigation between adjacent boxes + Clear button + live digit count badge
+ * - Custom BasicTextField segments with >=48dp touch height and zero inner padding clipping
+ * - Full 16-digit & gripdrop:// URI paste distribution across all 4 boxes
+ * - Backspace step-back + Clear + Scan QR action
  */
 @Composable
 fun CodeInput4x4(
@@ -96,13 +95,13 @@ fun CodeInput4x4(
     onScanQrClick: (() -> Unit)? = null,
     onCodeComplete: (String) -> Unit
 ) {
+    val tokens = LocalGripDropTokens.current
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
 
     val parts = remember { mutableStateListOf("", "", "", "") }
     val focusRequesters = remember { List(4) { FocusRequester() } }
 
-    // Sync when code is populated externally (e.g., QR scan result)
     LaunchedEffect(externalCode) {
         val clean = externalCode.filter { it.isDigit() }.take(16)
         if (clean.length == 16 && parts.joinToString("") != clean) {
@@ -190,14 +189,14 @@ fun CodeInput4x4(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0C121E))
+            .clip(RoundedCornerShape(tokens.cardRadius))
+            .background(tokens.surface)
             .border(
                 BorderStroke(
                     1.dp,
-                    if (totalDigits == 16) GlassSuccess.copy(alpha = 0.65f) else Color(0xFF1E293B)
+                    if (totalDigits == 16) tokens.success else tokens.border
                 ),
-                RoundedCornerShape(14.dp)
+                RoundedCornerShape(tokens.cardRadius)
             )
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -210,7 +209,8 @@ fun CodeInput4x4(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "PAIRING KEY",
-                    color = GlassAccentCyan,
+                    color = tokens.fg,
+                    fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.6.sp
@@ -218,11 +218,11 @@ fun CodeInput4x4(
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = if (totalDigits == 16) GlassSuccess.copy(alpha = 0.16f) else Color(0xFF141E30)
+                    color = if (totalDigits == 16) tokens.success.copy(alpha = 0.16f) else tokens.surfaceElevated
                 ) {
                     Text(
                         text = "$totalDigits/16",
-                        color = if (totalDigits == 16) GlassSuccess else GlassTextTertiary,
+                        color = if (totalDigits == 16) tokens.success else tokens.fgTertiary,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -240,13 +240,13 @@ fun CodeInput4x4(
                             focusRequesters[0].requestFocus()
                         },
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(44.dp)
                             .semantics { contentDescription = "Clear entered pairing code" }
                     ) {
                         Icon(
                             imageVector = Icons.Default.Clear,
                             contentDescription = null,
-                            tint = GlassTextTertiary,
+                            tint = tokens.fgTertiary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -255,21 +255,23 @@ fun CodeInput4x4(
                 if (onScanQrClick != null) {
                     TextButton(
                         onClick = onScanQrClick,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.semantics { contentDescription = "Scan host QR code" }
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .semantics { contentDescription = "Scan host QR code" }
                     ) {
                         Icon(
                             imageVector = Icons.Default.QrCodeScanner,
                             contentDescription = null,
-                            tint = GlassAccentCyan,
-                            modifier = Modifier.size(15.dp)
+                            tint = tokens.fg,
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Scan QR",
-                            color = GlassAccentCyan,
+                            text = "Scan",
+                            color = tokens.fg,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -285,29 +287,30 @@ fun CodeInput4x4(
                             Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier.semantics { contentDescription = "Paste 16-digit code from clipboard" }
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .semantics { contentDescription = "Paste 16-digit code from clipboard" }
                 ) {
                     Icon(
                         imageVector = Icons.Default.ContentPaste,
                         contentDescription = null,
-                        tint = GlassAccentCyan,
-                        modifier = Modifier.size(15.dp)
+                        tint = tokens.fg,
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Paste",
-                        color = GlassAccentCyan,
+                        color = tokens.fg,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // 4x4 Tactile Segment Grid (Zero clipping)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -350,28 +353,29 @@ private fun CodeSegmentField(
     imeAction: ImeAction = ImeAction.Next,
     onDone: () -> Unit = {}
 ) {
+    val tokens = LocalGripDropTokens.current
     var isFocused by remember { mutableStateOf(false) }
 
     val borderColor = when {
-        isFocused -> GlassAccentCyan
-        value.length == 4 -> GlassSuccess.copy(alpha = 0.6f)
-        else -> Color(0xFF243247)
+        isFocused -> tokens.accent
+        value.length == 4 -> tokens.success.copy(alpha = 0.7f)
+        else -> tokens.border
     }
-    val bgColor = if (isFocused) Color(0xFF141E30) else Color(0xFF0A0F1A)
+    val bgColor = if (isFocused) tokens.surfaceElevated else tokens.bg
 
     Box(
         modifier = modifier
             .height(54.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(tokens.controlRadius))
             .background(bgColor)
-            .border(BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor), RoundedCornerShape(10.dp))
+            .border(BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor), RoundedCornerShape(tokens.controlRadius))
             .semantics { contentDescription = "$label: ${if (value.isEmpty()) "Empty" else value}" },
         contentAlignment = Alignment.Center
     ) {
         if (value.isEmpty() && !isFocused) {
             Text(
                 text = "••••",
-                color = GlassTextTertiary.copy(alpha = 0.5f),
+                color = tokens.fgTertiary.copy(alpha = 0.55f),
                 fontSize = 17.sp,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 1.5.sp
@@ -382,7 +386,7 @@ private fun CodeSegmentField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            cursorBrush = SolidColor(GlassAccentCyan),
+            cursorBrush = SolidColor(tokens.accent),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Number,
                 imeAction = imeAction
@@ -391,7 +395,7 @@ private fun CodeSegmentField(
                 onDone = { onDone() }
             ),
             textStyle = TextStyle(
-                color = GlassTextPrimary,
+                color = tokens.fg,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,

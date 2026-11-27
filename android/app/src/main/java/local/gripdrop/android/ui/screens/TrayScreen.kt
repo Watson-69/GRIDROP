@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,15 +34,14 @@ import local.gripdrop.android.ui.components.ArtPreset
 import local.gripdrop.android.ui.components.FrostedGlassBox
 import local.gripdrop.android.ui.components.GestureDebugOverlay
 import local.gripdrop.android.ui.components.GlassFolderCards
-import local.gripdrop.android.ui.components.GripDropAppLogo
 import local.gripdrop.android.ui.components.TrayFile
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 import kotlin.math.roundToInt
 
 /**
- * Tray Screen:
- * Visual glass folder card tray where user manages files ready to drop,
- * chooses visual liquid art themes, and triggers transfers to paired peers.
+ * Desk / Tray Screen (Overcut-inspired Bento stack for Mobile):
+ * - Interactive Halo Ring spatial file pocket + Art Preset selector (>=48dp targets)
+ * - 2-column Bento telemetry tiles (04 Streams, 512K Chunk, Completed count, Port 52821)
  */
 @Composable
 fun TrayScreen(
@@ -67,62 +65,49 @@ fun TrayScreen(
     onReplayPreloader: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGripDropTokens.current
     var selectedPreset by remember { mutableStateOf(ArtPreset.GLACIER) }
     val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassBackground)
-            .padding(horizontal = 20.dp)
+            .background(tokens.bg)
+            .padding(horizontal = 16.dp)
             .verticalScroll(scrollState),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
+        // Top section meta + Peer badge
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GripDropAppLogo(modifier = Modifier.size(34.dp))
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "GripDrop.",
-                        color = GlassTextPrimary,
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Normal
-                    )
-                    Text(
-                        text = "Direct LAN • Spin tray or drop cards",
-                        color = GlassTextSecondary,
-                        fontSize = 11.sp
-                    )
-                }
+            Column {
+                Text(
+                    text = "01 / DESK STAGE",
+                    color = tokens.fgTertiary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
+                )
+                Text(
+                    text = "Drop Workspace",
+                    color = tokens.fg,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.8).sp
+                )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onReplayPreloader,
-                    modifier = Modifier.semantics { contentDescription = "Replay intro animation" }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Replay,
-                        contentDescription = null,
-                        tint = GlassTextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-
-                // Paired Peer Chip
-                if (isPairedWithPeer) {
+            if (isPairedWithPeer) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = GlassSuccess.copy(alpha = 0.2f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, GlassSuccess.copy(alpha = 0.5f))
+                    shape = RoundedCornerShape(tokens.controlRadius),
+                    color = tokens.success.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, tokens.success.copy(alpha = 0.55f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -131,25 +116,26 @@ fun TrayScreen(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = GlassSuccess,
+                            tint = tokens.success,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = pairedPeerName ?: "Peer Paired",
-                            color = GlassSuccess,
+                            text = pairedPeerName ?: "Paired",
+                            color = tokens.success,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
-                }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Art Preset Selector
+        // Art Preset Selector (44dp minimum touch targets)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -159,29 +145,31 @@ fun TrayScreen(
                 Button(
                     onClick = { selectedPreset = preset },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) GlassAccentCyan.copy(alpha = 0.25f) else GlassSurface
+                        containerColor = if (isSelected) tokens.accent else tokens.surface
                     ),
-                    border = androidx.compose.foundation.BorderStroke(
+                    border = BorderStroke(
                         1.dp,
-                        if (isSelected) GlassAccentCyan else GlassBorder
+                        if (isSelected) tokens.accent else tokens.border
                     ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(tokens.controlRadius),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
                 ) {
                     Text(
                         text = preset.displayName,
-                        color = if (isSelected) GlassAccentCyan else GlassTextSecondary,
+                        color = if (isSelected) tokens.onAccent else tokens.fgSecondary,
                         fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Glass Folder Cards (Halo Ring Spatial Orbit + Three-layer frosted tray)
         GlassFolderCards(
             files = files,
             selectedFileId = selectedFile?.id,
@@ -192,30 +180,31 @@ fun TrayScreen(
             preset = selectedPreset
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // Send Card Action
         if (selectedFile != null) {
             FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "SELECTED CARD",
-                        color = GlassAccentCyan,
-                        fontSize = 11.sp,
+                        text = "READY TO DISPATCH",
+                        color = tokens.fgTertiary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        letterSpacing = 1.4.sp
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = selectedFile.name,
-                        color = GlassTextPrimary,
+                        color = tokens.fg,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${selectedFile.formattedSize} • ${selectedFile.mime}",
-                        color = GlassTextSecondary,
-                        fontSize = 13.sp
+                        color = tokens.fgSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -224,13 +213,13 @@ fun TrayScreen(
                         onClick = onSendSelectedFile,
                         enabled = isPairedWithPeer,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = GlassAccentCyan,
-                            disabledContainerColor = GlassSurfaceElevated
+                            containerColor = tokens.accent,
+                            disabledContainerColor = tokens.surfaceElevated
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(tokens.controlRadius),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(50.dp)
                             .semantics {
                                 contentDescription = if (isPairedWithPeer) {
                                     "Send ${selectedFile.name} to $pairedPeerName"
@@ -242,56 +231,40 @@ fun TrayScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = null,
-                            tint = if (isPairedWithPeer) GlassBackground else GlassTextTertiary,
+                            tint = if (isPairedWithPeer) tokens.onAccent else tokens.fgTertiary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isPairedWithPeer) "Send Card to Peer" else "Pair with Peer to Send",
-                            color = if (isPairedWithPeer) GlassBackground else GlassTextTertiary,
+                            text = if (isPairedWithPeer) "Send Card to Peer →" else "Pair with Peer to Send",
+                            color = if (isPairedWithPeer) tokens.onAccent else tokens.fgTertiary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
+                            fontSize = 14.sp
                         )
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(14.dp))
         }
 
         if (gestureEnabled) {
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Send Zone Visual Indicator & Lerped Card Preview when HOLDING / ARMED
             if (gestureState == GestureState.HOLDING || gestureState == GestureState.ARMED) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(90.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            if (gestureState == GestureState.ARMED) GlassAccentCyan.copy(alpha = 0.25f)
-                            else GlassSurface
-                        )
-                        .border(
-                            BorderStroke(
-                                1.5.dp,
-                                if (gestureState == GestureState.ARMED) GlassAccentCyan else GlassBorder
-                            ),
-                            RoundedCornerShape(16.dp)
-                        ),
+                        .height(88.dp)
+                        .clip(RoundedCornerShape(tokens.cardRadius))
+                        .background(if (gestureState == GestureState.ARMED) tokens.accent.copy(alpha = 0.2f) else tokens.surface)
+                        .border(BorderStroke(1.5.dp, if (gestureState == GestureState.ARMED) tokens.accent else tokens.border), RoundedCornerShape(tokens.cardRadius)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (gestureState == GestureState.ARMED) {
-                            "ARMED IN SEND ZONE — Open palm to drop"
-                        } else {
-                            "HOLDING CARD — Lift hand to top half to arm"
-                        },
-                        color = if (gestureState == GestureState.ARMED) GlassAccentCyan else GlassTextSecondary,
-                        fontSize = 12.sp,
+                        text = if (gestureState == GestureState.ARMED) "ARMED — OPEN PALM TO DROP" else "HOLDING — LIFT TO TOP HALF",
+                        color = tokens.fg,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
-
-                    // Floating card marker following lerped hand anchor
                     Box(
                         modifier = Modifier
                             .offset {
@@ -301,13 +274,13 @@ fun TrayScreen(
                                 )
                             }
                             .size(width = 76.dp, height = 28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(GlassAccentCyan.copy(alpha = 0.85f)),
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(tokens.accent),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = selectedFile?.name?.take(8) ?: "Card",
-                            color = GlassBackground,
+                            color = tokens.onAccent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -324,55 +297,79 @@ fun TrayScreen(
                 pipelineNotice = gesturePipelineNotice,
                 onReplay30sLog = onReplay30sLog
             )
+            Spacer(modifier = Modifier.height(14.dp))
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Framed Editorial Footer + Telemetry Stats (inspired by Halo Ring Hero)
+        // Stacked 2x2 Bento Telemetry Grid matching Laptop Workspace
         val streamsStat by androidx.compose.animation.core.animateIntAsState(targetValue = 4, label = "streams")
         val chunkStat by androidx.compose.animation.core.animateIntAsState(targetValue = 512, label = "chunks")
         val doneStat by androidx.compose.animation.core.animateIntAsState(targetValue = completedTransfersCount, label = "done")
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BentoMetricTile(label = "STREAMS", value = "0$streamsStat", modifier = Modifier.weight(1f))
+            BentoMetricTile(label = "CHUNK WINDOW", value = "${chunkStat}K", highlight = true, modifier = Modifier.weight(1f))
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BentoMetricTile(label = "COMPLETED", value = "$doneStat", modifier = Modifier.weight(1f))
+            BentoMetricTile(label = "LAN PORT", value = "52821", modifier = Modifier.weight(1f))
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = buildAnnotatedString {
                     append("Peer transfers run ")
-                    withStyle(SpanStyle(textDecoration = TextDecoration.Underline, color = GlassAccentCyan)) {
+                    withStyle(SpanStyle(textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Bold, color = tokens.fg)) {
                         append("directly")
                     }
                     append(" across LAN, ")
-                    withStyle(SpanStyle(textDecoration = TextDecoration.Underline, color = GlassAccentCyan)) {
+                    withStyle(SpanStyle(textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Bold, color = tokens.fg)) {
                         append("encrypted")
                     }
                     append(" with zero cloud.")
                 },
-                color = GlassTextSecondary,
-                fontFamily = FontFamily.Serif,
-                fontSize = 14.sp,
-                lineHeight = 20.sp
+                color = tokens.fgSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text("$streamsStat", color = GlassTextPrimary, fontFamily = FontFamily.Serif, fontSize = 20.sp)
-                    Text("STREAMS", color = GlassTextTertiary, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                }
-                Column {
-                    Text("${chunkStat}K", color = GlassTextPrimary, fontFamily = FontFamily.Serif, fontSize = 20.sp)
-                    Text("CHUNK SIZE", color = GlassTextTertiary, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("$doneStat", color = GlassAccentCyan, fontFamily = FontFamily.Serif, fontSize = 20.sp)
-                    Text("COMPLETED", color = GlassTextTertiary, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                }
-            }
         }
+
+        Spacer(modifier = Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun BentoMetricTile(
+    label: String,
+    value: String,
+    highlight: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val tokens = LocalGripDropTokens.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(tokens.cardRadius))
+            .background(tokens.surface)
+            .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
+            .padding(14.dp)
+    ) {
+        Text(
+            text = label,
+            color = tokens.fgTertiary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = value,
+            color = if (highlight) tokens.accent else tokens.fg,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }

@@ -32,7 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
  * 16-digit pairing key card + crisp scannable QR code for Host mode,
@@ -47,6 +47,7 @@ fun CodeDisplay4x4(
     initialTtlSeconds: Long = 600L,
     onExpired: () -> Unit = {}
 ) {
+    val tokens = LocalGripDropTokens.current
     val context = LocalContext.current
     var remainingSeconds by remember { mutableStateOf(initialTtlSeconds) }
 
@@ -83,9 +84,9 @@ fun CodeDisplay4x4(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF0C121E))
-            .border(BorderStroke(1.dp, Color(0xFF1E293B)), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(tokens.cardRadius))
+            .background(tokens.surface)
+            .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
             .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -97,14 +98,15 @@ fun CodeDisplay4x4(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
-                        .background(if (remainingSeconds < 60) GlassError else GlassSuccess)
+                        .background(if (remainingSeconds < 60) tokens.error else tokens.success)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "PAIRING KEY",
-                    color = GlassAccentCyan,
+                    color = tokens.fg,
+                    fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.8.sp
@@ -113,7 +115,7 @@ fun CodeDisplay4x4(
 
             Surface(
                 shape = RoundedCornerShape(6.dp),
-                color = Color(0xFF141E30)
+                color = tokens.surfaceElevated
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -122,13 +124,13 @@ fun CodeDisplay4x4(
                     Icon(
                         imageVector = Icons.Default.Timer,
                         contentDescription = null,
-                        tint = if (remainingSeconds < 60) GlassError else GlassTextTertiary,
+                        tint = if (remainingSeconds < 60) tokens.error else tokens.fgTertiary,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = timerString,
-                        color = if (remainingSeconds < 60) GlassError else GlassTextSecondary,
+                        color = if (remainingSeconds < 60) tokens.error else tokens.fgSecondary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
@@ -142,7 +144,6 @@ fun CodeDisplay4x4(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 4x4 Precision Segment Display
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -157,14 +158,14 @@ fun CodeDisplay4x4(
                     modifier = Modifier
                         .weight(1f)
                         .height(54.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0A0F1A))
-                        .border(BorderStroke(1.dp, Color(0xFF243247)), RoundedCornerShape(10.dp)),
+                        .clip(RoundedCornerShape(tokens.controlRadius))
+                        .background(tokens.bg)
+                        .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.controlRadius)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = group,
-                        color = GlassTextPrimary,
+                        color = tokens.fg,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
@@ -189,19 +190,20 @@ fun CodeDisplay4x4(
                     clipboard.setPrimaryClip(ClipData.newPlainText("GripDrop Code", code))
                     Toast.makeText(context, "16-digit code copied", Toast.LENGTH_SHORT).show()
                 },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = GlassTextPrimary),
-                border = BorderStroke(1.dp, Color(0xFF243247)),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.fg),
+                border = BorderStroke(1.dp, tokens.border),
+                shape = RoundedCornerShape(tokens.controlRadius),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 46.dp)
                     .semantics { contentDescription = "Copy 16 digit code to clipboard" }
             ) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = null,
-                    tint = GlassAccentCyan,
-                    modifier = Modifier.size(15.dp)
+                    tint = tokens.accent,
+                    modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Copy Code", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -213,19 +215,20 @@ fun CodeDisplay4x4(
                     clipboard.setPrimaryClip(ClipData.newPlainText("GripDrop Pairing URI", pairingUri))
                     Toast.makeText(context, "Pairing URI copied", Toast.LENGTH_SHORT).show()
                 },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = GlassTextPrimary),
-                border = BorderStroke(1.dp, Color(0xFF243247)),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.fg),
+                border = BorderStroke(1.dp, tokens.border),
+                shape = RoundedCornerShape(tokens.controlRadius),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 46.dp)
                     .semantics { contentDescription = "Copy pairing link to clipboard" }
             ) {
                 Icon(
                     imageVector = Icons.Default.Link,
                     contentDescription = null,
-                    tint = GlassAccentCyan,
-                    modifier = Modifier.size(15.dp)
+                    tint = tokens.accent,
+                    modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Copy Link", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -234,7 +237,7 @@ fun CodeDisplay4x4(
 
         if (qrBitmap != null) {
             Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = Color(0xFF1E293B), thickness = 1.dp)
+            HorizontalDivider(color = tokens.border, thickness = 1.dp)
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(
@@ -244,9 +247,9 @@ fun CodeDisplay4x4(
                 Box(
                     modifier = Modifier
                         .size(136.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(tokens.controlRadius))
                         .background(Color(0xFFF8FAFC))
-                        .border(BorderStroke(1.dp, GlassAccentCyan.copy(alpha = 0.55f)), RoundedCornerShape(10.dp))
+                        .border(BorderStroke(1.5.dp, tokens.accent), RoundedCornerShape(tokens.controlRadius))
                         .padding(6.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -265,13 +268,14 @@ fun CodeDisplay4x4(
                         Icon(
                             imageVector = Icons.Default.QrCode2,
                             contentDescription = null,
-                            tint = GlassAccentCyan,
+                            tint = tokens.fg,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "INSTANT QR PAIR",
-                            color = GlassAccentCyan,
+                            color = tokens.fg,
+                            fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
@@ -280,18 +284,18 @@ fun CodeDisplay4x4(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "Scan from Join Mode on another phone to auto-fill IP and all 16 digits.",
-                        color = GlassTextSecondary,
+                        color = tokens.fgSecondary,
                         fontSize = 12.sp,
                         lineHeight = 16.sp
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFF141E30)
+                        color = tokens.surfaceElevated
                     ) {
                         Text(
                             text = if (hostIp != null) "$hostIp:$hostPort" else "Port $hostPort",
-                            color = GlassTextPrimary,
+                            color = tokens.fg,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)

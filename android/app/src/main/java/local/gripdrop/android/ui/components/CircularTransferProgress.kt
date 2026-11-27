@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -20,8 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
@@ -31,11 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
  * Circular progress ring with speed (MB/s), ETA calculation,
- * and Pause/Resume/Cancel controls.
+ * and >=48dp Pause/Resume/Cancel controls matching Overcut theme tokens.
  */
 @Composable
 fun CircularTransferProgress(
@@ -49,6 +46,7 @@ fun CircularTransferProgress(
     onTogglePause: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val tokens = LocalGripDropTokens.current
     val animatedProgress by animateFloatAsState(
         targetValue = (percent / 100.0).toFloat().coerceIn(0f, 1f),
         label = "transferRingProgress"
@@ -84,31 +82,30 @@ fun CircularTransferProgress(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(GlassSurface)
-            .border(BorderStroke(1.dp, GlassBorder), RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(tokens.cardRadius))
+            .background(tokens.surface)
+            .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // File Name
         Text(
             text = fileName,
-            color = GlassTextPrimary,
+            color = tokens.fg,
             fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "$formattedCurrent / $formattedTotal",
-            color = GlassTextSecondary,
-            fontSize = 13.sp
+            color = tokens.fgSecondary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp
         )
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Circular Progress Ring
         Box(
             modifier = Modifier
                 .size(190.dp)
@@ -118,14 +115,13 @@ fun CircularTransferProgress(
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeWidth = 14.dp.toPx()
+                val strokeWidth = 12.dp.toPx()
                 val diameter = size.minDimension - strokeWidth
                 val topLeft = Offset(strokeWidth / 2, strokeWidth / 2)
                 val arcSize = Size(diameter, diameter)
 
-                // Background track
                 drawArc(
-                    color = GlassSurfaceElevated,
+                    color = tokens.surfaceElevated,
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -134,25 +130,21 @@ fun CircularTransferProgress(
                     style = Stroke(width = strokeWidth)
                 )
 
-                // Active progress arc
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(GlassAccentCyan, GlassAccentViolet, GlassAccentCyan)
-                    ),
+                    color = tokens.accent,
                     startAngle = -90f,
                     sweepAngle = animatedProgress * 360f,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
                 )
             }
 
-            // Central Stats
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "${percent.toInt()}%",
-                    color = GlassTextPrimary,
+                    color = tokens.fg,
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
@@ -160,34 +152,34 @@ fun CircularTransferProgress(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (isPaused) "PAUSED" else formattedSpeed,
-                    color = if (isPaused) GlassWarning else GlassAccentCyan,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
+                    color = if (isPaused) tokens.warning else tokens.fg,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = formattedEta,
-                    color = GlassTextTertiary,
-                    fontSize = 12.sp
+                    color = tokens.fgTertiary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Control Buttons
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Pause / Resume
             Button(
                 onClick = onTogglePause,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isPaused) GlassAccentCyan else GlassSurfaceElevated
+                    containerColor = if (isPaused) tokens.accent else tokens.surfaceElevated
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(tokens.controlRadius),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -196,23 +188,22 @@ fun CircularTransferProgress(
                 Icon(
                     imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                     contentDescription = null,
-                    tint = if (isPaused) GlassBackground else GlassTextPrimary
+                    tint = if (isPaused) tokens.onAccent else tokens.fg
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (isPaused) "Resume" else "Pause",
-                    color = if (isPaused) GlassBackground else GlassTextPrimary,
-                    fontWeight = FontWeight.SemiBold
+                    color = if (isPaused) tokens.onAccent else tokens.fg,
+                    fontWeight = FontWeight.Bold
                 )
             }
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Cancel Button
             Button(
                 onClick = onCancel,
-                colors = ButtonDefaults.buttonColors(containerColor = GlassError.copy(alpha = 0.2f)),
-                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = tokens.error.copy(alpha = 0.16f)),
+                shape = RoundedCornerShape(tokens.controlRadius),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -221,13 +212,13 @@ fun CircularTransferProgress(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = null,
-                    tint = GlassError
+                    tint = tokens.error
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Cancel",
-                    color = GlassError,
-                    fontWeight = FontWeight.SemiBold
+                    color = tokens.error,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }

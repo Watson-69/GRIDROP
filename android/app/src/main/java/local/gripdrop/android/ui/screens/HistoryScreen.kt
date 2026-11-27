@@ -18,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -28,14 +27,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.gripdrop.android.model.TransferEntity
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 import java.text.SimpleDateFormat
 import java.util.*
 
 /**
- * History Screen per DATA MODEL:
- * Tabs: Sent / Received / All, search bar, MIME type filter, status icon,
- * retry / open / share / delete, empty state.
+ * History Screen (Overcut Swiss Audit Log):
+ * Tabs: All / Sent / Received, search bar, MIME type filter, status badge,
+ * open / share / retry / delete with >=44dp touch targets.
  */
 @Composable
 fun HistoryScreen(
@@ -44,15 +43,15 @@ fun HistoryScreen(
     onDeleteTransfer: (TransferEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGripDropTokens.current
     val context = LocalContext.current
 
-    var selectedTabIndex by remember { mutableStateOf(0) } // 0: All, 1: Sent, 2: Received
+    var selectedTabIndex by remember { mutableStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedMimeCategory by remember { mutableStateOf("All") }
 
     val mimeCategories = listOf("All", "Images", "Videos", "Audio", "Documents", "Archives")
 
-    // Filter by Tab (direction)
     val tabFiltered = remember(transfers, selectedTabIndex) {
         when (selectedTabIndex) {
             1 -> transfers.filter { it.dir.equals("send", ignoreCase = true) }
@@ -61,7 +60,6 @@ fun HistoryScreen(
         }
     }
 
-    // Filter by MIME Category
     val mimeFiltered = remember(tabFiltered, selectedMimeCategory) {
         if (selectedMimeCategory == "All") tabFiltered
         else tabFiltered.filter { entity ->
@@ -76,7 +74,6 @@ fun HistoryScreen(
         }
     }
 
-    // Filter by Search Query
     val filteredList = remember(mimeFiltered, searchQuery) {
         if (searchQuery.isBlank()) mimeFiltered
         else mimeFiltered.filter {
@@ -87,37 +84,41 @@ fun HistoryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(GlassBackground)
-            .padding(horizontal = 20.dp)
+            .background(tokens.bg)
+            .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
+        Text(
+            text = "05 / AUDIT LOG",
+            color = tokens.fgTertiary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.4.sp
+        )
         Text(
             text = "Transfer History",
-            color = GlassTextPrimary,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold
+            color = tokens.fg,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.8).sp
         )
-        Text(
-            text = "Local transfers recorded on this device",
-            color = GlassTextSecondary,
-            fontSize = 14.sp
-        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Search Bar
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search by filename or peer...", color = GlassTextTertiary) },
+            placeholder = { Text("Search filename or peer...", color = tokens.fgTertiary) },
             leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = null, tint = GlassTextSecondary)
+                Icon(Icons.Default.Search, contentDescription = null, tint = tokens.fgSecondary)
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = GlassTextSecondary)
+                    IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = tokens.fgSecondary)
                     }
                 }
             },
@@ -126,45 +127,46 @@ fun HistoryScreen(
                 .semantics { contentDescription = "Search transfer history" },
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = GlassSurface,
-                unfocusedContainerColor = GlassSurface,
-                focusedBorderColor = GlassAccentCyan,
-                unfocusedBorderColor = GlassBorder,
-                focusedTextColor = GlassTextPrimary,
-                unfocusedTextColor = GlassTextPrimary
+                focusedContainerColor = tokens.surface,
+                unfocusedContainerColor = tokens.surface,
+                focusedBorderColor = tokens.accent,
+                unfocusedBorderColor = tokens.border,
+                focusedTextColor = tokens.fg,
+                unfocusedTextColor = tokens.fg
             ),
-            shape = RoundedCornerShape(14.dp)
+            shape = RoundedCornerShape(tokens.controlRadius)
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Direction Tabs: All, Sent, Received
         TabRow(
             selectedTabIndex = selectedTabIndex,
-            containerColor = GlassSurface,
-            contentColor = GlassAccentCyan,
-            divider = {}
+            containerColor = tokens.surface,
+            contentColor = tokens.fg,
+            divider = { HorizontalDivider(color = tokens.border) }
         ) {
             Tab(
                 selected = selectedTabIndex == 0,
                 onClick = { selectedTabIndex = 0 },
-                text = { Text("All (${transfers.size})", fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.heightIn(min = 48.dp),
+                text = { Text("All (${transfers.size})", fontWeight = FontWeight.SemiBold, color = tokens.fg) }
             )
             Tab(
                 selected = selectedTabIndex == 1,
                 onClick = { selectedTabIndex = 1 },
-                text = { Text("Sent", fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.heightIn(min = 48.dp),
+                text = { Text("Sent", fontWeight = FontWeight.SemiBold, color = tokens.fg) }
             )
             Tab(
                 selected = selectedTabIndex == 2,
                 onClick = { selectedTabIndex = 2 },
-                text = { Text("Received", fontWeight = FontWeight.SemiBold) }
+                modifier = Modifier.heightIn(min = 48.dp),
+                text = { Text("Received", fontWeight = FontWeight.SemiBold, color = tokens.fg) }
             )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // MIME Filter Chips
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
@@ -176,24 +178,23 @@ fun HistoryScreen(
                     onClick = { selectedMimeCategory = category },
                     label = { Text(category, fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = GlassAccentCyan.copy(alpha = 0.25f),
-                        selectedLabelColor = GlassAccentCyan,
-                        containerColor = GlassSurface,
-                        labelColor = GlassTextSecondary
+                        selectedContainerColor = tokens.accent,
+                        selectedLabelColor = tokens.onAccent,
+                        containerColor = tokens.surface,
+                        labelColor = tokens.fgSecondary
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = isSelected,
-                        borderColor = GlassBorder,
-                        selectedBorderColor = GlassAccentCyan
+                        borderColor = tokens.border,
+                        selectedBorderColor = tokens.accent
                     )
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Transfers List or Empty State
         if (filteredList.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -205,19 +206,19 @@ fun HistoryScreen(
                     Icon(
                         imageVector = Icons.Default.Inbox,
                         contentDescription = null,
-                        tint = GlassTextTertiary,
-                        modifier = Modifier.size(56.dp)
+                        tint = tokens.fgTertiary,
+                        modifier = Modifier.size(52.dp)
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = "No transfers found",
-                        color = GlassTextSecondary,
+                        color = tokens.fgSecondary,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = "Transfers between devices will appear here.",
-                        color = GlassTextTertiary,
+                        color = tokens.fgTertiary,
                         fontSize = 13.sp
                     )
                 }
@@ -241,7 +242,7 @@ fun HistoryScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
     }
 }
 
@@ -253,15 +254,16 @@ private fun HistoryItemCard(
     onRetry: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val tokens = LocalGripDropTokens.current
     val isDone = item.status.equals("done", ignoreCase = true)
     val isFailed = item.status.equals("failed", ignoreCase = true)
     val isPaused = item.status.equals("paused", ignoreCase = true)
 
     val statusColor = when {
-        isDone -> GlassSuccess
-        isFailed -> GlassError
-        isPaused -> GlassWarning
-        else -> GlassAccentCyan
+        isDone -> tokens.success
+        isFailed -> tokens.error
+        isPaused -> tokens.warning
+        else -> tokens.accent
     }
 
     val formattedDate = remember(item.ts) {
@@ -281,9 +283,9 @@ private fun HistoryItemCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(GlassSurface)
-            .border(BorderStroke(1.dp, GlassBorder), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(tokens.cardRadius))
+            .background(tokens.surface)
+            .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
             .padding(14.dp)
             .semantics {
                 contentDescription = "Transfer ${item.name}, status ${item.status}, size $formattedSize, peer ${item.peer}"
@@ -295,7 +297,6 @@ private fun HistoryItemCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Direction & Status Badge
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = if (item.dir == "send") Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
@@ -307,6 +308,7 @@ private fun HistoryItemCard(
                     Text(
                         text = "${item.dir.uppercase()} • ${item.status.uppercase()}",
                         color = statusColor,
+                        fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -314,30 +316,30 @@ private fun HistoryItemCard(
 
                 Text(
                     text = formattedDate,
-                    color = GlassTextTertiary,
+                    color = tokens.fgTertiary,
+                    fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // File Name & Peer
             Text(
                 text = item.name,
-                color = GlassTextPrimary,
+                color = tokens.fg,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "$formattedSize • Peer: ${item.peer}",
-                color = GlassTextSecondary,
-                fontSize = 12.sp
+                color = tokens.fgSecondary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp
             )
 
-            // Progress bar if not done
             if (!isDone && !isFailed) {
                 Spacer(modifier = Modifier.height(8.dp))
                 LinearProgressIndicator(
@@ -346,49 +348,48 @@ private fun HistoryItemCard(
                         .fillMaxWidth()
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp)),
-                    color = GlassAccentCyan,
-                    trackColor = GlassSurfaceElevated
+                    color = tokens.accent,
+                    trackColor = tokens.surfaceElevated
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Action Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isDone && item.path.isNotEmpty()) {
-                    TextButton(onClick = onOpen) {
-                        Icon(Icons.Default.Visibility, contentDescription = null, tint = GlassAccentCyan, modifier = Modifier.size(14.dp))
+                    TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Icon(Icons.Default.Visibility, contentDescription = null, tint = tokens.fg, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Open", color = GlassAccentCyan, fontSize = 12.sp)
+                        Text("Open", color = tokens.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    TextButton(onClick = onShare) {
-                        Icon(Icons.Default.Share, contentDescription = null, tint = GlassAccentCyan, modifier = Modifier.size(14.dp))
+                    TextButton(onClick = onShare, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Icon(Icons.Default.Share, contentDescription = null, tint = tokens.fg, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Share", color = GlassAccentCyan, fontSize = 12.sp)
+                        Text("Share", color = tokens.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 if (isFailed || isPaused) {
-                    TextButton(onClick = onRetry) {
-                        Icon(Icons.Default.Replay, contentDescription = null, tint = GlassWarning, modifier = Modifier.size(14.dp))
+                    TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Icon(Icons.Default.Replay, contentDescription = null, tint = tokens.warning, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Retry", color = GlassWarning, fontSize = 12.sp)
+                        Text("Retry", color = tokens.warning, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = "Delete transfer from history",
-                        tint = GlassTextTertiary,
-                        modifier = Modifier.size(16.dp)
+                        tint = tokens.fgTertiary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

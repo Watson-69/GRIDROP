@@ -61,6 +61,7 @@ public partial class MainWindow : Window
 
         StartDiscovery();
         _ = RefreshHistoryAsync();
+        UpdateActiveNavHighlight("Desk");
 
         Closing += (_, _) =>
         {
@@ -94,28 +95,162 @@ public partial class MainWindow : Window
     // NAVIGATION & DRAG-AND-DROP ("Put it on the desk")
     // =========================================================================
 
+    private bool _sidebarCollapsed;
+    private string _currentView = "Desk";
+
     private void OnNavClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not string viewName) return;
-
-        DeskView.Visibility = viewName == "Desk" ? Visibility.Visible : Visibility.Collapsed;
-        HostView.Visibility = viewName == "Host" ? Visibility.Visible : Visibility.Collapsed;
-        JoinView.Visibility = viewName == "Join" ? Visibility.Visible : Visibility.Collapsed;
-        TransferView.Visibility = viewName == "Transfer" ? Visibility.Visible : Visibility.Collapsed;
-        HistoryView.Visibility = viewName == "History" ? Visibility.Visible : Visibility.Collapsed;
-        SettingsView.Visibility = viewName == "Settings" ? Visibility.Visible : Visibility.Collapsed;
-
+        SwitchToView(viewName);
         if (viewName == "History") _ = RefreshHistoryAsync();
     }
 
     private void SwitchToView(string viewName)
     {
+        _currentView = viewName;
         DeskView.Visibility = viewName == "Desk" ? Visibility.Visible : Visibility.Collapsed;
         HostView.Visibility = viewName == "Host" ? Visibility.Visible : Visibility.Collapsed;
         JoinView.Visibility = viewName == "Join" ? Visibility.Visible : Visibility.Collapsed;
         TransferView.Visibility = viewName == "Transfer" ? Visibility.Visible : Visibility.Collapsed;
         HistoryView.Visibility = viewName == "History" ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = viewName == "Settings" ? Visibility.Visible : Visibility.Collapsed;
+
+        UpdateActiveNavHighlight(viewName);
+    }
+
+    private void UpdateActiveNavHighlight(string activeView)
+    {
+        var (meta, title) = activeView switch
+        {
+            "Host" => ("02 / HOST NODE", "SHARE KEY & QR"),
+            "Join" => ("03 / JOIN PEER", "DISCOVER & AUTHENTICATE"),
+            "Transfer" => ("04 / STREAM ENGINE", "ACTIVE TRANSFER"),
+            "History" => ("05 / AUDIT LOG", "TRANSFER HISTORY"),
+            "Settings" => ("06 / PREFERENCES", "SYSTEM & SECURITY"),
+            _ => ("01 / DESK STAGE", "DROP WORKSPACE")
+        };
+        if (WorkspaceSectionMeta != null) WorkspaceSectionMeta.Text = meta;
+        if (WorkspaceHeaderTitle != null) WorkspaceHeaderTitle.Text = title;
+
+        Button[] navButtons = [NavDeskBtn, NavHostBtn, NavJoinBtn, NavTransferBtn, NavHistoryBtn, NavSettingsBtn];
+        foreach (var btn in navButtons)
+        {
+            if (btn == null) continue;
+            bool isSelected = (btn.Tag as string) == activeView;
+            btn.Background = isSelected ? (Brush)FindResource("GlassSurfaceElevatedBrush") : Brushes.Transparent;
+            btn.BorderBrush = isSelected ? (Brush)FindResource("GlassAccentCyanBrush") : Brushes.Transparent;
+            btn.Foreground = isSelected ? (Brush)FindResource("GlassTextPrimaryBrush") : (Brush)FindResource("GlassTextSecondaryBrush");
+        }
+    }
+
+    private void OnToggleSidebarClicked(object sender, RoutedEventArgs e)
+    {
+        _sidebarCollapsed = !_sidebarCollapsed;
+        SidebarColumn.Width = new GridLength(_sidebarCollapsed ? 70 : 232);
+        CollapseSidebarBtn.Content = _sidebarCollapsed ? "»" : "«";
+        var vis = _sidebarCollapsed ? Visibility.Collapsed : Visibility.Visible;
+
+        SidebarBrandText.Visibility = vis;
+        ThemeModeLabel.Visibility = vis;
+        SidebarSectionLabel.Visibility = vis;
+        SidebarToolsLabel.Visibility = vis;
+        NavLabelDesk.Visibility = vis;
+        NavKeyDesk.Visibility = vis;
+        NavLabelHost.Visibility = vis;
+        NavKeyHost.Visibility = vis;
+        NavLabelJoin.Visibility = vis;
+        NavKeyJoin.Visibility = vis;
+        NavLabelTransfer.Visibility = vis;
+        NavKeyTransfer.Visibility = vis;
+        NavLabelHistory.Visibility = vis;
+        NavKeyHistory.Visibility = vis;
+        NavLabelSettings.Visibility = vis;
+        NavKeySettings.Visibility = vis;
+        NavLabelAdd.Visibility = vis;
+        NavKeyAdd.Visibility = vis;
+        NavLabelReplay.Visibility = vis;
+        NavKeyReplay.Visibility = vis;
+        PeerStatusLabel.Visibility = vis;
+    }
+
+    private void OnQuickAddFileClicked(object sender, RoutedEventArgs e) => OpenFilePickerForDesk();
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+        switch (e.Key)
+        {
+            case System.Windows.Input.Key.D1: SwitchToView("Desk"); e.Handled = true; break;
+            case System.Windows.Input.Key.D2: SwitchToView("Host"); e.Handled = true; break;
+            case System.Windows.Input.Key.D3: SwitchToView("Join"); e.Handled = true; break;
+            case System.Windows.Input.Key.D4: SwitchToView("Transfer"); e.Handled = true; break;
+            case System.Windows.Input.Key.D5: SwitchToView("History"); _ = RefreshHistoryAsync(); e.Handled = true; break;
+            case System.Windows.Input.Key.D6: SwitchToView("Settings"); e.Handled = true; break;
+            case System.Windows.Input.Key.O: OpenFilePickerForDesk(); e.Handled = true; break;
+            case System.Windows.Input.Key.R: Preloader.Replay(); e.Handled = true; break;
+            case System.Windows.Input.Key.B: OnToggleSidebarClicked(sender, new RoutedEventArgs()); e.Handled = true; break;
+        }
+    }
+
+    private void OnThemeDotClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button b || b.Tag is not string themeKey) return;
+        ApplyOvercutTheme(themeKey);
+    }
+
+    private void ApplyOvercutTheme(string themeKey)
+    {
+        static SolidColorBrush BrushOf(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
+
+        var res = Application.Current.Resources;
+        switch (themeKey)
+        {
+            case "Ink":
+                res["GlassBgBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassSurfaceBrush"] = BrushOf("#FFDFDBD2");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FFD4CFC4");
+                res["GlassBorderBrush"] = BrushOf("#FFB5AFA3");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF0032FF");
+                res["GlassAccentTextBrush"] = BrushOf("#FF0032FF");
+                res["GlassOnAccentBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassRuleBrush"] = BrushOf("#FF111112");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FF111112");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF4B4944");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF75716A");
+                res["GlassSuccessBrush"] = BrushOf("#FF059669");
+                break;
+
+            case "Signal":
+                res["GlassBgBrush"] = BrushOf("#FF0032FF");
+                res["GlassSurfaceBrush"] = BrushOf("#FF0029D6");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF0021B0");
+                res["GlassBorderBrush"] = BrushOf("#FF3B66FF");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF111112");
+                res["GlassAccentTextBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassOnAccentBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassRuleBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FFC8D4FF");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF93ACFF");
+                res["GlassSuccessBrush"] = BrushOf("#FF34D399");
+                break;
+
+            default: // Graphite Dark
+                res["GlassBgBrush"] = BrushOf("#FF111112");
+                res["GlassSurfaceBrush"] = BrushOf("#FF18181A");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF222226");
+                res["GlassBorderBrush"] = BrushOf("#FF2C2C30");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF0032FF");
+                res["GlassAccentTextBrush"] = BrushOf("#FF4C74FF");
+                res["GlassOnAccentBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassRuleBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFE8E4DC");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FFA6A29A");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF706D67");
+                res["GlassSuccessBrush"] = BrushOf("#FF10B981");
+                break;
+        }
+        UpdateActiveNavHighlight(_currentView);
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)

@@ -2,58 +2,55 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:GripDrop.Wpf.Controls"
-             Background="{StaticResource GlassBgBrush}"
+             Background="{DynamicResource GlassBgBrush}"
              MouseLeftButtonDown="OnSkipClicked"
              Cursor="Hand">
     <Grid>
-        <!-- Atmospheric Sky Bloom (halo-ring-hero inspired backdrop glow) -->
+        <!-- Subtle Overcut Signal Glow -->
         <Ellipse x:Name="SkyGlow"
-                 Width="680" Height="680"
+                 Width="640" Height="640"
                  Opacity="0"
                  IsHitTestVisible="False">
             <Ellipse.Fill>
                 <RadialGradientBrush>
-                    <GradientStop Color="#2B38BDF8" Offset="0" />
-                    <GradientStop Color="#1FA855F7" Offset="0.45" />
-                    <GradientStop Color="#12F59E0B" Offset="0.72" />
-                    <GradientStop Color="#0005080F" Offset="1" />
+                    <GradientStop Color="#2B0032FF" Offset="0" />
+                    <GradientStop Color="#144C74FF" Offset="0.5" />
+                    <GradientStop Color="#00111112" Offset="1" />
                 </RadialGradientBrush>
             </Ellipse.Fill>
         </Ellipse>
 
-        <!-- Top-Left Editorial Serif Wordmark (rises in) -->
+        <!-- Top-Left Swiss Editorial Wordmark + 3px Structural Rule -->
         <StackPanel x:Name="WordmarkPanel"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"
-                    Margin="36,28,0,0"
+                    Margin="40,32,0,0"
                     Opacity="0">
             <StackPanel.RenderTransform>
                 <TranslateTransform x:Name="WordmarkTranslate" Y="18" />
             </StackPanel.RenderTransform>
-            <TextBlock Text="GripDrop."
-                       Foreground="{StaticResource GlassTextPrimaryBrush}"
-                       FontFamily="Georgia, Times New Roman"
-                       FontSize="30"
+            <TextBlock Text="GRIPDROP®"
+                       Foreground="{DynamicResource GlassTextPrimaryBrush}"
+                       FontSize="28"
                        FontWeight="Bold" />
+            <Border Height="3" Width="136" Background="{DynamicResource GlassAccentCyanBrush}" HorizontalAlignment="Left" Margin="0,6,0,6" />
             <TextBlock Text="DIRECT LAN • ZERO CLOUD"
-                       Foreground="{StaticResource GlassAccentCyanBrush}"
+                       Foreground="{DynamicResource GlassTextSecondaryBrush}"
                        FontFamily="Consolas"
                        FontSize="10"
-                       FontWeight="Bold"
-                       Margin="2,4,0,0" />
+                       FontWeight="Bold" />
         </StackPanel>
 
-        <!-- Expanding Liquid Ripple Ring -->
+        <!-- Expanding Registration Ripple Ring -->
         <Ellipse x:Name="RippleRing"
-                 Width="270" Height="270"
+                 Width="260" Height="260"
                  StrokeThickness="2"
                  Opacity="0"
                  RenderTransformOrigin="0.5,0.5">
             <Ellipse.Stroke>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#8038BDF8" Offset="0" />
-                    <GradientStop Color="#60A855F7" Offset="0.5" />
-                    <GradientStop Color="#40F59E0B" Offset="1" />
+                    <GradientStop Color="#CC0032FF" Offset="0" />
+                    <GradientStop Color="#99E8E4DC" Offset="1" />
                 </LinearGradientBrush>
             </Ellipse.Stroke>
             <Ellipse.RenderTransform>
@@ -61,11 +58,13 @@
             </Ellipse.RenderTransform>
         </Ellipse>
 
-        <!-- Central Squircle / Exact App Icon Centerpiece -->
+        <!-- Central Squircle / Exact Overcut Registration-Cut App Icon -->
         <Border x:Name="SquircleGlass"
                 Width="168" Height="168"
-                CornerRadius="44"
-                BorderThickness="2"
+                CornerRadius="36"
+                BorderThickness="1.5"
+                BorderBrush="{DynamicResource GlassBorderBrush}"
+                Background="{DynamicResource GlassSurfaceBrush}"
                 RenderTransformOrigin="0.5,0.5">
             <Border.RenderTransform>
                 <TransformGroup>
@@ -73,23 +72,9 @@
                     <TranslateTransform x:Name="SquircleTranslate" Y="-120" />
                 </TransformGroup>
             </Border.RenderTransform>
-            <Border.BorderBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#FF38BDF8" Offset="0" />
-                    <GradientStop Color="#FFA855F7" Offset="0.5" />
-                    <GradientStop Color="#FFF59E0B" Offset="1" />
-                </LinearGradientBrush>
-            </Border.BorderBrush>
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#AA334155" Offset="0" />
-                    <GradientStop Color="#770F172A" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
 
             <Grid ClipToBounds="True">
-                <!-- Exact App Icon Artwork -->
-                <controls:GripDropLogo Width="118" Height="118" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <controls:GripDropLogo Width="124" Height="124" HorizontalAlignment="Center" VerticalAlignment="Center" />
 
                 <!-- 45-degree Specular Sheen Sweep -->
                 <Rectangle x:Name="SpecularSheen"
@@ -100,7 +85,7 @@
                     <Rectangle.Fill>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                             <GradientStop Color="#00FFFFFF" Offset="0" />
-                            <GradientStop Color="#88FFFFFF" Offset="0.5" />
+                            <GradientStop Color="#55FFFFFF" Offset="0.5" />
                             <GradientStop Color="#00FFFFFF" Offset="1" />
                         </LinearGradientBrush>
                     </Rectangle.Fill>
@@ -117,26 +102,28 @@
         <!-- Bottom-Right Mechanical Rolling Odometer -->
         <StackPanel HorizontalAlignment="Right"
                     VerticalAlignment="Bottom"
-                    Margin="0,0,36,28">
-            <TextBlock Text="RING INITIALIZING"
-                       Foreground="{StaticResource GlassTextTertiaryBrush}"
+                    Margin="0,0,40,32">
+            <TextBlock Text="INITIALIZING LINK"
+                       Foreground="{DynamicResource GlassTextTertiaryBrush}"
                        FontFamily="Consolas"
                        FontSize="10"
                        FontWeight="Bold"
                        HorizontalAlignment="Right" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
-                <TextBlock x:Name="OdometerHundreds" Text="0" Foreground="{StaticResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="38" FontWeight="Light" />
-                <TextBlock x:Name="OdometerTens" Text="0" Foreground="{StaticResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="38" FontWeight="Light" />
-                <TextBlock x:Name="OdometerOnes" Text="0" Foreground="{StaticResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="38" FontWeight="Light" />
-                <TextBlock Text="%" Foreground="{StaticResource GlassAccentCyanBrush}" FontFamily="Consolas" FontSize="18" FontWeight="Bold" Margin="4,14,0,0" />
+                <TextBlock x:Name="OdometerHundreds" Text="0" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="42" FontWeight="Bold" />
+                <TextBlock x:Name="OdometerTens" Text="0" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="42" FontWeight="Bold" />
+                <TextBlock x:Name="OdometerOnes" Text="0" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="42" FontWeight="Bold" />
+                <TextBlock Text="%" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="18" FontWeight="Bold" Margin="4,18,0,0" />
             </StackPanel>
         </StackPanel>
 
-        <TextBlock Text="Click anywhere to skip"
-                   Foreground="{StaticResource GlassTextTertiaryBrush}"
-                   FontSize="12"
+        <TextBlock Text="CLICK ANYWHERE TO SKIP"
+                   Foreground="{DynamicResource GlassTextTertiaryBrush}"
+                   FontFamily="Consolas"
+                   FontSize="10"
+                   FontWeight="Bold"
                    HorizontalAlignment="Center"
                    VerticalAlignment="Bottom"
-                   Margin="0,0,0,28" />
+                   Margin="0,0,0,34" />
     </Grid>
 </UserControl>
