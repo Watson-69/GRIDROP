@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using GripDrop.Core.Gesture;
 using GripDrop.Core.Models;
 using GripDrop.Core.Storage;
 using GripDrop.Core.Transfer;
@@ -18,12 +19,14 @@ public partial class MainWindow : Window
 {
     private readonly HistoryRepository _historyRepo = new();
     private readonly ObservableCollection<DiscoveredPeer> _discoveredPeers = new();
+    private readonly GestureStateMachine _gestureMachine = new();
     private List<TransferRecord> _allHistory = new();
     private string _historyDirFilter = "all";
 
     private DiscoveryService? _discovery;
     private HostServer? _hostServer;
     private JoinerClient? _joinerClient;
+    private SidecarWebSocketClient? _sidecarClient;
     private SocketConnection? _activeConnection;
     private string _pairedPeerName = "Peer";
     private DeskFileItem? _selectedDeskFile;
@@ -62,6 +65,7 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             _ttlTimer?.Stop();
+            _sidecarClient?.Dispose();
             _discovery?.Dispose();
             _hostServer?.Dispose();
             _joinerClient?.Dispose();
@@ -613,6 +617,90 @@ public partial class MainWindow : Window
     private void OnDeviceNameChanged(object sender, TextChangedEventArgs e)
     {
         if (_discovery != null) _discovery.DeviceName = DeviceNameBox.Text;
+    }
+
+    private async void OnGestureToggleChanged(object sender, RoutedEventArgs e)
+    {
+        bool enabled = GestureToggleCheckBox.IsChecked == true;
+        if (!IsLoaded) return;
+
+        GestureDebugPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        SidecarNoticeBanner.Visibility = Visibility.Collapsed;
+
+        if (enabled)
+        {
+            _sidecarClient?.Dispose();
+            _gestureMachine.Reset();
+            _sidecarClient = new SidecarWebSocketClient(_gestureMachine);
+            _sidecarClient.StateUpdated += (state, anchor) => Dispatcher.Invoke(() => UpdateGestureDebugUi(state, anchor));
+            _sidecarClient.SidecarCrashed += notice => Dispatcher.Invoke(() =>
+            {
+                SidecarNoticeText.Text = notice;
+                SidecarNoticeBanner.Visibility = Visibility.Visible;
+                GestureToggleCheckBox.IsChecked = false;
+            });
+
+            string scriptPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GestureSidecar", "sidecar.py"));
+            if (!File.Exists(scriptPath))
+                scriptPath = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "windows", "GestureSidecar", "sidecar.py"));
+
+            await _sidecarClient.StartWithProcessAsync(scriptPath);
+        }
+        else
+        {
+            _sidecarClient?.Dispose();
+            _sidecarClient = null;
+            _gestureMachine.Reset();
+            UpdateGestureDebugUi(GestureState.IDLE, _gestureMachine.SmoothedAnchor);
+        }
+    }
+
+    private void OnReplay30sGestureLogClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string? path = FindFixtureLogPath();
+            if (path == null)
+            {
+                SidecarNoticeText.Text = "Could not locate shared/fixtures/gesture_log_30s.json — button fallback active.";
+                SidecarNoticeBanner.Visibility = Visibility.Visible;
+                return;
+            }
+            var log = GestureLogReplay.Parse(File.ReadAllText(path));
+            _gestureMachine.Reset();
+            GestureLogReplay.Replay(log, _gestureMachine);
+            GestureDebugPanel.Visibility = Visibility.Visible;
+            UpdateGestureDebugUi(_gestureMachine.State, _gestureMachine.SmoothedAnchor);
+        }
+        catch (Exception ex)
+        {
+            SidecarNoticeText.Text = $"Replay error: {ex.Message}";
+            SidecarNoticeBanner.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void UpdateGestureDebugUi(GestureState state, LandmarkPoint anchor)
+    {
+        GestureStateText.Text = $"GESTURE DEBUG: {state}";
+        GestureAnchorText.Text = $"Anchor (LERP 0.25): x={anchor.X:F2}, y={anchor.Y:F2}";
+        var lines = _gestureMachine.GetTransitions()
+            .Select(t => $"{t.From} -> {t.To} @ {t.Ts}ms (frames={t.Frames})")
+            .Concat(_gestureMachine.GetMisTriggers().Select(m => $"[MIS-TRIGGER] {m.Candidate} ({m.MatchedFrames}/{m.Required}) @ {m.Ts}ms"))
+            .Reverse()
+            .ToList();
+        GestureLogList.ItemsSource = lines;
+    }
+
+    private static string? FindFixtureLogPath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            string candidate = Path.Combine(dir.FullName, "shared", "fixtures", "gesture_log_30s.json");
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+        return null;
     }
 
     private static string FormatBytes(long bytes) => bytes switch

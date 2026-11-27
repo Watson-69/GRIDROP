@@ -1,0 +1,435 @@
+namespace GripDrop.Core.Tests;
+
+using System.Net;
+using System.Net.Sockets;
+using GripDrop.Core.Gesture;
+using Xunit;
+
+/// <summary>
+/// Phase 7 Acceptance Suite — 25 Test Cases (7 Normal + 18 Edge Cases)
+/// Verifies identical transition trace to Android on the 30s recorded log,
+/// live Python GestureSidecar localhost WebSocket streaming, and crash fallback notices.
+/// </summary>
+public sealed class Phase7GestureTests
+{
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "PROGRESS.md")))
+            dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("Could not find repo root");
+    }
+
+    private static int GetFreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static List<LandmarkPoint> MakeOpenPalm(
+        float cx = 0.5f,
+        float cy = 0.72f,
+        string handedness = "Right",
+        bool flippedAway = false,
+        float zSpread = 0f)
+    {
+        float dir = string.Equals(handedness, "Left", StringComparison.OrdinalIgnoreCase) ? -1f : 1f;
+        float xFlip = flippedAway ? -dir : dir;
+        float wY = cy + 0.08f;
+        float mcpY = cy - 0.04f;
+        return
+        [
+            new(cx, wY, 0f),
+            new(cx + 0.04f * xFlip, cy + 0.03f, zSpread),
+            new(cx + 0.07f * xFlip, cy - 0.01f, 0f),
+            new(cx + 0.09f * xFlip, cy - 0.05f, 0f),
+            new(cx + 0.13f * xFlip, cy - 0.09f, 0f),
+            new(cx + 0.06f * xFlip, mcpY, -zSpread),
+            new(cx + 0.06f * xFlip, mcpY - 0.06f, 0f),
+            new(cx + 0.06f * xFlip, mcpY - 0.11f, 0f),
+            new(cx + 0.06f * xFlip, mcpY - 0.15f, 0f),
+            new(cx + 0.02f * xFlip, mcpY - 0.01f, zSpread),
+            new(cx + 0.02f * xFlip, mcpY - 0.08f, 0f),
+            new(cx + 0.02f * xFlip, mcpY - 0.13f, 0f),
+            new(cx + 0.02f * xFlip, mcpY - 0.18f, 0f),
+            new(cx - 0.02f * xFlip, mcpY, -zSpread),
+            new(cx - 0.02f * xFlip, mcpY - 0.06f, 0f),
+            new(cx - 0.02f * xFlip, mcpY - 0.11f, 0f),
+            new(cx - 0.02f * xFlip, mcpY - 0.15f, 0f),
+            new(cx - 0.06f * xFlip, mcpY + 0.01f, zSpread),
+            new(cx - 0.06f * xFlip, mcpY - 0.05f, 0f),
+            new(cx - 0.06f * xFlip, mcpY - 0.09f, 0f),
+            new(cx - 0.06f * xFlip, mcpY - 0.12f, 0f)
+        ];
+    }
+
+    private static List<LandmarkPoint> MakeClosedFist(
+        float cx = 0.5f,
+        float cy = 0.72f,
+        bool thumbOut = false)
+    {
+        float wY = cy + 0.08f;
+        float mcpY = cy - 0.04f;
+        var thumbTip = thumbOut
+            ? new LandmarkPoint(cx + 0.25f, mcpY - 0.05f, 0f)
+            : new LandmarkPoint(cx + 0.03f, mcpY - 0.05f, 0f);
+        return
+        [
+            new(cx, wY, 0f),
+            new(cx + 0.04f, cy + 0.03f, 0f),
+            new(cx + 0.05f, mcpY, 0f),
+            new(cx + 0.04f, mcpY - 0.04f, 0f),
+            thumbTip,
+            new(cx + 0.06f, mcpY, 0f),
+            new(cx + 0.06f, mcpY - 0.06f, 0f),
+            new(cx + 0.06f, mcpY - 0.01f, 0f),
+            new(cx + 0.06f, mcpY + 0.03f, 0f),
+            new(cx + 0.02f, mcpY - 0.01f, 0f),
+            new(cx + 0.02f, mcpY - 0.07f, 0f),
+            new(cx + 0.02f, mcpY - 0.01f, 0f),
+            new(cx + 0.02f, mcpY + 0.03f, 0f),
+            new(cx - 0.02f, mcpY, 0f),
+            new(cx - 0.02f, mcpY - 0.06f, 0f),
+            new(cx - 0.02f, mcpY - 0.01f, 0f),
+            new(cx - 0.02f, mcpY + 0.03f, 0f),
+            new(cx - 0.06f, mcpY + 0.01f, 0f),
+            new(cx - 0.06f, mcpY - 0.05f, 0f),
+            new(cx - 0.06f, mcpY, 0f),
+            new(cx - 0.06f, mcpY + 0.03f, 0f)
+        ];
+    }
+
+    private static RecordedGestureLog Load30sFixture()
+    {
+        string path = Path.Combine(FindRepoRoot(), "shared", "fixtures", "gesture_log_30s.json");
+        return GestureLogReplay.Parse(File.ReadAllText(path));
+    }
+
+    // ==================== 7 NORMAL TEST CASES ====================
+
+    [Fact]
+    public void Normal01_Replay30sLogMatchesAndroidTraceExactly()
+    {
+        var log = Load30sFixture();
+        Assert.Equal(900, log.Frames.Count);
+
+        var machine = GestureLogReplay.Replay(log);
+        var trace = machine.GetTransitions().Select(t => $"{t.From}->{t.To}").ToList();
+
+        Assert.Equal(
+            new[]
+            {
+                "IDLE->TRAY_OPEN",
+                "TRAY_OPEN->HOLDING",
+                "HOLDING->ARMED",
+                "ARMED->SENDING",
+                "SENDING->DONE"
+            },
+            trace
+        );
+        Assert.Equal(GestureState.DONE, machine.State);
+        Assert.Empty(machine.GetMisTriggers());
+    }
+
+    [Fact]
+    public async Task Normal02_LivePythonSidecarWebSocketStreams30sLogToCSharpSeam()
+    {
+        string root = FindRepoRoot();
+        string script = Path.Combine(root, "windows", "GestureSidecar", "sidecar.py");
+        string logPath = Path.Combine(root, "shared", "fixtures", "gesture_log_30s.json");
+        int port = GetFreePort();
+
+        var machine = new GestureStateMachine();
+        using var client = new SidecarWebSocketClient(machine);
+        var doneTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.ReplayFinished += () => doneTcs.TrySetResult(true);
+
+        await client.StartWithProcessAsync(script, port, $"--replay \"{logPath}\" --interval-ms 0");
+        await Task.WhenAny(doneTcs.Task, Task.Delay(10000));
+        Assert.True(doneTcs.Task.IsCompletedSuccessfully, "Sidecar WebSocket replay should finish cleanly");
+        Assert.Equal(900, client.FramesProcessed);
+
+        var trace = machine.GetTransitions().Select(t => $"{t.From}->{t.To}").ToList();
+        Assert.Equal(
+            new[]
+            {
+                "IDLE->TRAY_OPEN",
+                "TRAY_OPEN->HOLDING",
+                "HOLDING->ARMED",
+                "ARMED->SENDING",
+                "SENDING->DONE"
+            },
+            trace
+        );
+    }
+
+    [Fact]
+    public void Normal03_OpenPalmRightAndLeftHandednessSymmetric()
+    {
+        var right = new LandmarkFrame(0, "Right", MakeOpenPalm(handedness: "Right"));
+        var left = new LandmarkFrame(0, "Left", MakeOpenPalm(handedness: "Left"));
+        Assert.True(FingerLogic.IsOpenPalmFacingCamera(right));
+        Assert.True(FingerLogic.IsOpenPalmFacingCamera(left));
+    }
+
+    [Fact]
+    public void Normal04_ClosedFistAndAnchorCentroidCalculation()
+    {
+        var lm = MakeClosedFist(0.42f, 0.68f);
+        var frame = new LandmarkFrame(0, "Right", lm);
+        Assert.True(FingerLogic.IsClosedFist(frame));
+        Assert.False(FingerLogic.IsOpenPalmFacingCamera(frame));
+
+        var anchor = FingerLogic.ComputeAnchorCentroid(lm);
+        Assert.Equal((lm[0].X + lm[5].X + lm[9].X) / 3f, anchor.X, 4);
+        Assert.Equal((lm[0].Y + lm[5].Y + lm[9].Y) / 3f, anchor.Y, 4);
+    }
+
+    [Fact]
+    public void Normal05_LerpSmoothingAlpha025ConvergesSmoothly()
+    {
+        var prev = new LandmarkPoint(0.2f, 0.8f, 0f);
+        var target = new LandmarkPoint(0.6f, 0.4f, 0f);
+        var lerped = FingerLogic.Lerp(prev, target, 0.25f);
+        Assert.Equal(0.3f, lerped.X, 4);
+        Assert.Equal(0.7f, lerped.Y, 4);
+    }
+
+    [Fact]
+    public void Normal06_ArmedRetreatAndHoldingReleaseStatePaths()
+    {
+        var sm = new GestureStateMachine();
+        for (int i = 0; i <= 15; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm(0.5f, 0.72f)));
+        for (int i = 0; i <= 12; i++) sm.ProcessFrame(new LandmarkFrame(1100L + i * 33L, "Right", MakeClosedFist(0.5f, 0.72f)));
+        for (int i = 0; i <= 15; i++) sm.ProcessFrame(new LandmarkFrame(2200L + i * 33L, "Right", MakeClosedFist(0.5f, 0.20f)));
+        Assert.Equal(GestureState.ARMED, sm.State);
+
+        for (int i = 0; i <= 15; i++) sm.ProcessFrame(new LandmarkFrame(3400L + i * 33L, "Right", MakeClosedFist(0.5f, 0.72f)));
+        Assert.Equal(GestureState.HOLDING, sm.State);
+
+        for (int i = 0; i <= 15; i++) sm.ProcessFrame(new LandmarkFrame(4600L + i * 33L, "Right", MakeOpenPalm(0.5f, 0.72f)));
+        Assert.Equal(GestureState.IDLE, sm.State);
+    }
+
+    [Fact]
+    public void Normal07_DoneAutoResetsToIdleAfter1000ms()
+    {
+        var log = Load30sFixture();
+        var sm = GestureLogReplay.Replay(log);
+        Assert.Equal(GestureState.DONE, sm.State);
+
+        sm.ProcessFrame(new LandmarkFrame(30600L, "Right", []));
+        Assert.Equal(GestureState.IDLE, sm.State);
+    }
+
+    // ==================== 18 EDGE TEST CASES ====================
+
+    [Fact]
+    public async Task Edge01_SidecarProcessCrashMidStreamTriggersFallbackNotice()
+    {
+        string root = FindRepoRoot();
+        string script = Path.Combine(root, "windows", "GestureSidecar", "sidecar.py");
+        string logPath = Path.Combine(root, "shared", "fixtures", "gesture_log_30s.json");
+        int port = GetFreePort();
+
+        var sm = new GestureStateMachine();
+        using var client = new SidecarWebSocketClient(sm);
+        var crashNoticeTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.SidecarCrashed += msg => crashNoticeTcs.TrySetResult(msg);
+
+        await client.StartWithProcessAsync(script, port, $"--replay \"{logPath}\" --interval-ms 0 --simulate-crash-after 10");
+        await Task.WhenAny(crashNoticeTcs.Task, Task.Delay(5000));
+
+        Assert.True(crashNoticeTcs.Task.IsCompletedSuccessfully, "Sidecar crash should trigger fallback notice");
+        string notice = await crashNoticeTcs.Task;
+        Assert.False(string.IsNullOrWhiteSpace(notice));
+        Assert.False(client.IsRunning);
+    }
+
+    [Fact]
+    public async Task Edge02_MissingPythonScriptTriggersFallbackNoticeImmediately()
+    {
+        var sm = new GestureStateMachine();
+        using var client = new SidecarWebSocketClient(sm);
+        string? notice = null;
+        client.SidecarCrashed += m => notice = m;
+
+        await client.StartWithProcessAsync("nonexistent_sidecar_script.py");
+        Assert.NotNull(notice);
+        Assert.Contains("fallback", notice, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Edge03_LiveModeMissingWebcamOrDepsTriggersFallbackNotice()
+    {
+        string script = Path.Combine(FindRepoRoot(), "windows", "GestureSidecar", "sidecar.py");
+        int port = GetFreePort();
+        var sm = new GestureStateMachine();
+        using var client = new SidecarWebSocketClient(sm);
+        string? notice = null;
+        client.SidecarCrashed += m => notice = m;
+
+        await client.StartWithProcessAsync(script, port);
+        // Should cleanly report fallback notice without crashing
+        Assert.NotNull(notice);
+    }
+
+    [Fact]
+    public void Edge04_MalformedJsonOverWebSocketIgnoredWithoutCrash()
+    {
+        var sm = new GestureStateMachine();
+        using var client = new SidecarWebSocketClient(sm);
+        client.ProcessIncomingJson("{broken json");
+        client.ProcessIncomingJson("");
+        client.ProcessIncomingJson("[]");
+        client.ProcessIncomingJson("{\"timestampMs\": 100}");
+        Assert.Equal(GestureState.IDLE, sm.State);
+    }
+
+    [Fact]
+    public void Edge05_100RandomNoiseFramesProduceZeroTransitions()
+    {
+        var sm = new GestureStateMachine();
+        var rng = new Random(42);
+        for (int i = 0; i < 100; i++)
+        {
+            var lm = Enumerable.Range(0, 21)
+                .Select(_ => new LandmarkPoint((float)rng.NextDouble(), (float)rng.NextDouble(), ((float)rng.NextDouble() - 0.5f) * 0.4f))
+                .ToList();
+            sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", lm));
+        }
+        Assert.Equal(GestureState.IDLE, sm.State);
+        Assert.Empty(sm.GetTransitions());
+    }
+
+    [Fact]
+    public void Edge06_OpenPalmHeldUnder400msRejected()
+    {
+        var sm = new GestureStateMachine();
+        for (int i = 0; i < 10; i++)
+            sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm()));
+        Assert.Equal(GestureState.IDLE, sm.State);
+    }
+
+    [Fact]
+    public void Edge07_7Of10StabilityRejectedAndLoggedAsMisTrigger()
+    {
+        var sm = new GestureStateMachine();
+        var neutral = MakeClosedFist(thumbOut: true);
+        for (int i = 0; i < 7; i++) sm.ProcessFrame(new LandmarkFrame(i * 70L, "Right", MakeOpenPalm()));
+        for (int i = 7; i < 10; i++) sm.ProcessFrame(new LandmarkFrame(i * 70L, "Right", neutral));
+
+        Assert.Equal(GestureState.IDLE, sm.State);
+        Assert.Contains(sm.GetMisTriggers(), m => m.Candidate == "OPEN_PALM" && m.MatchedFrames == 7);
+    }
+
+    [Fact]
+    public void Edge08_Cooldown500msBlocksBackToBackTransition()
+    {
+        var sm = new GestureStateMachine();
+        for (int i = 0; i <= 14; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm()));
+        Assert.Equal(GestureState.TRAY_OPEN, sm.State);
+        long ts = sm.GetTransitions()[^1].Ts;
+
+        for (int i = 1; i <= 10; i++)
+            sm.ProcessFrame(new LandmarkFrame(ts + i * 35L, "Right", MakeClosedFist()));
+        Assert.Equal(GestureState.TRAY_OPEN, sm.State);
+    }
+
+    [Fact]
+    public void Edge09_NoHand2000msTimeoutFromTrayOpen()
+    {
+        var sm = new GestureStateMachine();
+        for (int i = 0; i <= 14; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm()));
+        Assert.Equal(GestureState.TRAY_OPEN, sm.State);
+        sm.ProcessFrame(new LandmarkFrame(3000L, "Right", []));
+        Assert.Equal(GestureState.IDLE, sm.State);
+    }
+
+    [Fact]
+    public void Edge10_NoHand2000msTimeoutFromHolding()
+    {
+        var sm = new GestureStateMachine();
+        for (int i = 0; i <= 14; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm()));
+        for (int i = 0; i <= 12; i++) sm.ProcessFrame(new LandmarkFrame(1200L + i * 33L, "Right", MakeClosedFist()));
+        Assert.Equal(GestureState.HOLDING, sm.State);
+        sm.ProcessFrame(new LandmarkFrame(4000L, "Right", []));
+        Assert.Equal(GestureState.IDLE, sm.State);
+    }
+
+    [Fact]
+    public void Edge11_NoHand2000msTimeoutFromArmed()
+    {
+        var sm = new GestureStateMachine();
+        for (int i = 0; i <= 14; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm()));
+        for (int i = 0; i <= 12; i++) sm.ProcessFrame(new LandmarkFrame(1200L + i * 33L, "Right", MakeClosedFist(0.5f, 0.72f)));
+        for (int i = 0; i <= 15; i++) sm.ProcessFrame(new LandmarkFrame(2400L + i * 33L, "Right", MakeClosedFist(0.5f, 0.20f)));
+        Assert.Equal(GestureState.ARMED, sm.State);
+        sm.ProcessFrame(new LandmarkFrame(5500L, "Right", []));
+        Assert.Equal(GestureState.IDLE, sm.State);
+    }
+
+    [Fact]
+    public void Edge12_NoHand1999msDoesNotResetEarly()
+    {
+        var sm = new GestureStateMachine();
+        for (int i = 0; i <= 14; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm()));
+        long lastTs = 14 * 33L;
+        sm.ProcessFrame(new LandmarkFrame(lastTs + 1999L, "Right", []));
+        Assert.Equal(GestureState.TRAY_OPEN, sm.State);
+    }
+
+    [Fact]
+    public void Edge13_BackOfHandFacingAwayRejected()
+    {
+        var back = MakeOpenPalm(flippedAway: true);
+        Assert.False(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Right", back)));
+    }
+
+    [Fact]
+    public void Edge14_NonPlanarHighZSpreadPalmRejected()
+    {
+        var nonPlanar = MakeOpenPalm(zSpread: 0.25f);
+        Assert.True(FingerLogic.ComputeMcpZStdDev(nonPlanar) >= 0.08f);
+        Assert.False(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Right", nonPlanar)));
+    }
+
+    [Fact]
+    public void Edge15_ThumbExtendedOutsidePipWhileCurledNotFist()
+    {
+        var frame = new LandmarkFrame(0, "Right", MakeClosedFist(thumbOut: true));
+        Assert.False(FingerLogic.IsClosedFist(frame));
+        Assert.False(FingerLogic.IsOpenPalmFacingCamera(frame));
+    }
+
+    [Fact]
+    public void Edge16_NaNInfinityAndPartialLandmarksSafe()
+    {
+        var sm = new GestureStateMachine();
+        Assert.Equal(GestureState.IDLE, sm.ProcessFrame(new LandmarkFrame(100, "Right", MakeOpenPalm().Take(10).ToList())));
+        Assert.Equal(GestureState.IDLE, sm.ProcessFrame(new LandmarkFrame(200, "Right", Enumerable.Repeat(new LandmarkPoint(float.NaN, 0.5f, 0f), 21).ToList())));
+        Assert.Equal(GestureState.IDLE, sm.ProcessFrame(new LandmarkFrame(300, "Right", Enumerable.Repeat(new LandmarkPoint(float.PositiveInfinity, 0.5f, 0f), 21).ToList())));
+    }
+
+    [Fact]
+    public void Edge17_OutOfOrderNonMonotonicTimestampsIgnored()
+    {
+        var sm = new GestureStateMachine();
+        for (int i = 0; i <= 14; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm()));
+        Assert.Equal(GestureState.TRAY_OPEN, sm.State);
+        Assert.Equal(GestureState.TRAY_OPEN, sm.ProcessFrame(new LandmarkFrame(10L, "Right", [])));
+    }
+
+    [Fact]
+    public void Edge18_ClosedFistOutsideCardBoundsAndPrematureTransferCompleteIgnored()
+    {
+        var sm = new GestureStateMachine(isOverFileCard: (_, y) => y >= 0.65f);
+        sm.OnTransferComplete(100L);
+        Assert.Equal(GestureState.IDLE, sm.State);
+
+        for (int i = 0; i <= 14; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm()));
+        for (int i = 0; i <= 12; i++) sm.ProcessFrame(new LandmarkFrame(1200L + i * 33L, "Right", MakeClosedFist(0.5f, 0.35f)));
+        Assert.Equal(GestureState.TRAY_OPEN, sm.State);
+    }
+}

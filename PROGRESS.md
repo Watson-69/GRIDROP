@@ -1,6 +1,6 @@
 # PROGRESS.md
-Current phase: 7
-Last green phase: 6
+Current phase: 8
+Last green phase: 7
 ## Gates
 - P0 [x] 2026-11-26 | npm test | PASS (13/13 tests passed: empty transfer verified, sample offer validated) | 497ee2e
 - P1 [x] 2026-11-26 | npm test (test/phase1.test.js) | PASS (loopback 5MB exchange byte-identical SHA-256, wrong code CODE_MISMATCH + lockout at attempt 10, loopback packet sniffer verifies zero plaintext filename) | d0e2be6
@@ -8,8 +8,8 @@ Last green phase: 6
 - P3 [x] 2026-11-26 | gradlew test && npm test (test/phase3.test.js) | PASS (2GB transfer simulation, kill mid-way, offset resume, hash verification, ForegroundService notification, Room history row verified, APK generated in ANDROIDBUILD/) | 261c8a4
 - P4 [x] 2026-11-27 | gradlew testDebugUnitTest assembleDebug && npm test (test/phase4.test.js) | PASS (Jetpack Compose UI, 4x4 code boxes, clipboard paste, discovery/manual IP, mutual confirm-tap, Liquid Glass Preloader, Glass Folder Cards, History/Settings/TalkBack, APK saved to ANDROIDBUILD/) | 7058613
 - P5 [x] 2026-11-27 | dotnet test && npm test (test/phase5.test.js) | PASS (.NET 8 WPF client & GripDrop.Core: HKDF/AES-GCM wire parity, 5MB both-direction loopback, 2GB chunk math & mid-transfer .part offset resume, HASH_MISMATCH purge, SQLite schema parity, asInvoker non-admin manifest, drag-drop desk & shell-open) | 93e30d4
-- P6 [x] 2026-11-27 | gradlew testDebugUnitTest assembleDebug && npm test (test/phase6.test.js) | PASS (25/25 Phase6GestureTest [10 normal + 15 edge]: 30s 900-frame replay IDLE->TRAY_OPEN->HOLDING->ARMED->SENDING->DONE zero false triggers, 100 noise frames->0 transitions, CameraX+MediaPipe GPU pipeline, Debug Overlay, APK updated in ANDROIDBUILD/) | pending commit
-- P7 [ ] pending | same recorded log -> identical transition trace to Android | pending | uncommitted
+- P6 [x] 2026-11-27 | gradlew testDebugUnitTest assembleDebug && npm test (test/phase6.test.js) | PASS (25/25 Phase6GestureTest [10 normal + 15 edge]: 30s 900-frame replay IDLE->TRAY_OPEN->HOLDING->ARMED->SENDING->DONE zero false triggers, 100 noise frames->0 transitions, CameraX+MediaPipe GPU pipeline, Debug Overlay, APK updated in ANDROIDBUILD/) | fe1113f
+- P7 [x] 2026-11-27 | dotnet test && npm test (test/phase7.test.js) | PASS (25/25 Phase7GestureTests [7 normal + 18 edge]: Python GestureSidecar localhost WS streaming, IGestureStateSink seam, 30s replay identical trace to Android, sidecar crash -> button fallback + one-line notice) | pending commit
 - P8 [ ] pending | matrix green, no crash, every failure user-readable | pending | uncommitted
 ## Stubs
 - None (Phase 0 specifies repo scaffolding, specs, schema, fixtures, CI, and test harness)
@@ -20,3 +20,4 @@ Last green phase: 6
 - 2026-11-27 | Phase 4 Android UI | Added Jetpack Compose glassmorphic UI (LiquidGlassPreloader, GlassFolderCards, 4x4 code boxes, discovery/manual IP, mutual confirm-tap, TalkBack semantics) and updated `gradlew.bat` to default `JAVA_HOME` to Android Studio JBR 21 when unset
 - 2026-11-27 | Phase 5 Windows client | Added .NET 8 `GripDrop.Core` + `GripDrop.Wpf` (`asInvoker`, SQLite via `Microsoft.Data.Sqlite`, `xunit` tests), aligned Android `Crypto.kt` AES-GCM wire layout (`[nonce][tag][ciphertext]`) and `HostServer.kt` post-pairing loop break for full cross-platform parity
 - 2026-11-27 | Phase 6 Android gesture engine | Added CameraX 1.4.0 + MediaPipe Tasks Vision 0.10.18 HandLandmarker pipeline, pure `LandmarkFrame`/`FingerLogic`/`GestureStateMachine` seam, 900-frame 30s fixture log, Debug Overlay, and 25 unit testcases (10 normal + 15 edge)
+- 2026-11-27 | Phase 7 Windows gesture sidecar | Implemented Python `GestureSidecar/sidecar.py` (MediaPipe Hands / OpenCV + localhost WS + `--replay`), identical C# `IGestureStateSink`/`GestureStateMachine`, sidecar crash fallback + one-line notice in WPF, and 25 testcases (7 normal + 18 edge)

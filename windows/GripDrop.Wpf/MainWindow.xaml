@@ -76,7 +76,15 @@
                                FontSize="26" FontWeight="Bold" />
                     <TextBlock Text="Drag and drop any file anywhere on this window, or click + inside the frosted tray."
                                Foreground="{StaticResource GlassTextSecondaryBrush}"
-                               FontSize="14" Margin="0,4,0,16" />
+                               FontSize="14" Margin="0,4,0,12" />
+
+                    <!-- One-line Sidecar Fallback Notice -->
+                    <Border x:Name="SidecarNoticeBanner" Visibility="Collapsed"
+                            Background="#26F59E0B" BorderBrush="#80F59E0B" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,12">
+                        <TextBlock x:Name="SidecarNoticeText"
+                                   Text="Gesture sidecar unavailable — switched to button &amp; drag-and-drop fallback."
+                                   Foreground="{StaticResource GlassWarningBrush}" FontSize="12" FontWeight="SemiBold" />
+                    </Border>
 
                     <!-- Liquid Art Presets -->
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
@@ -110,6 +118,24 @@
                                     Style="{StaticResource GlassPrimaryButton}"
                                     VerticalAlignment="Center" />
                         </Grid>
+                    </Border>
+
+                    <!-- Gesture Engine Debug Panel (Phase 7) -->
+                    <Border x:Name="GestureDebugPanel" Visibility="Collapsed"
+                            Background="{StaticResource GlassSurfaceBrush}"
+                            BorderBrush="{StaticResource GlassBorderBrush}"
+                            BorderThickness="1" CornerRadius="16" Padding="16" Margin="0,14,0,0">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock x:Name="GestureStateText" Text="GESTURE DEBUG: IDLE"
+                                           Foreground="{StaticResource GlassAccentCyanBrush}" FontFamily="Consolas" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+                                <Button Content="Replay 30s Log" Click="OnReplay30sGestureLogClicked" Style="{StaticResource GlassSecondaryButton}" HorizontalAlignment="Right" Padding="10,4" FontSize="11" />
+                            </Grid>
+                            <TextBlock x:Name="GestureAnchorText" Text="Anchor (LERP 0.25): x=0.50, y=0.70"
+                                       Foreground="{StaticResource GlassTextSecondaryBrush}" FontFamily="Consolas" FontSize="11" Margin="0,4,0,6" />
+                            <ListBox x:Name="GestureLogList" MaxHeight="90" Background="Transparent" BorderThickness="0"
+                                     Foreground="{StaticResource GlassSuccessBrush}" FontFamily="Consolas" FontSize="11" />
+                        </StackPanel>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
@@ -364,7 +390,7 @@
                                 <TextBlock Text="Gesture Sidecar (Phase 7)" Foreground="White" FontSize="16" FontWeight="SemiBold" />
                                 <TextBlock Text="OFF by default. Tactile drag-and-drop and buttons always remain active." Foreground="{StaticResource GlassTextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" />
                             </StackPanel>
-                            <CheckBox x:Name="GestureToggleCheckBox" IsChecked="False" HorizontalAlignment="Right" VerticalAlignment="Center" Content="Enabled" Foreground="{StaticResource GlassAccentCyanBrush}" />
+                            <CheckBox x:Name="GestureToggleCheckBox" IsChecked="False" Checked="OnGestureToggleChanged" Unchecked="OnGestureToggleChanged" HorizontalAlignment="Right" VerticalAlignment="Center" Content="Enabled" Foreground="{StaticResource GlassAccentCyanBrush}" />
                         </Grid>
                     </Border>
 
