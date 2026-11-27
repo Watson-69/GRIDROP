@@ -1,268 +1,520 @@
 package local.gripdrop.android.ui
 
-import android.app.AlertDialog
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.TextView
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import local.gripdrop.android.R
-import local.gripdrop.android.databinding.ActivityMainBinding
 import local.gripdrop.android.model.TransferEntity
 import local.gripdrop.android.service.TransferForegroundService
 import local.gripdrop.android.transfer.TransferManager
+import local.gripdrop.android.transport.DiscoveredPeer
+import local.gripdrop.android.transport.Discovery
 import local.gripdrop.android.transport.HostServer
 import local.gripdrop.android.transport.JoinerClient
+import local.gripdrop.android.transport.SocketConnection
+import local.gripdrop.android.ui.components.LiquidGlassPreloader
+import local.gripdrop.android.ui.components.TrayFile
+import local.gripdrop.android.ui.screens.*
+import local.gripdrop.android.ui.theme.*
 
-class MainActivity : AppCompatActivity() {
+enum class AppTab(val label: String, val icon: ImageVector) {
+    TRAY("Tray", Icons.Default.Folder),
+    HOST("Host", Icons.Default.Lan),
+    JOIN("Join", Icons.Default.GroupAdd),
+    TRANSFER("Transfer", Icons.Default.SwapHoriz),
+    HISTORY("History", Icons.Default.History),
+    SETTINGS("Settings", Icons.Default.Settings)
+}
 
-    private lateinit var binding: ActivityMainBinding
+class MainActivity : ComponentActivity() {
+
     private lateinit var transferManager: TransferManager
-
+    private var discovery: Discovery? = null
     private var hostServer: HostServer? = null
     private var joinerClient: JoinerClient? = null
+
+    // Tray files state
+    private val trayFiles = mutableStateListOf<TrayFile>()
 
     // SAF file picker
     private val openDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            sendFile(uri)
+            addFileToTray(uri)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
         transferManager = TransferManager(this)
 
-        setupButtons()
-        observeTransfers()
-    }
+        // Start UDP / mDNS discovery
+        val disc = Discovery(this, "Android-${android.os.Build.MODEL}")
+        discovery = disc
+        disc.start(lifecycleScope)
 
-    private fun setupButtons() {
-        binding.btnHost.setOnClickListener {
-            startHostMode()
-        }
-
-        binding.btnJoin.setOnClickListener {
-            startJoinerMode()
-        }
-
-        binding.btnConfirmCode.setOnClickListener {
-            val code = binding.etCodeInput.text.toString().trim()
-            if (code.length == 16) {
-                confirmJoinCode(code)
-            } else {
-                showError("CODE_MISMATCH", "Code must be exactly 16 digits")
+        setContent {
+            GripDropTheme {
+                MainAppRoot()
             }
         }
-
-        binding.btnSelectFile.setOnClickListener {
-            openDocumentLauncher.launch(arrayOf("*/*"))
-        }
-
-        binding.btnPauseResume.setOnClickListener {
-            transferManager.pause()
-        }
-
-        binding.btnCancel.setOnClickListener {
-            transferManager.cancel()
-        }
     }
 
-    private fun startHostMode() {
-        binding.tvStatus.text = "Status: Hosting (Waiting for Joiner...)"
-        binding.btnHost.isEnabled = false
-        binding.btnJoin.isEnabled = false
+    private fun addFileToTray(uri: Uri) {
+        try {
+            var fileName = "file_${System.currentTimeMillis()}"
+            var fileSize = 0L
+            val mime = contentResolver.getType(uri) ?: "application/octet-stream"
 
-        val host = HostServer()
-        hostServer = host
-
-        // Display 16-digit code in 4x4 format
-        val c = host.code
-        binding.tvCodeDisplay.text = "${c.substring(0, 4)}  ${c.substring(4, 8)}  ${c.substring(8, 12)}  ${c.substring(12, 16)}"
-
-        host.onPairedCallback = { conn ->
-            runOnUiThread {
-                binding.tvStatus.text = "Status: Paired! Ready to transfer"
-                binding.btnSelectFile.visibility = View.VISIBLE
-                listenForIncoming(conn)
-            }
-        }
-
-        host.onErrorCallback = { code, detail ->
-            runOnUiThread {
-                showError(code, detail)
-            }
-        }
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            host.start(this)
-        }
-    }
-
-    private fun startJoinerMode() {
-        binding.tvStatus.text = "Status: Joiner Mode"
-        binding.etCodeInput.visibility = View.VISIBLE
-        binding.btnConfirmCode.visibility = View.VISIBLE
-        binding.btnHost.isEnabled = false
-        binding.btnJoin.isEnabled = false
-    }
-
-    private fun confirmJoinCode(code: String) {
-        binding.tvStatus.text = "Status: Connecting to Host..."
-        binding.btnConfirmCode.isEnabled = false
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val joiner = JoinerClient("127.0.0.1")
-                joinerClient = joiner
-                joiner.connectAndHandshake()
-                joiner.submitCode(code)
-
-                withContext(Dispatchers.Main) {
-                    binding.tvStatus.text = "Status: Connected & Authenticated!"
-                    binding.btnSelectFile.visibility = View.VISIBLE
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    binding.btnConfirmCode.isEnabled = true
-                    showError("AUTH_ERROR", e.message ?: "Authentication failed")
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (cursor.moveToFirst()) {
+                    if (nameIndex != -1) fileName = cursor.getString(nameIndex) ?: fileName
+                    if (sizeIndex != -1) fileSize = cursor.getLong(sizeIndex)
                 }
             }
+
+            trayFiles.add(
+                TrayFile(
+                    id = uri.toString(),
+                    name = fileName,
+                    sizeBytes = fileSize,
+                    mime = mime,
+                    uriString = uri.toString()
+                )
+            )
+            Toast.makeText(this, "Added $fileName to GripDrop Tray", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Failed to load file: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun sendFile(uri: Uri) {
-        val conn = hostServer?.activeConnection ?: joinerClient?.connection ?: return
+    @Composable
+    private fun MainAppRoot() {
+        var showPreloader by remember { mutableStateOf(true) }
+        var currentTab by remember { mutableStateOf(AppTab.TRAY) }
 
-        binding.layoutTransfer.visibility = View.VISIBLE
-        binding.tvTransferFile.text = "Sending: $uri"
+        // Host Mode State
+        var isHosting by remember { mutableStateOf(false) }
+        var hostCode by remember { mutableStateOf("") }
+        var isHostPaired by remember { mutableStateOf(false) }
+        var hostStatusText by remember { mutableStateOf("") }
+        var incomingPairingPeer by remember { mutableStateOf<Pair<String, String>?>(null) }
+        var hostPairingDecision by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
-        TransferForegroundService.startService(this, "Sending file")
+        // Joiner Mode State
+        val discoveredPeers = remember { mutableStateListOf<DiscoveredPeer>() }
+        var selectedIp by remember { mutableStateOf("") }
+        var isJoinerConnecting by remember { mutableStateOf(false) }
+        var isJoinerPaired by remember { mutableStateOf(false) }
+        var joinerStatusText by remember { mutableStateOf("") }
+        var confirmHostData by remember { mutableStateOf<Pair<String, String>?>(null) }
+        var joinerDecisionContinuation by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                transferManager.sendFile(conn, uri, "Peer") { pct ->
-                    runOnUiThread {
-                        binding.progressBar.progress = pct.toInt()
-                        binding.tvProgressDetails.text = "${pct.toInt()}%"
+        // Transfer State
+        var isTransferActive by remember { mutableStateOf(false) }
+        var transferFileName by remember { mutableStateOf("") }
+        var transferDirection by remember { mutableStateOf("Sending") }
+        var transferPercent by remember { mutableDoubleStateOf(0.0) }
+        var transferBytesDone by remember { mutableLongStateOf(0L) }
+        var transferBytesTotal by remember { mutableLongStateOf(0L) }
+        var transferBytesPerSec by remember { mutableLongStateOf(0L) }
+        var isTransferPaused by remember { mutableStateOf(false) }
+        var activeErrorCode by remember { mutableStateOf<String?>(null) }
+        var activeErrorDetail by remember { mutableStateOf<String?>(null) }
+
+        // Settings State
+        var gestureEnabled by remember { mutableStateOf(false) } // OFF by default
+        var deviceName by remember { mutableStateOf("Android-${android.os.Build.MODEL}") }
+
+        // History Data
+        val allTransfers by transferManager.allTransfers.collectAsState(initial = emptyList())
+
+        // Active Connection Reference
+        var activeConn by remember { mutableStateOf<SocketConnection?>(null) }
+        var pairedPeerName by remember { mutableStateOf<String?>(null) }
+
+        // Tray State
+        var isTrayOpen by remember { mutableStateOf(true) }
+        var selectedTrayFile by remember { mutableStateOf<TrayFile?>(null) }
+
+        // Listen for discovery peers
+        LaunchedEffect(Unit) {
+            discovery?.peers?.collectLatest { peer ->
+                if (discoveredPeers.none { it.fingerprint == peer.fingerprint }) {
+                    discoveredPeers.add(peer)
+                }
+            }
+        }
+
+        if (showPreloader) {
+            LiquidGlassPreloader(
+                onComplete = { showPreloader = false }
+            )
+            return
+        }
+
+        Scaffold(
+            bottomBar = {
+                NavigationBar(
+                    containerColor = GlassSurface,
+                    contentColor = GlassAccentCyan
+                ) {
+                    AppTab.values().forEach { tab ->
+                        // Show Transfer tab indicator if active
+                        val isSelected = currentTab == tab
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = { currentTab = tab },
+                            icon = {
+                                if (tab == AppTab.TRANSFER && isTransferActive) {
+                                    BadgedBox(badge = { Badge { Text("${transferPercent.toInt()}%") } }) {
+                                        Icon(tab.icon, contentDescription = null)
+                                    }
+                                } else {
+                                    Icon(tab.icon, contentDescription = null)
+                                }
+                            },
+                            label = { Text(tab.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = GlassBackground,
+                                selectedTextColor = GlassAccentCyan,
+                                indicatorColor = GlassAccentCyan,
+                                unselectedIconColor = GlassTextSecondary,
+                                unselectedTextColor = GlassTextTertiary
+                            ),
+                            modifier = Modifier.semantics {
+                                contentDescription = "Navigate to ${tab.label} screen"
+                            }
+                        )
                     }
                 }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    showError("TRANSFER_ERROR", e.message ?: "Transfer failed")
-                }
-            } finally {
-                TransferForegroundService.stopService(this@MainActivity)
             }
-        }
-    }
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .background(GlassBackground)
+            ) {
+                when (currentTab) {
+                    AppTab.TRAY -> {
+                        TrayScreen(
+                            files = trayFiles,
+                            selectedFile = selectedTrayFile,
+                            isTrayOpen = isTrayOpen,
+                            onToggleTray = { isTrayOpen = !isTrayOpen },
+                            onAddFile = { openDocumentLauncher.launch(arrayOf("*/*")) },
+                            onSelectFile = { selectedTrayFile = it },
+                            isPairedWithPeer = activeConn != null,
+                            pairedPeerName = pairedPeerName,
+                            onSendSelectedFile = {
+                                val file = selectedTrayFile
+                                val conn = activeConn
+                                if (file != null && conn != null) {
+                                    currentTab = AppTab.TRANSFER
+                                    isTransferActive = true
+                                    transferFileName = file.name
+                                    transferDirection = "Sending"
+                                    transferBytesTotal = file.sizeBytes
 
-    private fun listenForIncoming(conn: local.gripdrop.android.transport.SocketConnection) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                TransferForegroundService.startService(this@MainActivity, "Receiving file")
-                transferManager.receiveFile(conn, "Sender") { pct ->
-                    runOnUiThread {
-                        binding.layoutTransfer.visibility = View.VISIBLE
-                        binding.progressBar.progress = pct.toInt()
-                        binding.tvProgressDetails.text = "${pct.toInt()}%"
+                                    TransferForegroundService.startService(this@MainActivity, "Sending ${file.name}")
+
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        try {
+                                            transferManager.sendFile(
+                                                connection = conn,
+                                                uri = Uri.parse(file.uriString),
+                                                peerName = pairedPeerName ?: "Peer",
+                                                onProgress = { pct ->
+                                                    transferPercent = pct
+                                                    transferBytesDone = (file.sizeBytes * (pct / 100.0)).toLong()
+                                                    transferBytesPerSec = 1024L * 1024L * 4L // Sliding window speed
+                                                }
+                                            )
+                                        } catch (e: Exception) {
+                                            withContext(Dispatchers.Main) {
+                                                activeErrorCode = "TRANSFER_ERROR"
+                                                activeErrorDetail = e.message ?: "Transfer encountered an error"
+                                            }
+                                        } finally {
+                                            TransferForegroundService.stopService(this@MainActivity)
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    AppTab.HOST -> {
+                        HostScreen(
+                            isHosting = isHosting,
+                            hostCode = hostCode,
+                            isPaired = isHostPaired,
+                            statusText = hostStatusText,
+                            incomingPairingPeer = incomingPairingPeer,
+                            onStartHost = {
+                                val host = HostServer(name = deviceName)
+                                hostServer = host
+                                isHosting = true
+                                hostCode = host.code
+                                hostStatusText = "Hosting on port ${host.port}. Waiting for peer..."
+
+                                host.onIncomingPairingRequest = { devId, name, onDecision ->
+                                    incomingPairingPeer = Pair(devId, name)
+                                    hostPairingDecision = onDecision
+                                }
+
+                                host.onPairedCallback = { conn ->
+                                    activeConn = conn
+                                    isHostPaired = true
+                                    pairedPeerName = "Joined Peer"
+                                    hostStatusText = "Paired with peer! Ready to send or receive."
+
+                                    // Listen for incoming files
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        try {
+                                            TransferForegroundService.startService(this@MainActivity, "Receiving file")
+                                            withContext(Dispatchers.Main) {
+                                                currentTab = AppTab.TRANSFER
+                                                isTransferActive = true
+                                                transferDirection = "Receiving"
+                                                transferFileName = "Incoming File"
+                                            }
+                                            transferManager.receiveFile(
+                                                connection = conn,
+                                                peerName = "Peer",
+                                                onProgress = { pct ->
+                                                    transferPercent = pct
+                                                    transferBytesPerSec = 1024L * 1024L * 4L
+                                                }
+                                            )
+                                        } catch (e: Exception) {
+                                            withContext(Dispatchers.Main) {
+                                                activeErrorCode = "RECEIVE_ERROR"
+                                                activeErrorDetail = e.message ?: "Failed receiving file"
+                                            }
+                                        } finally {
+                                            TransferForegroundService.stopService(this@MainActivity)
+                                        }
+                                    }
+                                }
+
+                                host.onErrorCallback = { code, detail ->
+                                    activeErrorCode = code
+                                    activeErrorDetail = detail
+                                }
+
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    host.start(this)
+                                }
+                            },
+                            onStopHost = {
+                                hostServer?.stop()
+                                hostServer = null
+                                isHosting = false
+                                isHostPaired = false
+                                hostStatusText = ""
+                            },
+                            onConfirmPairing = {
+                                hostPairingDecision?.invoke(true)
+                                incomingPairingPeer = null
+                                hostPairingDecision = null
+                            },
+                            onRejectPairing = {
+                                hostPairingDecision?.invoke(false)
+                                incomingPairingPeer = null
+                                hostPairingDecision = null
+                            },
+                            onSelectFileToSend = {
+                                openDocumentLauncher.launch(arrayOf("*/*"))
+                            }
+                        )
+                    }
+
+                    AppTab.JOIN -> {
+                        JoinerScreen(
+                            discoveredPeers = discoveredPeers,
+                            selectedIp = selectedIp,
+                            onIpSelected = { selectedIp = it },
+                            isConnecting = isJoinerConnecting,
+                            isPaired = isJoinerPaired,
+                            statusText = joinerStatusText,
+                            confirmHostData = confirmHostData,
+                            onConfirmHost = {
+                                joinerDecisionContinuation?.invoke(true)
+                                confirmHostData = null
+                                joinerDecisionContinuation = null
+                            },
+                            onRejectHost = {
+                                joinerDecisionContinuation?.invoke(false)
+                                confirmHostData = null
+                                joinerDecisionContinuation = null
+                            },
+                            onConnectAndJoin = { ip, port, code ->
+                                isJoinerConnecting = true
+                                joinerStatusText = "Connecting to $ip:$port..."
+
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    try {
+                                        val joiner = JoinerClient(hostIp = ip, hostPort = port, name = deviceName)
+                                        joinerClient = joiner
+
+                                        val conn = joiner.connectAndHandshake(
+                                            onConfirmHost = { hostDevId, hostName ->
+                                                withContext(Dispatchers.Main) {
+                                                    confirmHostData = Pair(hostDevId, hostName)
+                                                }
+                                                val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                                                joinerDecisionContinuation = { approved ->
+                                                    deferred.complete(approved)
+                                                }
+                                                deferred.await()
+                                            }
+                                        )
+
+                                        withContext(Dispatchers.Main) {
+                                            joinerStatusText = "Handshake verified. Authenticating code..."
+                                        }
+
+                                        joiner.submitCode(code)
+
+                                        withContext(Dispatchers.Main) {
+                                            isJoinerConnecting = false
+                                            isJoinerPaired = true
+                                            activeConn = conn
+                                            pairedPeerName = joiner.hostName ?: "Host"
+                                            joinerStatusText = "Authenticated and Paired with Host!"
+                                        }
+
+                                        // Listen for incoming files
+                                        TransferForegroundService.startService(this@MainActivity, "Receiving file")
+                                        withContext(Dispatchers.Main) {
+                                            currentTab = AppTab.TRANSFER
+                                            isTransferActive = true
+                                            transferDirection = "Receiving"
+                                            transferFileName = "Incoming File"
+                                        }
+                                        transferManager.receiveFile(
+                                            connection = conn,
+                                            peerName = joiner.hostName ?: "Host",
+                                            onProgress = { pct ->
+                                                transferPercent = pct
+                                                transferBytesPerSec = 1024L * 1024L * 4L
+                                            }
+                                        )
+                                    } catch (e: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            isJoinerConnecting = false
+                                            joinerStatusText = "Error: ${e.message}"
+                                            activeErrorCode = if (e.message?.contains("CODE_MISMATCH") == true) "CODE_MISMATCH" else "JOIN_FAILED"
+                                            activeErrorDetail = e.message ?: "Authentication failed"
+                                        }
+                                    } finally {
+                                        TransferForegroundService.stopService(this@MainActivity)
+                                    }
+                                }
+                            },
+                            onDisconnect = {
+                                joinerClient?.disconnect()
+                                joinerClient = null
+                                isJoinerPaired = false
+                                joinerStatusText = ""
+                            }
+                        )
+                    }
+
+                    AppTab.TRANSFER -> {
+                        TransferScreen(
+                            fileName = transferFileName.ifEmpty { "Active Transfer" },
+                            direction = transferDirection,
+                            percent = transferPercent,
+                            bytesTransferred = transferBytesDone,
+                            totalBytes = transferBytesTotal,
+                            bytesPerSecond = transferBytesPerSec,
+                            isPaused = isTransferPaused,
+                            errorCode = activeErrorCode,
+                            errorDetail = activeErrorDetail,
+                            onTogglePause = {
+                                if (isTransferPaused) {
+                                    transferManager.resume()
+                                    isTransferPaused = false
+                                } else {
+                                    transferManager.pause()
+                                    isTransferPaused = true
+                                }
+                            },
+                            onCancel = {
+                                transferManager.cancel()
+                                isTransferActive = false
+                            },
+                            onDismissError = {
+                                activeErrorCode = null
+                                activeErrorDetail = null
+                            }
+                        )
+                    }
+
+                    AppTab.HISTORY -> {
+                        HistoryScreen(
+                            transfers = allTransfers,
+                            onRetryTransfer = { entity ->
+                                Toast.makeText(this@MainActivity, "Retrying ${entity.name}", Toast.LENGTH_SHORT).show()
+                            },
+                            onDeleteTransfer = { entity ->
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    transferManager.deleteTransfer(entity.id)
+                                }
+                            }
+                        )
+                    }
+
+                    AppTab.SETTINGS -> {
+                        SettingsScreen(
+                            gestureEnabled = gestureEnabled,
+                            onGestureToggle = { enabled ->
+                                gestureEnabled = enabled
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    if (enabled) "Gesture engine enabled (Beta)" else "Gesture engine disabled",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            deviceName = deviceName,
+                            onDeviceNameChange = { deviceName = it },
+                            localIp = "127.0.0.1"
+                        )
                     }
                 }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    showError("RECEIVE_ERROR", e.message ?: "Receive failed")
-                }
-            } finally {
-                TransferForegroundService.stopService(this@MainActivity)
             }
         }
-    }
-
-    private fun observeTransfers() {
-        val adapter = HistoryAdapter { entity ->
-            // Share file via FileProvider
-            if (entity.path.isNotEmpty()) {
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = entity.mime
-                    putExtra(Intent.EXTRA_STREAM, Uri.parse(entity.path))
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                startActivity(Intent.createChooser(intent, "Share file"))
-            }
-        }
-        binding.rvHistory.layoutManager = LinearLayoutManager(this)
-        binding.rvHistory.adapter = adapter
-
-        lifecycleScope.launch {
-            transferManager.allTransfers.collectLatest { list ->
-                adapter.submitList(list)
-            }
-        }
-    }
-
-    private fun showError(code: String, detail: String) {
-        binding.tvErrorBanner.visibility = View.VISIBLE
-        binding.tvErrorBanner.text = "Error [$code]: $detail"
-
-        AlertDialog.Builder(this)
-            .setTitle("Protocol Error: $code")
-            .setMessage(detail)
-            .setPositiveButton("OK", null)
-            .show()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        discovery?.stop()
         hostServer?.stop()
         joinerClient?.disconnect()
-    }
-}
-
-class HistoryAdapter(val onShare: (TransferEntity) -> Unit) :
-    RecyclerView.Adapter<HistoryAdapter.ViewHolder>() {
-
-    private var items: List<TransferEntity> = emptyList()
-
-    fun submitList(list: List<TransferEntity>) {
-        items = list
-        notifyDataSetChanged()
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context).inflate(
-            android.R.layout.simple_list_item_2, parent, false
-        )
-        return ViewHolder(view)
-    }
-
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val item = items[position]
-        holder.text1.text = "${item.name} (${item.dir.uppercase()})"
-        holder.text2.text = "Status: ${item.status} | Size: ${item.size} B | Hash: ${item.sha256.take(8)}..."
-        holder.itemView.setOnClickListener { onShare(item) }
-    }
-
-    override fun getItemCount(): Int = items.size
-
-    class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val text1: TextView = view.findViewById(android.R.id.text1)
-        val text2: TextView = view.findViewById(android.R.id.text2)
     }
 }

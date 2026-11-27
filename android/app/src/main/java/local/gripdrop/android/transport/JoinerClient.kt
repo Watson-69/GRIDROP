@@ -18,10 +18,16 @@ class JoinerClient(
         private set
     var hostSalt: String? = null
         private set
+    var hostDevId: String? = null
+        private set
+    var hostName: String? = null
+        private set
     var isPaired = false
         private set
 
-    suspend fun connectAndHandshake(): SocketConnection = withContext(Dispatchers.IO) {
+    suspend fun connectAndHandshake(
+        onConfirmHost: (suspend (hostDevId: String, hostName: String) -> Boolean)? = null
+    ): SocketConnection = withContext(Dispatchers.IO) {
         val socket = Socket(hostIp, hostPort)
         val conn = SocketConnection(socket, Crypto.ROLE_JOINER)
         connection = conn
@@ -42,6 +48,16 @@ class JoinerClient(
 
         require(type == "welcome") { "Expected welcome, got $type" }
         hostSalt = checkNotNull(json["salt"]?.jsonPrimitive?.content) { "Missing host salt" }
+        hostDevId = json["devId"]?.jsonPrimitive?.content
+        hostName = json["name"]?.jsonPrimitive?.content
+
+        if (onConfirmHost != null) {
+            val approved = onConfirmHost(hostDevId ?: "Host", hostName ?: "Host")
+            if (!approved) {
+                conn.close()
+                throw IllegalStateException("Pairing cancelled by user")
+            }
+        }
 
         conn
     }

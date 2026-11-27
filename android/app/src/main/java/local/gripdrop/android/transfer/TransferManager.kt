@@ -111,7 +111,18 @@ class TransferManager(val context: Context) {
         activeSender?.pause()
     }
 
+    fun resume() {
+        activeSender?.resume()
+    }
+
     fun cancel() {
         activeSender?.cancel()
+    }
+
+    suspend fun deleteTransfer(id: String) {
+        val item = dao.getById(id)
+        if (item != null) {
+            dao.delete(item)
+        }
     }
 }

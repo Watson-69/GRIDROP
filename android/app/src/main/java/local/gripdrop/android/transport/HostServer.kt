@@ -28,6 +28,7 @@ class HostServer(
 
     var onPairedCallback: ((SocketConnection) -> Unit)? = null
     var onErrorCallback: ((String, String) -> Unit)? = null
+    var onIncomingPairingRequest: ((devId: String, name: String, onDecision: (Boolean) -> Unit) -> Unit)? = null
 
     val isCodeValid: Boolean
         get() = (System.currentTimeMillis() - codeCreatedAt) < 600_000L // 10 minutes TTL
@@ -86,6 +87,24 @@ class HostServer(
                             }
 
                             peerSalt = json["salt"]?.jsonPrimitive?.content
+                            val peerDevId = json["devId"]?.jsonPrimitive?.content ?: "Unknown"
+                            val peerName = json["name"]?.jsonPrimitive?.content ?: "Unknown"
+
+                            val confirmCallback = onIncomingPairingRequest
+                            if (confirmCallback != null) {
+                                val decisionCompletable = CompletableDeferred<Boolean>()
+                                confirmCallback(peerDevId, peerName) { approved ->
+                                    decisionCompletable.complete(approved)
+                                }
+                                val approved = decisionCompletable.await()
+                                if (!approved) {
+                                    conn.sendPlain("""{"type":"error","code":"PEER_BUSY","detail":"Pairing declined by host"}""")
+                                    conn.close()
+                                    activeConnection = null
+                                    break
+                                }
+                            }
+
                             val remainingTtl = (600_000L - (System.currentTimeMillis() - codeCreatedAt)) / 1000L
 
                             // Respond with welcome

@@ -162,6 +162,11 @@ class ChunkSender(
         _status.value = "paused"
     }
 
+    fun resume() {
+        isPaused = false
+        _status.value = "sending"
+    }
+
     fun cancel() {
         isCancelled = true
         _status.value = "failed"
