@@ -233,7 +233,8 @@ public sealed class ChunkReceiver
         string finalPath = ResolveUniquePath(_downloadsDir, safeName);
         File.Move(tempPath, finalPath, overwrite: false);
 
-        ProgressChanged?.Invoke(new TransferProgressInfo(offer.FileId, safeName, "receive", 100.0, offer.Size, offer.Size, 0, "done"));
+        double finalBps = sw.Elapsed.TotalSeconds > 0.05 ? offer.Size / sw.Elapsed.TotalSeconds : offer.Size * 20.0;
+        ProgressChanged?.Invoke(new TransferProgressInfo(offer.FileId, safeName, "receive", 100.0, offer.Size, offer.Size, finalBps, "done"));
         return new ReceivedFileResult(offer.FileId, safeName, offer.Mime, offer.Size, actualSha256, finalPath);
     }
 

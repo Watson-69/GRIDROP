@@ -598,9 +598,15 @@
                                     <TextBlock x:Name="TransferEtaText" Text="ETA: --" Foreground="{DynamicResource GlassTextSecondaryBrush}" FontFamily="Consolas" FontSize="13" />
                                 </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <StackPanel x:Name="TransferActiveActions" Orientation="Horizontal" HorizontalAlignment="Center">
                                     <Button x:Name="PauseResumeBtn" Content="Pause" Click="OnPauseResumeClicked" Style="{StaticResource GlassSecondaryButton}" Width="140" Height="44" Margin="0,0,12,0" />
                                     <Button Content="Cancel" Click="OnCancelTransferClicked" Style="{StaticResource GlassSecondaryButton}" Foreground="{DynamicResource GlassErrorBrush}" Width="140" Height="44" />
+                                </StackPanel>
+
+                                <StackPanel x:Name="TransferCompletedActions" Visibility="Collapsed" Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Button x:Name="OpenCompletedFileBtn" Content="Open File" Click="OnOpenCompletedTransferClick" Style="{StaticResource GlassPrimaryButton}" Width="136" Height="44" Margin="0,0,10,0" />
+                                    <Button Content="Open Folder" Click="OnOpenCompletedFolderClick" Style="{StaticResource GlassSecondaryButton}" Width="120" Height="44" Margin="0,0,10,0" />
+                                    <Button Content="Back to Desk" Click="OnBackToDeskClicked" Style="{StaticResource GlassSecondaryButton}" Width="120" Height="44" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

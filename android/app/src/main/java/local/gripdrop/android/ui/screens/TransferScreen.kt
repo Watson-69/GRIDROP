@@ -61,7 +61,11 @@ fun TransferScreen(
             modifier = Modifier.align(Alignment.Start)
         )
         Text(
-            text = "$direction File",
+            text = when {
+                isCompleted && direction.equals("Receiving", ignoreCase = true) -> "File Received"
+                isCompleted && direction.equals("Sending", ignoreCase = true) -> "File Sent"
+                else -> "$direction File"
+            },
             color = tokens.fg,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,

@@ -210,10 +210,10 @@ fun GlassFolderCards(
                 if (lastNs != 0L) {
                     val dt = ((frameNs - lastNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                     val total = latestFiles.size
-                    if (abs(angularVelocityRadPerSec) > 0.55f) {
+                    if (abs(angularVelocityRadPerSec) > 0.45f) {
                         ringYaw += angularVelocityRadPerSec * dt
-                        // Silky momentum bearing decay (~0.8-1.3s glide on forceful multi-card swipe)
-                        angularVelocityRadPerSec *= exp((-3.1f * dt).toDouble()).toFloat()
+                        // Controlled bearing decay (glides smoothly across cards without blurring)
+                        angularVelocityRadPerSec *= exp((-3.8f * dt).toDouble()).toFloat()
                     } else if (total > 1) {
                         angularVelocityRadPerSec = 0f
                         val frontIdx = findFrontCardIndex(ringYaw, total)
@@ -262,8 +262,8 @@ fun GlassFolderCards(
 
                     val stageWidth = size.width.toFloat().coerceAtLeast(320f)
                     val twoPi = (2.0 * PI).toFloat()
-                    // High-response drag gain: ~68% stage width sweeps a full 360° across all cards
-                    val radPerPx = twoPi / (stageWidth * 0.68f)
+                    // Controlled responsive drag gain (~115% stage width = 1 full orbit)
+                    val radPerPx = twoPi / (stageWidth * 1.15f)
 
                     val finishedNormally = horizontalDrag(down.id) { change ->
                         val dx = change.positionChange().x
@@ -274,12 +274,10 @@ fun GlassFolderCards(
 
                     val vxPxPerSec = velocityTracker.calculateVelocity().x
                     val normalizedVx = vxPxPerSec / stageWidth
-                    // Exponential-feel force boost so rapid flicks fly smoothly through 3..8+ cards
-                    val forceMultiplier = 1f + (abs(normalizedVx) * 0.35f).coerceAtMost(0.9f)
-                    val flingRadPerSec = (normalizedVx * (twoPi / 0.68f) * forceMultiplier)
-                        .coerceIn(-24f, 24f)
+                    val flingRadPerSec = (normalizedVx * (twoPi / 1.25f) * 0.58f)
+                        .coerceIn(-9.5f, 9.5f)
 
-                    angularVelocityRadPerSec = if (finishedNormally && abs(flingRadPerSec) > 0.7f) {
+                    angularVelocityRadPerSec = if (finishedNormally && abs(flingRadPerSec) > 0.65f) {
                         flingRadPerSec
                     } else {
                         0f

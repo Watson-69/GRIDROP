@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private ChunkSender? _activeSender;
     private CancellationTokenSource? _transferCts;
     private bool _isTransferPaused;
+    private string? _lastCompletedTransferPath;
 
     private TaskCompletionSource<bool>? _confirmTapTcs;
     private DispatcherTimer? _ttlTimer;
@@ -744,6 +745,9 @@ public partial class MainWindow : Window
         SwitchToView("Transfer");
         TransferHeaderText.Text = "Sending File";
         TransferErrorBanner.Visibility = Visibility.Collapsed;
+        TransferCompletedActions.Visibility = Visibility.Collapsed;
+        TransferActiveActions.Visibility = Visibility.Visible;
+        _lastCompletedTransferPath = null;
         _isTransferPaused = false;
         PauseResumeBtn.Content = "Pause";
 
@@ -774,6 +778,7 @@ public partial class MainWindow : Window
             string sha = await senderEngine.SendAsync(0, _transferCts.Token);
             await _historyRepo.UpsertAsync(record with { Status = "done", Pct = 100.0, Sha256 = sha });
             await RefreshHistoryAsync();
+            ShowTransferCompletedState(isSend: true, senderEngine.FileName, senderEngine.FileSize, _selectedDeskFile.FilePath);
         }
         catch (ProtocolException pex)
         {
@@ -803,7 +808,13 @@ public partial class MainWindow : Window
             SwitchToView("Transfer");
             TransferHeaderText.Text = "Receiving File";
             TransferErrorBanner.Visibility = Visibility.Collapsed;
+            TransferCompletedActions.Visibility = Visibility.Collapsed;
+            TransferActiveActions.Visibility = Visibility.Visible;
+            _lastCompletedTransferPath = null;
             TransferFileNameText.Text = offer.Name;
+            TransferPctText.Text = "0%";
+            TransferProgressBar.Value = 0;
+            TransferSizeProgressText.Text = $"0 KB / {FormatBytes(offer.Size)}";
         });
 
         receiver.ProgressChanged += info => Dispatcher.Invoke(() => UpdateTransferUi(info));
@@ -829,6 +840,7 @@ public partial class MainWindow : Window
                 await _historyRepo.UpsertAsync(record);
                 await Dispatcher.InvokeAsync(async () =>
                 {
+                    ShowTransferCompletedState(isSend: false, result.FileName, result.Size, result.FinalPath);
                     await RefreshHistoryAsync();
                 });
             }
@@ -850,8 +862,27 @@ public partial class MainWindow : Window
         TransferProgressBar.Value = info.Percent;
         TransferSizeProgressText.Text = $"{FormatBytes(info.BytesTransferred)} / {FormatBytes(info.TotalBytes)}";
 
-        double mbPerSec = info.BytesPerSecond / (1024.0 * 1024.0);
-        TransferSpeedText.Text = mbPerSec >= 1.0 ? $"{mbPerSec:F1} MB/s" : $"{info.BytesPerSecond / 1024.0:F0} KB/s";
+        bool isDone = string.Equals(info.Status, "done", StringComparison.OrdinalIgnoreCase) || info.Percent >= 100.0;
+
+        if (info.BytesPerSecond > 0)
+        {
+            double mbPerSec = info.BytesPerSecond / (1024.0 * 1024.0);
+            TransferSpeedText.Text = mbPerSec >= 1.0 ? $"{mbPerSec:F1} MB/s" : $"{info.BytesPerSecond / 1024.0:F0} KB/s";
+        }
+        else if (isDone)
+        {
+            TransferSpeedText.Text = "DONE";
+        }
+        else
+        {
+            TransferSpeedText.Text = "0 KB/s";
+        }
+
+        if (isDone)
+        {
+            TransferEtaText.Text = "Transfer Complete";
+            return;
+        }
 
         long remBytes = Math.Max(0, info.TotalBytes - info.BytesTransferred);
         if (info.BytesPerSecond > 0)
@@ -864,6 +895,43 @@ public partial class MainWindow : Window
             TransferEtaText.Text = "ETA: --";
         }
     }
+
+    private void ShowTransferCompletedState(bool isSend, string fileName, long sizeBytes, string? filePath)
+    {
+        _lastCompletedTransferPath = filePath;
+        TransferHeaderText.Text = isSend ? "File Sent" : "File Received";
+        TransferFileNameText.Text = fileName;
+        TransferPctText.Text = "100%";
+        TransferProgressBar.Value = 100.0;
+        TransferSizeProgressText.Text = $"{FormatBytes(sizeBytes)} / {FormatBytes(sizeBytes)}";
+        if (TransferSpeedText.Text == "0 KB/s" || TransferSpeedText.Text == "0 MB/s")
+            TransferSpeedText.Text = "DONE";
+        TransferEtaText.Text = isSend ? "Delivered" : "Saved to Downloads";
+        TransferActiveActions.Visibility = Visibility.Collapsed;
+        TransferCompletedActions.Visibility = Visibility.Visible;
+        OpenCompletedFileBtn.IsEnabled = !string.IsNullOrEmpty(filePath) && File.Exists(filePath);
+    }
+
+    private void OnOpenCompletedTransferClick(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_lastCompletedTransferPath) || !File.Exists(_lastCompletedTransferPath)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(_lastCompletedTransferPath) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not open file: {ex.Message}", "GripDrop");
+        }
+    }
+
+    private void OnOpenCompletedFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_lastCompletedTransferPath) || !File.Exists(_lastCompletedTransferPath)) return;
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{_lastCompletedTransferPath}\"") { UseShellExecute = true });
+    }
+
+    private void OnBackToDeskClicked(object sender, RoutedEventArgs e) => SwitchToView("Desk");
 
     private void OnPauseResumeClicked(object sender, RoutedEventArgs e)
     {

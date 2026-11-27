@@ -157,7 +157,7 @@ public partial class GlassFolderCards : UserControl
             if (Math.Abs(_orbitVelocityDegPerSec) > 32.0)
             {
                 _orbitAngleDeg += _orbitVelocityDegPerSec * dt;
-                _orbitVelocityDegPerSec *= Math.Exp(-3.1 * dt);
+                _orbitVelocityDegPerSec *= Math.Exp(-3.8 * dt);
                 active = true;
             }
             else
@@ -474,12 +474,12 @@ public partial class GlassFolderCards : UserControl
         _lastDragSeconds = now;
 
         double canvasW = Math.Max(260.0, FileCardsCanvas.ActualWidth);
-        double degPerPx = 360.0 / (canvasW * 0.68);
+        double degPerPx = 360.0 / (canvasW * 1.15);
         double dDeg = dx * degPerPx;
 
         double instantVel = dDeg / dtDrag;
-        double forceBoost = 1.0 + Math.Min(0.85, Math.Abs(instantVel) / 850.0);
-        _orbitVelocityDegPerSec = Math.Clamp(0.65 * instantVel * forceBoost + 0.35 * _orbitVelocityDegPerSec, -1250.0, 1250.0);
+        double forceBoost = 1.0 + Math.Min(0.35, Math.Abs(instantVel) / 1400.0);
+        _orbitVelocityDegPerSec = Math.Clamp(0.50 * instantVel * forceBoost + 0.50 * _orbitVelocityDegPerSec, -480.0, 480.0);
         _orbitAngleDeg = (_orbitAngleDeg + dDeg) % 360.0;
         UpdateOrbitTransforms();
     }
@@ -507,8 +507,8 @@ public partial class GlassFolderCards : UserControl
         if (!_isOpen || _files.Count <= 1) return;
         e.Handled = true;
         _snapTargetDeg = null;
-        double impulse = e.Delta * 3.6; // Effortless multi-card scroll-wheel / trackpad flick
-        _orbitVelocityDegPerSec = Math.Clamp(_orbitVelocityDegPerSec + impulse, -1250.0, 1250.0);
+        double impulse = e.Delta * 1.1; // Smooth controlled multi-card scroll glide
+        _orbitVelocityDegPerSec = Math.Clamp(_orbitVelocityDegPerSec + impulse, -480.0, 480.0);
         EnsureRenderLoop();
     }
 
