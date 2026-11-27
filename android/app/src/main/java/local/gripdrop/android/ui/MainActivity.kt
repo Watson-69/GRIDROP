@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
         var isTransferPaused by remember { mutableStateOf(false) }
         var activeErrorCode by remember { mutableStateOf<String?>(null) }
         var activeErrorDetail by remember { mutableStateOf<String?>(null) }
+        var lastCompletedTransfer by remember { mutableStateOf<local.gripdrop.android.model.TransferEntity?>(null) }
 
         // Settings State
         var gestureEnabled by remember { mutableStateOf(false) } // OFF by default
@@ -428,6 +429,7 @@ class MainActivity : ComponentActivity() {
                                 if (file != null && conn != null) {
                                     currentTab = AppTab.TRANSFER
                                     isTransferActive = true
+                                    lastCompletedTransfer = null
                                     activeErrorCode = null
                                     activeErrorDetail = null
                                     transferFileName = file.name
@@ -442,7 +444,7 @@ class MainActivity : ComponentActivity() {
                                     lifecycleScope.launch(Dispatchers.IO) {
                                         val startedAtMs = System.currentTimeMillis()
                                         try {
-                                            transferManager.sendFile(
+                                            val completed = transferManager.sendFile(
                                                 connection = conn,
                                                 uri = Uri.parse(file.uriString),
                                                 peerName = pairedPeerName ?: "Peer",
@@ -459,9 +461,11 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             )
                                             withContext(Dispatchers.Main) {
+                                                lastCompletedTransfer = completed
                                                 isTransferActive = false
                                                 transferPercent = 100.0
-                                                transferBytesDone = file.sizeBytes
+                                                transferBytesDone = completed.size
+                                                transferBytesTotal = completed.size
                                             }
                                         } catch (e: Exception) {
                                             withContext(Dispatchers.Main) {
@@ -540,16 +544,18 @@ class MainActivity : ComponentActivity() {
                                         try {
                                             while (conn.isConnected) {
                                                 var offeredSize = 0L
-                                                val startedAtMs = System.currentTimeMillis()
-                                                transferManager.receiveFile(
+                                                var startedAtMs = System.currentTimeMillis()
+                                                val completed = transferManager.receiveFile(
                                                     connection = conn,
                                                     peerName = pairedPeerName ?: "Peer",
                                                     onOffer = { fileName, fileSize ->
                                                         offeredSize = fileSize
+                                                        startedAtMs = System.currentTimeMillis()
                                                         try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
                                                         runOnUiThread {
                                                             currentTab = AppTab.TRANSFER
                                                             isTransferActive = true
+                                                            lastCompletedTransfer = null
                                                             activeErrorCode = null
                                                             activeErrorDetail = null
                                                             transferDirection = "Receiving"
@@ -557,6 +563,7 @@ class MainActivity : ComponentActivity() {
                                                             transferBytesTotal = fileSize
                                                             transferBytesDone = 0L
                                                             transferPercent = 0.0
+                                                            transferBytesPerSec = 0L
                                                         }
                                                     },
                                                     onProgress = { pct ->
@@ -570,6 +577,13 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     }
                                                 )
+                                                withContext(Dispatchers.Main) {
+                                                    lastCompletedTransfer = completed
+                                                    isTransferActive = false
+                                                    transferPercent = 100.0
+                                                    transferBytesDone = completed.size
+                                                    transferBytesTotal = completed.size
+                                                }
                                                 try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
                                             }
                                         } catch (e: Exception) {
@@ -684,16 +698,18 @@ class MainActivity : ComponentActivity() {
                                         try {
                                             while (conn.isConnected) {
                                                 var offeredSize = 0L
-                                                val startedAtMs = System.currentTimeMillis()
-                                                transferManager.receiveFile(
+                                                var startedAtMs = System.currentTimeMillis()
+                                                val completed = transferManager.receiveFile(
                                                     connection = conn,
                                                     peerName = joiner.hostName ?: "Host",
                                                     onOffer = { fileName, fileSize ->
                                                         offeredSize = fileSize
+                                                        startedAtMs = System.currentTimeMillis()
                                                         try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
                                                         runOnUiThread {
                                                             currentTab = AppTab.TRANSFER
                                                             isTransferActive = true
+                                                            lastCompletedTransfer = null
                                                             activeErrorCode = null
                                                             activeErrorDetail = null
                                                             transferDirection = "Receiving"
@@ -701,6 +717,7 @@ class MainActivity : ComponentActivity() {
                                                             transferBytesTotal = fileSize
                                                             transferBytesDone = 0L
                                                             transferPercent = 0.0
+                                                            transferBytesPerSec = 0L
                                                         }
                                                     },
                                                     onProgress = { pct ->
@@ -714,6 +731,13 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     }
                                                 )
+                                                withContext(Dispatchers.Main) {
+                                                    lastCompletedTransfer = completed
+                                                    isTransferActive = false
+                                                    transferPercent = 100.0
+                                                    transferBytesDone = completed.size
+                                                    transferBytesTotal = completed.size
+                                                }
                                                 try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
                                             }
                                         } catch (e: Exception) {
@@ -774,6 +798,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     AppTab.TRANSFER -> {
+                        val isCompleted = !isTransferActive && transferPercent >= 100.0 && activeErrorCode == null
                         TransferScreen(
                             fileName = transferFileName.ifEmpty { "Active Transfer" },
                             direction = transferDirection,
@@ -782,6 +807,7 @@ class MainActivity : ComponentActivity() {
                             totalBytes = transferBytesTotal,
                             bytesPerSecond = transferBytesPerSec,
                             isPaused = isTransferPaused,
+                            isCompleted = isCompleted,
                             errorCode = activeErrorCode,
                             errorDetail = activeErrorDetail,
                             onTogglePause = {
@@ -797,6 +823,10 @@ class MainActivity : ComponentActivity() {
                                 transferManager.cancel()
                                 isTransferActive = false
                             },
+                            onOpenCompleted = lastCompletedTransfer?.let { entity ->
+                                { local.gripdrop.android.ui.screens.openTransferEntity(this@MainActivity, entity) }
+                            },
+                            onBackToDesk = { currentTab = AppTab.TRAY },
                             onDismissError = {
                                 activeErrorCode = null
                                 activeErrorDetail = null

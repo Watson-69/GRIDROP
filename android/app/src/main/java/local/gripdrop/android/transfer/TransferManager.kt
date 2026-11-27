@@ -32,12 +32,17 @@ class TransferManager(val context: Context) {
         val sender = ChunkSender(connection, context.contentResolver, uri)
         activeSender = sender
 
+        val resolvedSendMime = context.contentResolver.getType(uri)
+            ?: android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(sender.fileName.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
+
         val entity = TransferEntity(
             id = sender.fileId,
             dir = "send",
             peer = peerName,
             name = sender.fileName,
-            mime = "application/octet-stream",
+            mime = resolvedSendMime,
             size = sender.fileSize,
             sha256 = "",
             status = "sending",
@@ -102,21 +107,29 @@ class TransferManager(val context: Context) {
             path = ""
         )
 
+        var offerReceived = false
         val progressJob = launch {
-            receiver.progress.collectLatest { pct ->
-                onProgress(pct)
+            receiver.progress.collect { pct ->
+                if (offerReceived) onProgress(pct)
             }
         }
 
         try {
             val finalUri = receiver.startReceive { fileName, fileSize ->
-                entity = entity.copy(name = fileName, size = fileSize, status = "receiving")
+                offerReceived = true
+                entity = entity.copy(
+                    name = fileName,
+                    mime = receiver.receivedMime,
+                    size = fileSize,
+                    status = "receiving"
+                )
                 onOffer?.invoke(fileName, fileSize)
             }
             progressJob.cancel()
             dao.insertOrUpdate(entity)
             onProgress(100.0)
             val completed = entity.copy(
+                mime = receiver.receivedMime,
                 status = "done",
                 pct = 100.0,
                 sha256 = receiver.receivedSha256 ?: "",

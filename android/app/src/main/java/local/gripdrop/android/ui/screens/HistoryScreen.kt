@@ -3,6 +3,9 @@ package local.gripdrop.android.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -397,27 +400,103 @@ private fun HistoryItemCard(
     }
 }
 
-private fun openFile(context: Context, entity: TransferEntity) {
-    try {
-        if (entity.path.isEmpty()) return
-        val uri = Uri.parse(entity.path)
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, entity.mime)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(intent)
-    } catch (_: Exception) {}
+private fun resolveTransferMime(context: Context, uri: Uri, fileName: String, storedMime: String): String {
+    if (storedMime.isNotBlank() && storedMime != "application/octet-stream" && storedMime != "*/*") {
+        return storedMime
+    }
+    val resolvedFromContent = try { context.contentResolver.getType(uri) } catch (_: Exception) { null }
+    if (!resolvedFromContent.isNullOrBlank() && resolvedFromContent != "application/octet-stream") {
+        return resolvedFromContent
+    }
+    val ext = fileName.substringAfterLast('.', "").lowercase()
+    if (ext.isNotEmpty()) {
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
+    }
+    return "*/*"
 }
+
+private fun resolveAccessibleMediaUri(context: Context, rawUri: Uri, fileName: String, mime: String): Uri {
+    // If stored Downloads MediaStore URI exists and is readable, keep it; if not or for Samsung Gallery compatibility, resolve fallback
+    try {
+        context.contentResolver.openAssetFileDescriptor(rawUri, "r")?.use { return rawUri }
+    } catch (_: Exception) {}
+
+    val collection = when {
+        mime.startsWith("image/") -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        mime.startsWith("video/") -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        mime.startsWith("audio/") -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        else -> return rawUri
+    }
+    try {
+        context.contentResolver.query(
+            collection,
+            arrayOf(MediaStore.MediaColumns._ID),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+            arrayOf(fileName),
+            "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val id = cursor.getLong(0)
+                return android.content.ContentUris.withAppendedId(collection, id)
+            }
+        }
+    } catch (_: Exception) {}
+    return rawUri
+}
+
+fun openTransferEntity(context: Context, entity: TransferEntity) {
+    if (entity.path.isEmpty()) {
+        Toast.makeText(context, "No local file path recorded", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val parsedUri = Uri.parse(entity.path)
+    val mime = resolveTransferMime(context, parsedUri, entity.name, entity.mime)
+    val uri = resolveAccessibleMediaUri(context, parsedUri, entity.name, mime)
+
+    fun buildViewIntent(targetMime: String): Intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, targetMime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    try {
+        context.startActivity(buildViewIntent(mime))
+    } catch (_: Exception) {
+        try {
+            val chooser = Intent.createChooser(buildViewIntent(if (mime == "*/*") "*/*" else mime), "Open ${entity.name}").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+        } catch (_: Exception) {
+            try {
+                val genericChooser = Intent.createChooser(buildViewIntent("*/*"), "Open ${entity.name}").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(genericChooser)
+            } catch (e: Exception) {
+                Toast.makeText(context, "No app available to open ${entity.name}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+}
+
+private fun openFile(context: Context, entity: TransferEntity) = openTransferEntity(context, entity)
 
 private fun shareFile(context: Context, entity: TransferEntity) {
     try {
         if (entity.path.isEmpty()) return
-        val uri = Uri.parse(entity.path)
+        val parsedUri = Uri.parse(entity.path)
+        val mime = resolveTransferMime(context, parsedUri, entity.name, entity.mime)
+        val uri = resolveAccessibleMediaUri(context, parsedUri, entity.name, mime)
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = entity.mime
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Share file"))
-    } catch (_: Exception) {}
+        val chooser = Intent.createChooser(intent, "Share ${entity.name}").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+    } catch (e: Exception) {
+        Toast.makeText(context, "Unable to share ${entity.name}", Toast.LENGTH_SHORT).show()
+    }
 }

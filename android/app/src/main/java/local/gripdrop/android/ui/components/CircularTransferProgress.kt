@@ -8,9 +8,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,12 +46,17 @@ fun CircularTransferProgress(
     totalBytes: Long,
     bytesPerSecond: Long,
     isPaused: Boolean,
+    isCompleted: Boolean = false,
     onTogglePause: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onOpenCompleted: (() -> Unit)? = null,
+    onBackToDesk: (() -> Unit)? = null
 ) {
     val tokens = LocalGripDropTokens.current
+    val effectivePercent = if (isCompleted) 100.0 else percent
+    val effectiveBytesDone = if (isCompleted && totalBytes > 0) totalBytes else bytesTransferred
     val animatedProgress by animateFloatAsState(
-        targetValue = (percent / 100.0).toFloat().coerceIn(0f, 1f),
+        targetValue = (effectivePercent / 100.0).toFloat().coerceIn(0f, 1f),
         label = "transferRingProgress"
     )
 
@@ -59,9 +67,10 @@ fun CircularTransferProgress(
         String.format("%.0f KB/s", bytesPerSecond / 1024.0)
     }
 
-    val remainingBytes = (totalBytes - bytesTransferred).coerceAtLeast(0L)
+    val remainingBytes = (totalBytes - effectiveBytesDone).coerceAtLeast(0L)
     val etaSeconds = if (bytesPerSecond > 0) remainingBytes / bytesPerSecond else 0L
     val formattedEta = when {
+        isCompleted -> "Transfer Complete"
         isPaused -> "Paused"
         bytesPerSecond <= 0 -> "Calculating ETA..."
         etaSeconds < 60 -> "ETA: ${etaSeconds}s"
@@ -74,9 +83,9 @@ fun CircularTransferProgress(
         else -> String.format("%.2f GB", totalBytes / (1024.0 * 1024.0 * 1024.0))
     }
     val formattedCurrent = when {
-        bytesTransferred < 1024 * 1024 -> String.format("%.1f KB", bytesTransferred / 1024.0)
-        bytesTransferred < 1024 * 1024 * 1024 -> String.format("%.1f MB", bytesTransferred / (1024.0 * 1024.0))
-        else -> String.format("%.2f GB", bytesTransferred / (1024.0 * 1024.0 * 1024.0))
+        effectiveBytesDone < 1024 * 1024 -> String.format("%.1f KB", effectiveBytesDone / 1024.0)
+        effectiveBytesDone < 1024 * 1024 * 1024 -> String.format("%.1f MB", effectiveBytesDone / (1024.0 * 1024.0))
+        else -> String.format("%.2f GB", effectiveBytesDone / (1024.0 * 1024.0 * 1024.0))
     }
 
     Column(
@@ -131,7 +140,7 @@ fun CircularTransferProgress(
                 )
 
                 drawArc(
-                    color = tokens.accent,
+                    color = if (isCompleted) tokens.success else tokens.accent,
                     startAngle = -90f,
                     sweepAngle = animatedProgress * 360f,
                     useCenter = false,
@@ -143,16 +152,24 @@ fun CircularTransferProgress(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "${percent.toInt()}%",
-                    color = tokens.fg,
+                    text = "${effectivePercent.toInt()}%",
+                    color = if (isCompleted) tokens.success else tokens.fg,
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = if (isPaused) "PAUSED" else formattedSpeed,
-                    color = if (isPaused) tokens.warning else tokens.fg,
+                    text = when {
+                        isCompleted -> "DONE"
+                        isPaused -> "PAUSED"
+                        else -> formattedSpeed
+                    },
+                    color = when {
+                        isCompleted -> tokens.success
+                        isPaused -> tokens.warning
+                        else -> tokens.fg
+                    },
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
@@ -174,52 +191,95 @@ fun CircularTransferProgress(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(
-                onClick = onTogglePause,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isPaused) tokens.accent else tokens.surfaceElevated
-                ),
-                shape = RoundedCornerShape(tokens.controlRadius),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .semantics { contentDescription = if (isPaused) "Resume transfer" else "Pause transfer" }
-            ) {
-                Icon(
-                    imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                    contentDescription = null,
-                    tint = if (isPaused) tokens.onAccent else tokens.fg
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (isPaused) "Resume" else "Pause",
-                    color = if (isPaused) tokens.onAccent else tokens.fg,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            if (isCompleted) {
+                if (onOpenCompleted != null) {
+                    Button(
+                        onClick = onOpenCompleted,
+                        colors = ButtonDefaults.buttonColors(containerColor = tokens.ctaBg),
+                        shape = RoundedCornerShape(tokens.controlRadius),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = tokens.ctaFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Open File", color = tokens.ctaFg, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+                if (onBackToDesk != null) {
+                    Button(
+                        onClick = onBackToDesk,
+                        colors = ButtonDefaults.buttonColors(containerColor = tokens.surfaceElevated),
+                        border = BorderStroke(1.dp, tokens.border),
+                        shape = RoundedCornerShape(tokens.controlRadius),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FolderOpen,
+                            contentDescription = null,
+                            tint = tokens.fg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Back to Desk", color = tokens.fg, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else {
+                Button(
+                    onClick = onTogglePause,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isPaused) tokens.accent else tokens.surfaceElevated
+                    ),
+                    shape = RoundedCornerShape(tokens.controlRadius),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .semantics { contentDescription = if (isPaused) "Resume transfer" else "Pause transfer" }
+                ) {
+                    Icon(
+                        imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        contentDescription = null,
+                        tint = if (isPaused) tokens.onAccent else tokens.fg
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isPaused) "Resume" else "Pause",
+                        color = if (isPaused) tokens.onAccent else tokens.fg,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            Button(
-                onClick = onCancel,
-                colors = ButtonDefaults.buttonColors(containerColor = tokens.error.copy(alpha = 0.16f)),
-                shape = RoundedCornerShape(tokens.controlRadius),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .semantics { contentDescription = "Cancel transfer" }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = null,
-                    tint = tokens.error
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Cancel",
-                    color = tokens.error,
-                    fontWeight = FontWeight.Bold
-                )
+                Button(
+                    onClick = onCancel,
+                    colors = ButtonDefaults.buttonColors(containerColor = tokens.error.copy(alpha = 0.16f)),
+                    shape = RoundedCornerShape(tokens.controlRadius),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .semantics { contentDescription = "Cancel transfer" }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        tint = tokens.error
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Cancel",
+                        color = tokens.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

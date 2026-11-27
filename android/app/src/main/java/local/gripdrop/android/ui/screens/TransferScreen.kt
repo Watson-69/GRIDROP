@@ -28,10 +28,13 @@ fun TransferScreen(
     totalBytes: Long,
     bytesPerSecond: Long,
     isPaused: Boolean,
+    isCompleted: Boolean = false,
     errorCode: String?,
     errorDetail: String?,
     onTogglePause: () -> Unit,
     onCancel: () -> Unit,
+    onOpenCompleted: (() -> Unit)? = null,
+    onBackToDesk: (() -> Unit)? = null,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -85,8 +88,11 @@ fun TransferScreen(
             totalBytes = totalBytes,
             bytesPerSecond = bytesPerSecond,
             isPaused = isPaused,
+            isCompleted = isCompleted,
             onTogglePause = onTogglePause,
-            onCancel = onCancel
+            onCancel = onCancel,
+            onOpenCompleted = onOpenCompleted,
+            onBackToDesk = onBackToDesk
         )
 
         Spacer(modifier = Modifier.height(32.dp))

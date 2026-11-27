@@ -8,6 +8,7 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
 import android.util.Base64
+import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,8 @@ class ChunkReceiver(
     var savedFileUri: Uri? = null
         private set
     var receivedSha256: String? = null
+        private set
+    var receivedMime: String = "application/octet-stream"
         private set
 
     companion object {
@@ -97,9 +100,18 @@ class ChunkReceiver(
         val fileSize = offerJson["size"]?.jsonPrimitive?.longOrNull ?: 0L
         val expectedSha256 = offerJson["sha256"]?.jsonPrimitive?.content ?: ""
         val totalChunks = offerJson["chunks"]?.jsonPrimitive?.intOrNull ?: 0
+        val rawMime = offerJson["mime"]?.jsonPrimitive?.content ?: ""
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        val guessedMime = if (ext.isNotEmpty()) MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) else null
+        val resolvedMime = when {
+            !guessedMime.isNullOrBlank() -> guessedMime
+            rawMime.isNotBlank() && rawMime != "application/octet-stream" -> rawMime
+            else -> "application/octet-stream"
+        }
 
         receivedFileName = fileName
         receivedFileSize = fileSize
+        receivedMime = resolvedMime
         onOffer?.invoke(fileName, fileSize)
 
         // 2. Pre-check disk space (fileSize + 10MB headroom)
@@ -107,13 +119,24 @@ class ChunkReceiver(
         val stat = StatFs(filesDir.path)
         val availableBytes = stat.availableBytes
         if (availableBytes < (fileSize + 10 * 1024 * 1024)) {
-            connection.sendEncrypted("""{"type":"reject","fileId":"$fileId","reason":"DISK_FULL"}""")
+            connection.sendEncrypted(
+                buildJsonObject {
+                    put("type", "reject")
+                    put("fileId", rawFileId)
+                    put("reason", "DISK_FULL")
+                }.toString()
+            )
             _status.value = "failed"
             throw IllegalStateException("DISK_FULL: Insufficient disk space on device")
         }
 
-        // Accept offer
-        connection.sendEncrypted("""{"type":"accept","fileId":"$fileId"}""")
+        // Accept offer (preserve sender's exact rawFileId so Windows ChunkSender matches acc.FileId)
+        connection.sendEncrypted(
+            buildJsonObject {
+                put("type", "accept")
+                put("fileId", rawFileId)
+            }.toString()
+        )
 
         // Open temp file for random access
         val tmpFile = File(context.cacheDir, ".gripdrop_$fileId.tmp")
@@ -186,8 +209,8 @@ class ChunkReceiver(
 
             receivedSha256 = computedHash
 
-            // Save to Downloads via MediaStore (Android 10+) or Environment.DIRECTORY_DOWNLOADS
-            val finalUri = saveToDownloads(tmpFile, fileName)
+            // Save to Downloads via MediaStore (Android 10+) with real MIME type so viewers & Gallery open directly
+            val finalUri = saveToDownloads(tmpFile, fileName, resolvedMime)
             tmpFile.delete()
 
             savedFileUri = finalUri
@@ -200,12 +223,12 @@ class ChunkReceiver(
         }
     }
 
-    private fun saveToDownloads(srcFile: File, displayName: String): Uri {
+    private fun saveToDownloads(srcFile: File, displayName: String, mimeType: String): Uri {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = context.contentResolver
             val contentValues = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
