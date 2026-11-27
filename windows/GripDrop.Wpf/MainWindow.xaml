@@ -271,10 +271,10 @@
                                                    FontSize="12" Margin="0,3,0,0" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                                        <Button Content="Glacier" Click="OnPresetClick" Tag="Glacier" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
-                                        <Button Content="Aurora" Click="OnPresetClick" Tag="Aurora" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
-                                        <Button Content="Ember" Click="OnPresetClick" Tag="Ember" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
-                                        <Button Content="Verdant" Click="OnPresetClick" Tag="Verdant" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" />
+                                        <Button x:Name="PresetBtnGlacier" Content="Glacier" Click="OnPresetClick" Tag="Glacier" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
+                                        <Button x:Name="PresetBtnAurora" Content="Aurora" Click="OnPresetClick" Tag="Aurora" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
+                                        <Button x:Name="PresetBtnEmber" Content="Ember" Click="OnPresetClick" Tag="Ember" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,5,0" />
+                                        <Button x:Name="PresetBtnVerdant" Content="Verdant" Click="OnPresetClick" Tag="Verdant" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" />
                                     </StackPanel>
                                 </Grid>
 

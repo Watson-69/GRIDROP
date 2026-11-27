@@ -10,6 +10,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -355,13 +362,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         ) { innerPadding ->
-            Box(
+            val smoothEase = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
+            AnimatedContent(
+                targetState = currentTab,
+                transitionSpec = {
+                    (fadeIn(tween(180, easing = smoothEase)) + slideInVertically(tween(200, easing = smoothEase)) { it / 28 })
+                        .togetherWith(fadeOut(tween(120)))
+                },
+                label = "tabTransition",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .background(tokens.bg)
-            ) {
-                when (currentTab) {
+            ) { tab ->
+                when (tab) {
                     AppTab.TRAY -> {
                         TrayScreen(
                             files = trayFiles,

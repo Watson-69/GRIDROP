@@ -1,5 +1,6 @@
 package local.gripdrop.android.ui.theme
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -17,6 +18,7 @@ enum class OvercutThemeMode(val label: String, val dotColor: Color) {
     SIGNAL("Signal Blue", Color(0xFF0032FF))
 }
 
+@Immutable
 data class GripDropTokens(
     val mode: OvercutThemeMode,
     val bg: Color,

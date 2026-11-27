@@ -62,6 +62,8 @@ public partial class MainWindow : Window
         StartDiscovery();
         _ = RefreshHistoryAsync();
         UpdateActiveNavHighlight("Desk");
+        UpdatePresetButtonStates("Glacier");
+        UpdateThemeDotStates("Graphite");
 
         Closing += (_, _) =>
         {
@@ -107,7 +109,19 @@ public partial class MainWindow : Window
 
     private void SwitchToView(string viewName)
     {
+        bool changed = _currentView != viewName;
         _currentView = viewName;
+
+        FrameworkElement target = viewName switch
+        {
+            "Host" => HostView,
+            "Join" => JoinView,
+            "Transfer" => TransferView,
+            "History" => HistoryView,
+            "Settings" => SettingsView,
+            _ => DeskView
+        };
+
         DeskView.Visibility = viewName == "Desk" ? Visibility.Visible : Visibility.Collapsed;
         HostView.Visibility = viewName == "Host" ? Visibility.Visible : Visibility.Collapsed;
         JoinView.Visibility = viewName == "Join" ? Visibility.Visible : Visibility.Collapsed;
@@ -116,6 +130,16 @@ public partial class MainWindow : Window
         SettingsView.Visibility = viewName == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateActiveNavHighlight(viewName);
+
+        if (changed)
+        {
+            var slide = new TranslateTransform(0, 12);
+            target.RenderTransform = slide;
+            target.Opacity = 0.0;
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            target.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+            slide.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(12.0, 0.0, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
+        }
     }
 
     private void UpdateActiveNavHighlight(string activeView)
@@ -251,6 +275,40 @@ public partial class MainWindow : Window
                 break;
         }
         UpdateActiveNavHighlight(_currentView);
+        UpdateThemeDotStates(themeKey);
+    }
+
+    private void UpdateThemeDotStates(string activeThemeKey)
+    {
+        var activeStroke = (Brush)FindResource("GlassTextPrimaryBrush");
+        var idleStroke = (Brush)FindResource("GlassTextTertiaryBrush");
+        (Button btn, string tag)[] dots = [(ThemeDotGraphite, "Graphite"), (ThemeDotInk, "Ink"), (ThemeDotSignal, "Signal")];
+        foreach (var (btn, tag) in dots)
+        {
+            if (btn == null) continue;
+            bool isSelected = tag == activeThemeKey;
+            btn.BorderBrush = isSelected ? activeStroke : idleStroke;
+            btn.RenderTransformOrigin = new Point(0.5, 0.5);
+            btn.RenderTransform = new ScaleTransform(isSelected ? 1.18 : 1.0, isSelected ? 1.18 : 1.0);
+        }
+    }
+
+    private void UpdatePresetButtonStates(string activePreset)
+    {
+        Button[] btns = [PresetBtnGlacier, PresetBtnAurora, PresetBtnEmber, PresetBtnVerdant];
+        var accent = (Brush)FindResource("GlassAccentCyanBrush");
+        var onAccent = (Brush)FindResource("GlassOnAccentBrush");
+        var surface = (Brush)FindResource("GlassSurfaceElevatedBrush");
+        var fg = (Brush)FindResource("GlassTextPrimaryBrush");
+        var border = (Brush)FindResource("GlassBorderBrush");
+        foreach (var b in btns)
+        {
+            if (b == null) continue;
+            bool active = (b.Tag as string) == activePreset;
+            b.Background = active ? accent : surface;
+            b.Foreground = active ? onAccent : fg;
+            b.BorderBrush = active ? accent : border;
+        }
     }
 
     private void Window_DragOver(object sender, DragEventArgs e)
@@ -280,7 +338,10 @@ public partial class MainWindow : Window
     private void OnPresetClick(object sender, RoutedEventArgs e)
     {
         if (sender is Button b && b.Tag is string preset)
+        {
             DeskTray.SetPreset(preset);
+            UpdatePresetButtonStates(preset);
+        }
     }
 
     private void OnReplayPreloaderClicked(object sender, RoutedEventArgs e)

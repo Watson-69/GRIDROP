@@ -135,22 +135,32 @@ fun TrayScreen(
         Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Art Preset Selector (44dp minimum touch targets)
+        // Art Preset Selector (animated container/text morph + 44dp touch targets)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ArtPreset.values().forEach { preset ->
                 val isSelected = selectedPreset == preset
+                val pillBg by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isSelected) tokens.accent else tokens.surface,
+                    animationSpec = androidx.compose.animation.core.tween(260),
+                    label = "presetBg_${preset.name}"
+                )
+                val pillFg by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isSelected) tokens.onAccent else tokens.fgSecondary,
+                    animationSpec = androidx.compose.animation.core.tween(260),
+                    label = "presetFg_${preset.name}"
+                )
+                val pillBorder by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isSelected) tokens.accent else tokens.border,
+                    animationSpec = androidx.compose.animation.core.tween(260),
+                    label = "presetBorder_${preset.name}"
+                )
                 Button(
                     onClick = { selectedPreset = preset },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSelected) tokens.accent else tokens.surface
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) tokens.accent else tokens.border
-                    ),
+                    colors = ButtonDefaults.buttonColors(containerColor = pillBg),
+                    border = BorderStroke(1.dp, pillBorder),
                     shape = RoundedCornerShape(tokens.controlRadius),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier
@@ -159,7 +169,7 @@ fun TrayScreen(
                 ) {
                     Text(
                         text = preset.displayName,
-                        color = if (isSelected) tokens.onAccent else tokens.fgSecondary,
+                        color = pillFg,
                         fontSize = 11.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1
