@@ -3,67 +3,75 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Viewbox Stretch="Uniform">
         <Canvas Width="100" Height="100">
-            <!-- Dark squircle badge background matching GripDrop.ico -->
-            <Border Width="96" Height="96" Canvas.Left="2" Canvas.Top="2" CornerRadius="24" BorderThickness="2.2">
+            <!-- Obsidian squircle chassis matching gripdrop-icon.svg -->
+            <Border Width="92" Height="92" Canvas.Left="4" Canvas.Top="4" CornerRadius="22" BorderThickness="2">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FF0A0E17" Offset="0" />
-                        <GradientStop Color="#FF111827" Offset="0.55" />
-                        <GradientStop Color="#FF0B1324" Offset="1" />
+                        <GradientStop Color="#FF070B12" Offset="0" />
+                        <GradientStop Color="#FF0D1524" Offset="0.55" />
+                        <GradientStop Color="#FF080D17" Offset="1" />
                     </LinearGradientBrush>
                 </Border.Background>
                 <Border.BorderBrush>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#CC38BDF8" Offset="0" />
-                        <GradientStop Color="#CCA855F7" Offset="0.52" />
-                        <GradientStop Color="#CCF59E0B" Offset="1" />
+                        <GradientStop Color="#F238BDF8" Offset="0" />
+                        <GradientStop Color="#BF6366F1" Offset="0.5" />
+                        <GradientStop Color="#E622D3EE" Offset="1" />
                     </LinearGradientBrush>
                 </Border.BorderBrush>
             </Border>
 
-            <!-- Outer chromatic Halo ring -->
-            <Ellipse Width="68" Height="68" Canvas.Left="16" Canvas.Top="16" StrokeThickness="2.6">
-                <Ellipse.Stroke>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#8838BDF8" Offset="0" />
-                        <GradientStop Color="#88A855F7" Offset="0.5" />
-                        <GradientStop Color="#66F59E0B" Offset="1" />
-                    </LinearGradientBrush>
-                </Ellipse.Stroke>
+            <!-- Subtle core glow -->
+            <Ellipse Width="74" Height="74" Canvas.Left="13" Canvas.Top="11" IsHitTestVisible="False">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#3838BDF8" Offset="0" />
+                        <GradientStop Color="#00070B12" Offset="1" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
             </Ellipse>
 
+            <!-- Segmented outer reticle -->
+            <Ellipse Width="66" Height="66" Canvas.Left="17" Canvas.Top="17"
+                     Stroke="#FF1E293B" StrokeThickness="1.2" StrokeDashArray="5,2.2" />
+            <Path Data="M 20,36 A 33,33 0 0 1 64,20" Stroke="#FF38BDF8" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            <Path Data="M 80,64 A 33,33 0 0 1 36,80" Stroke="#FF6366F1" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+
             <!-- Tilted spatial orbital arc -->
-            <Ellipse Width="78" Height="30" Canvas.Left="11" Canvas.Top="35" StrokeThickness="2" RenderTransformOrigin="0.5,0.5">
+            <Ellipse Width="74" Height="26" Canvas.Left="13" Canvas.Top="38.5" StrokeThickness="1.9" RenderTransformOrigin="0.5,0.5">
                 <Ellipse.RenderTransform>
                     <RotateTransform Angle="-18" />
                 </Ellipse.RenderTransform>
                 <Ellipse.Stroke>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                        <GradientStop Color="#2238BDF8" Offset="0" />
-                        <GradientStop Color="#CC7DD3FC" Offset="0.5" />
-                        <GradientStop Color="#22A855F7" Offset="1" />
+                        <GradientStop Color="#2838BDF8" Offset="0" />
+                        <GradientStop Color="#F038BDF8" Offset="0.5" />
+                        <GradientStop Color="#33818CF8" Offset="1" />
                     </LinearGradientBrush>
                 </Ellipse.Stroke>
             </Ellipse>
 
-            <!-- Central liquid droplet -->
-            <Path Data="M 50,20 C 50,20 71,45 71,59 A 21,21 0 1 1 29,59 C 29,45 50,20 50,20 Z"
-                  Stroke="#AAFFFFFF" StrokeThickness="1.2">
+            <!-- Faceted precision droplet -->
+            <Path Data="M 50,22 L 68,47 C 72,53 71,62 66,68 C 61.5,73 56,75.5 50,75.5 C 44,75.5 38.5,73 34,68 C 29,62 28,53 32,47 Z"
+                  Stroke="#CCBAE6FD" StrokeThickness="1">
                 <Path.Fill>
-                    <LinearGradientBrush StartPoint="0.3,0" EndPoint="0.8,1">
-                        <GradientStop Color="#FFBAE6FD" Offset="0" />
-                        <GradientStop Color="#FF38BDF8" Offset="0.55" />
-                        <GradientStop Color="#FF6366F1" Offset="1" />
+                    <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                        <GradientStop Color="#FFE0F2FE" Offset="0" />
+                        <GradientStop Color="#FF38BDF8" Offset="0.48" />
+                        <GradientStop Color="#FF3B82F6" Offset="1" />
                     </LinearGradientBrush>
                 </Path.Fill>
             </Path>
 
-            <!-- Inner specular crescent highlight -->
-            <Path Data="M 44,36 C 39,45 36,53 38,62"
-                  Stroke="#CCFFFFFF"
-                  StrokeThickness="2.8"
-                  StrokeStartLineCap="Round"
-                  StrokeEndLineCap="Round" />
+            <!-- Left specular facet -->
+            <Path Data="M 50,22 L 50,75.5 C 44,75.5 38.5,73 34,68 C 29,62 28,53 32,47 Z"
+                  Fill="#24FFFFFF" />
+
+            <!-- Inner transfer vector chevron + anchor dot -->
+            <Path Data="M 43.8,52.2 L 50,44.8 L 56.2,52.2"
+                  Stroke="#FFF8FAFC" StrokeThickness="2.4"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+            <Ellipse Width="3.8" Height="3.8" Canvas.Left="48.1" Canvas.Top="58.6" Fill="#FFF8FAFC" />
         </Canvas>
     </Viewbox>
 </UserControl>

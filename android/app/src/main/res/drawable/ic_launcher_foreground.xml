@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -6,54 +5,78 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer Chromatic Halo Ring -->
+    <!-- Segmented precision reticle -->
     <path
-        android:pathData="M54,20 A34,34 0 1,1 53.99,20 Z"
-        android:strokeWidth="3.2"
-        android:fillColor="#00000000">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:startX="20"
-                android:startY="20"
-                android:endX="88"
-                android:endY="88"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#FF38BDF8" />
-                <item android:offset="0.5" android:color="#FFA855F7" />
-                <item android:offset="1.0" android:color="#FFF59E0B" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:pathData="M 54,19 A 35,35 0 1,1 53.99,19"
+        android:strokeColor="#2238BDF8"
+        android:strokeWidth="1.2" />
+    <path
+        android:pathData="M 22,39 A 35,35 0 0,1 69,22"
+        android:strokeColor="#FF38BDF8"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M 86,69 A 35,35 0 0,1 39,86"
+        android:strokeColor="#CC6366F1"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round" />
 
-    <!-- Orbital Halo Tilt Ring -->
-    <path
-        android:pathData="M24,58 C24,47 84,41 84,54 C84,67 24,69 24,58 Z"
-        android:strokeWidth="2.0"
-        android:strokeColor="#AA38BDF8"
-        android:fillColor="#00000000" />
+    <!-- Tilted spatial orbital arc -->
+    <group
+        android:pivotX="54"
+        android:pivotY="56"
+        android:rotation="-18">
+        <path
+            android:pathData="M 15,56 A 39,13.5 0 1,0 93,56 A 39,13.5 0 1,0 15,56 Z"
+            android:strokeWidth="1.8">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:startX="15"
+                    android:startY="56"
+                    android:endX="93"
+                    android:endY="56"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#2838BDF8" />
+                    <item android:offset="0.5" android:color="#F038BDF8" />
+                    <item android:offset="1.0" android:color="#33818CF8" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
 
-    <!-- Central Liquid Glass Droplet -->
+    <!-- Faceted liquid droplet -->
     <path
-        android:pathData="M54,30 C54,30 70,50 70,61 C70,69.8 62.8,77 54,77 C45.2,77 38,69.8 38,61 C38,50 54,30 54,30 Z">
+        android:pathData="M 54,24 L 73,51 C 77,57 76,67 71,73 C 66.5,78.5 60.5,81.5 54,81.5 C 47.5,81.5 41.5,78.5 37,73 C 32,67 31,57 35,51 Z"
+        android:strokeColor="#CCBAE6FD"
+        android:strokeWidth="0.9"
+        android:strokeLineJoin="round">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="42"
-                android:startY="34"
-                android:endX="66"
-                android:endY="76"
+                android:startX="54"
+                android:startY="24"
+                android:endX="54"
+                android:endY="81.5"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FFBAE6FD" />
-                <item android:offset="0.5" android:color="#FF38BDF8" />
-                <item android:offset="1.0" android:color="#FF6366F1" />
+                <item android:offset="0.0" android:color="#FFE0F2FE" />
+                <item android:offset="0.48" android:color="#FF38BDF8" />
+                <item android:offset="1.0" android:color="#FF3B82F6" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Inner Specular Sheen Crescent -->
+    <!-- Left specular facet -->
     <path
-        android:pathData="M48,47 C45,53 44,58 45.5,63"
-        android:strokeWidth="2.2"
+        android:fillColor="#24FFFFFF"
+        android:pathData="M 54,24 L 54,81.5 C 47.5,81.5 41.5,78.5 37,73 C 32,67 31,57 35,51 Z" />
+
+    <!-- Inner transfer vector chevron + anchor dot -->
+    <path
+        android:pathData="M 47.2,56.2 L 54,48.6 L 60.8,56.2"
+        android:strokeColor="#FFF8FAFC"
+        android:strokeWidth="2.4"
         android:strokeLineCap="round"
-        android:strokeColor="#CCFFFFFF"
-        android:fillColor="#00000000" />
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFF8FAFC"
+        android:pathData="M 54,63.2 m -1.8,0 a 1.8,1.8 0 1,0 3.6,0 a 1.8,1.8 0 1,0 -3.6,0" />
 </vector>

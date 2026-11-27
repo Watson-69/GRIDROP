@@ -32,6 +32,7 @@ import local.gripdrop.android.ui.theme.*
 fun HostScreen(
     isHosting: Boolean,
     hostCode: String,
+    hostPort: Int = 52821,
     isPaired: Boolean,
     statusText: String,
     incomingPairingPeer: Pair<String, String>?, // (devId, name)
@@ -134,6 +135,7 @@ fun HostScreen(
             // Active Hosting State
             CodeDisplay4x4(
                 code = hostCode,
+                hostPort = hostPort,
                 initialTtlSeconds = 600L,
                 onExpired = onStopHost
             )

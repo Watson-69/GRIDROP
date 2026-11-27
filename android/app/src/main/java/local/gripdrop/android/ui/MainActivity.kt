@@ -20,7 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -221,7 +223,15 @@ class MainActivity : ComponentActivity() {
                                     Icon(tab.icon, contentDescription = null)
                                 }
                             },
-                            label = { Text(tab.label) },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontSize = 10.sp
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = GlassBackground,
                                 selectedTextColor = GlassAccentCyan,
@@ -325,6 +335,7 @@ class MainActivity : ComponentActivity() {
                         HostScreen(
                             isHosting = isHosting,
                             hostCode = hostCode,
+                            hostPort = hostServer?.port ?: 52821,
                             isPaired = isHostPaired,
                             statusText = hostStatusText,
                             incomingPairingPeer = incomingPairingPeer,

@@ -223,10 +223,29 @@
                                 </Border>
                             </Grid>
 
-                            <Grid Margin="0,0,0,18">
+                            <Grid Margin="0,0,0,16">
                                 <TextBlock x:Name="HostTtlText" Text="Code TTL: 10:00" Foreground="{StaticResource GlassTextSecondaryBrush}" FontSize="13" VerticalAlignment="Center" />
-                                <Button Content="Copy 16-Digit Code" Click="OnCopyHostCodeClicked" Style="{StaticResource GlassSecondaryButton}" HorizontalAlignment="Right" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="Copy Code" Click="OnCopyHostCodeClicked" Style="{StaticResource GlassSecondaryButton}" Margin="0,0,8,0" />
+                                    <Button Content="Copy QR Link" Click="OnCopyHostLinkClicked" Style="{StaticResource GlassSecondaryButton}" />
+                                </StackPanel>
                             </Grid>
+
+                            <!-- Scannable QR Pairing Card -->
+                            <Border x:Name="HostQrCard" Visibility="Collapsed"
+                                    Background="#FF0A0F1A" BorderBrush="#FF1E293B" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,16">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border Background="#FFF8FAFC" CornerRadius="10" Padding="8" BorderBrush="{StaticResource GlassAccentCyanBrush}" BorderThickness="1">
+                                        <Canvas x:Name="HostQrCanvas" Width="132" Height="132" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Margin="18,0,0,0" MaxWidth="260">
+                                        <TextBlock Text="INSTANT QR PAIR" Foreground="{StaticResource GlassAccentCyanBrush}" FontSize="11" FontWeight="Bold" />
+                                        <TextBlock Text="Point Android Join Mode (Scan QR) at this code to auto-fill host IP and all 16 digits."
+                                                   Foreground="{StaticResource GlassTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,8" />
+                                        <TextBlock x:Name="HostQrEndpointText" Text="Port 52821" Foreground="{StaticResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="11" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
 
                             <TextBlock x:Name="HostStatusText" Text="Host is stopped." Foreground="{StaticResource GlassTextSecondaryBrush}" FontSize="13" Margin="0,0,0,16" HorizontalAlignment="Center" />
 
@@ -300,10 +319,10 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="JoinCode0" Grid.Column="0" MaxLength="4" TextChanged="OnCodeBoxTextChanged" Tag="0" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="4" />
-                                <TextBox x:Name="JoinCode1" Grid.Column="1" MaxLength="4" TextChanged="OnCodeBoxTextChanged" Tag="1" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="4" />
-                                <TextBox x:Name="JoinCode2" Grid.Column="2" MaxLength="4" TextChanged="OnCodeBoxTextChanged" Tag="2" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="4" />
-                                <TextBox x:Name="JoinCode3" Grid.Column="3" MaxLength="4" TextChanged="OnCodeBoxTextChanged" Tag="3" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="4" />
+                                <TextBox x:Name="JoinCode0" Grid.Column="0" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="0" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="4" />
+                                <TextBox x:Name="JoinCode1" Grid.Column="1" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="1" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="4" />
+                                <TextBox x:Name="JoinCode2" Grid.Column="2" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="2" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="4" />
+                                <TextBox x:Name="JoinCode3" Grid.Column="3" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="3" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="4" />
                             </Grid>
                         </StackPanel>
                     </Border>

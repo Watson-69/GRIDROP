@@ -143,6 +143,7 @@ fun TrayScreen(
                         )
                     }
                 }
+                }
             }
         }
 

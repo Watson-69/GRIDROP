@@ -68,12 +68,14 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // CameraX & MediaPipe Tasks Vision (Phase 6 on-device HandLandmarker)
+    // CameraX & MediaPipe Tasks Vision (Phase 6 on-device HandLandmarker + QR scanner)
     val cameraxVersion = "1.4.0"
     implementation("androidx.camera:camera-core:$cameraxVersion")
     implementation("androidx.camera:camera-camera2:$cameraxVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
     implementation("com.google.mediapipe:tasks-vision:0.10.18")
+    implementation("com.google.zxing:core:3.5.3")
 
     // Room Database
     implementation("androidx.room:room-runtime:2.6.1")

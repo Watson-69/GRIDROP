@@ -189,6 +189,7 @@ public partial class MainWindow : Window
 
         _hostServer.Start();
 
+        RenderHostQr(c, _hostServer.Port);
         StartHostBtn.IsEnabled = false;
         StopHostBtn.IsEnabled = true;
         HostStatusText.Text = $"Hosting on port {_hostServer.Port}. Share the 16-digit code.";
@@ -214,9 +215,42 @@ public partial class MainWindow : Window
         HostCode1.Text = "••••";
         HostCode2.Text = "••••";
         HostCode3.Text = "••••";
+        HostQrCard.Visibility = Visibility.Collapsed;
+        HostQrCanvas.Children.Clear();
         HostStatusText.Text = "Host stopped.";
         StartHostBtn.IsEnabled = true;
         StopHostBtn.IsEnabled = false;
+    }
+
+    private void RenderHostQr(string code, int port)
+    {
+        string? lanIp = App.LoopbackMode ? "127.0.0.1" : PairingPayload.GetLocalIpv4Address();
+        string uri = PairingPayload.BuildPairingUri(code, lanIp, port);
+        HostQrEndpointText.Text = lanIp != null ? $"{lanIp}:{port}" : $"LAN Port {port}";
+
+        bool[,] modules = GripDrop.Core.Crypto.QrCodeEncoder.Encode(uri);
+        int size = modules.GetLength(0);
+        double cell = HostQrCanvas.Width / size;
+        var darkBrush = new SolidColorBrush(Color.FromRgb(7, 11, 18));
+
+        HostQrCanvas.Children.Clear();
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                if (!modules[y, x]) continue;
+                var rect = new System.Windows.Shapes.Rectangle
+                {
+                    Width = cell + 0.35,
+                    Height = cell + 0.35,
+                    Fill = darkBrush
+                };
+                Canvas.SetLeft(rect, x * cell);
+                Canvas.SetTop(rect, y * cell);
+                HostQrCanvas.Children.Add(rect);
+            }
+        }
+        HostQrCard.Visibility = Visibility.Visible;
     }
 
     private void OnCopyHostCodeClicked(object sender, RoutedEventArgs e)
@@ -225,6 +259,16 @@ public partial class MainWindow : Window
         {
             Clipboard.SetText(_hostServer.Code);
             HostStatusText.Text = "16-digit code copied to clipboard.";
+        }
+    }
+
+    private void OnCopyHostLinkClicked(object sender, RoutedEventArgs e)
+    {
+        if (_hostServer != null)
+        {
+            string? lanIp = App.LoopbackMode ? "127.0.0.1" : PairingPayload.GetLocalIpv4Address();
+            Clipboard.SetText(PairingPayload.BuildPairingUri(_hostServer.Code, lanIp, _hostServer.Port));
+            HostStatusText.Text = "Pairing QR link copied to clipboard.";
         }
     }
 
@@ -241,42 +285,114 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _updatingCodeBoxes;
+
+    private TextBox[] GetJoinCodeBoxes() => [JoinCode0, JoinCode1, JoinCode2, JoinCode3];
+
     private void OnCodeBoxTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (sender is not TextBox tb || tb.Tag is not string idxStr) return;
-        string digits = new string(tb.Text.Where(char.IsAsciiDigit).ToArray());
+        if (_updatingCodeBoxes || sender is not TextBox tb || tb.Tag is not string idxStr || !int.TryParse(idxStr, out int boxIdx))
+            return;
+
+        string raw = tb.Text;
+        var parsed = PairingPayload.Parse(raw);
+        if (raw.StartsWith("gripdrop://", StringComparison.OrdinalIgnoreCase))
+        {
+            ApplyParsedPairingPayload(parsed);
+            return;
+        }
+
+        string digits = parsed.Code ?? "";
+        if (digits.Length > 4)
+        {
+            // Distributed multi-digit / 16-digit Ctrl+V paste into any segment box
+            DistributeDigitsAcrossBoxes(digits.Length >= 16 ? 0 : boxIdx, digits);
+            return;
+        }
+
+        _updatingCodeBoxes = true;
         if (tb.Text != digits)
         {
             tb.Text = digits;
             tb.CaretIndex = digits.Length;
         }
-        if (digits.Length == 4)
+        _updatingCodeBoxes = false;
+
+        if (digits.Length == 4 && boxIdx < 3)
         {
-            switch (idxStr)
-            {
-                case "0": JoinCode1.Focus(); break;
-                case "1": JoinCode2.Focus(); break;
-                case "2": JoinCode3.Focus(); break;
-            }
+            GetJoinCodeBoxes()[boxIdx + 1].Focus();
+        }
+    }
+
+    private void OnCodeBoxPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Back &&
+            sender is TextBox tb &&
+            tb.CaretIndex == 0 &&
+            tb.Tag is string idxStr &&
+            int.TryParse(idxStr, out int idx) &&
+            idx > 0)
+        {
+            var prev = GetJoinCodeBoxes()[idx - 1];
+            prev.Focus();
+            prev.CaretIndex = prev.Text.Length;
+        }
+    }
+
+    private void DistributeDigitsAcrossBoxes(int startIdx, string digits)
+    {
+        var boxes = GetJoinCodeBoxes();
+        string clean = digits.Length >= 16 ? digits[..16] : digits;
+
+        _updatingCodeBoxes = true;
+        int cursor = 0;
+        for (int i = startIdx; i < boxes.Length && cursor < clean.Length; i++)
+        {
+            int take = Math.Min(4, clean.Length - cursor);
+            boxes[i].Text = clean.Substring(cursor, take);
+            boxes[i].CaretIndex = boxes[i].Text.Length;
+            cursor += take;
+        }
+        _updatingCodeBoxes = false;
+
+        int filledCount = boxes.Sum(b => b.Text.Length);
+        if (filledCount >= 16)
+        {
+            JoinCode3.Focus();
+            JoinCode3.CaretIndex = JoinCode3.Text.Length;
+        }
+        else
+        {
+            var next = boxes.FirstOrDefault(b => b.Text.Length < 4) ?? JoinCode3;
+            next.Focus();
+        }
+    }
+
+    private void ApplyParsedPairingPayload(ParsedPairingPayload parsed)
+    {
+        if (!string.IsNullOrWhiteSpace(parsed.Ip))
+            JoinIpBox.Text = parsed.Ip;
+        if (parsed.Port.HasValue)
+            JoinPortBox.Text = parsed.Port.Value.ToString();
+
+        if (!string.IsNullOrEmpty(parsed.Code))
+        {
+            DistributeDigitsAcrossBoxes(0, parsed.Code);
+            JoinStatusText.Text = parsed.Code.Length >= 16
+                ? "16-digit pairing payload applied."
+                : $"Pasted {parsed.Code.Length} digits.";
+        }
+        else
+        {
+            JoinStatusText.Text = "Clipboard does not contain a 16-digit code.";
         }
     }
 
     private void OnPasteCodeClicked(object sender, RoutedEventArgs e)
     {
         if (!Clipboard.ContainsText()) return;
-        string digits = new string(Clipboard.GetText().Where(char.IsAsciiDigit).ToArray());
-        if (digits.Length >= 16)
-        {
-            JoinCode0.Text = digits[..4];
-            JoinCode1.Text = digits[4..8];
-            JoinCode2.Text = digits[8..12];
-            JoinCode3.Text = digits[12..16];
-            JoinStatusText.Text = "16-digit code pasted from clipboard.";
-        }
-        else
-        {
-            JoinStatusText.Text = "Clipboard does not contain 16 digits.";
-        }
+        var parsed = PairingPayload.Parse(Clipboard.GetText());
+        ApplyParsedPairingPayload(parsed);
     }
 
     private async void OnConnectJoinClicked(object sender, RoutedEventArgs e)
