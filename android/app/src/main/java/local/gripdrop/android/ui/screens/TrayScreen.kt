@@ -153,21 +153,9 @@ fun TrayScreen(
         ) {
             GripDropThemePreset.values().forEach { preset ->
                 val isSelected = selectedPreset == preset
-                val pillBg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isSelected) tokens.surfaceElevated else tokens.surface,
-                    animationSpec = androidx.compose.animation.core.tween(220),
-                    label = "presetBg_${preset.name}"
-                )
-                val pillFg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isSelected) tokens.fg else tokens.fgSecondary,
-                    animationSpec = androidx.compose.animation.core.tween(220),
-                    label = "presetFg_${preset.name}"
-                )
-                val pillBorder by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isSelected) tokens.accent else tokens.surface,
-                    animationSpec = androidx.compose.animation.core.tween(220),
-                    label = "presetBorder_${preset.name}"
-                )
+                val pillBg = if (isSelected) tokens.surfaceElevated else tokens.surface
+                val pillFg = if (isSelected) tokens.fg else tokens.fgSecondary
+                val pillBorder = if (isSelected) tokens.accent else tokens.surface
                 Row(
                     modifier = Modifier
                         .weight(1f)

@@ -121,19 +121,13 @@ fun GlassFolderCards(
 ) {
     val tokens = LocalGripDropTokens.current
     val resolvedPreset = preset ?: tokens.preset
-    val presetTokens = tokensForPreset(resolvedPreset)
+    val presetTokens = remember(resolvedPreset) { tokensForPreset(resolvedPreset) }
 
-    val morphEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val c0 by animateColorAsState(presetTokens.stageGrad0, tween(420, easing = morphEase), label = "art0")
-    val c1 by animateColorAsState(presetTokens.stageGrad1, tween(420, easing = morphEase), label = "art1")
-    val c2 by animateColorAsState(presetTokens.stageGrad2, tween(420, easing = morphEase), label = "art2")
-    val c3 by animateColorAsState(presetTokens.stageGrad3, tween(420, easing = morphEase), label = "art3")
-
-    val orbPhase by animateFloatAsState(
-        targetValue = resolvedPreset.ordinal * 0.95f,
-        animationSpec = tween(560, easing = morphEase),
-        label = "orbPhase"
-    )
+    val c0 = presetTokens.stageGrad0
+    val c1 = presetTokens.stageGrad1
+    val c2 = presetTokens.stageGrad2
+    val c3 = presetTokens.stageGrad3
+    val orbPhase = resolvedPreset.ordinal * 0.95f
 
     val containerHeight by animateDpAsState(
         targetValue = if (files.isEmpty()) 176.dp else 296.dp,

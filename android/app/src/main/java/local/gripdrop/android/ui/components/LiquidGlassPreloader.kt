@@ -29,8 +29,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import local.gripdrop.android.ui.theme.LocalGripDropTokens
-import kotlin.math.floor
-import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * Theme-Aware Geometric LAN P2P Preloader:
@@ -78,12 +77,8 @@ fun LiquidGlassPreloader(
         onComplete()
     }
 
-    val c = countAnim.value
-    fun odometerDigit(place: Int): Int {
-        val unit = 10.0.pow(place).toFloat()
-        val whole = floor(c / unit).toInt()
-        return if (c >= 99.9f && place == 2) 1 else whole % 10
-    }
+    val displayPct = countAnim.value.roundToInt().coerceIn(0, 100)
+    val pctText = String.format("%03d", displayPct)
 
     Box(
         modifier = modifier
@@ -213,16 +208,14 @@ fun LiquidGlassPreloader(
                 letterSpacing = 1.6.sp
             )
             Row(verticalAlignment = Alignment.Bottom) {
-                listOf(2, 1, 0).forEach { place ->
-                    Text(
-                        text = odometerDigit(place).toString(),
-                        color = tokens.fg,
-                        fontSize = 36.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-1).sp
-                    )
-                }
+                Text(
+                    text = pctText,
+                    color = tokens.fg,
+                    fontSize = 36.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-1).sp
+                )
                 Text(
                     text = "%",
                     color = tokens.accent,

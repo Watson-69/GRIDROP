@@ -204,25 +204,12 @@ public partial class GlassFolderCards : UserControl
 
         var targetColors = stops.Select(hex => (Color)ColorConverter.ConvertFromString(hex)).ToArray();
 
-        if (BackArtPanel.Background is not LinearGradientBrush existingBrush || existingBrush.IsFrozen || existingBrush.GradientStops.Count != 4)
-        {
-            var fresh = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
-            fresh.GradientStops.Add(new GradientStop(targetColors[0], 0.0));
-            fresh.GradientStops.Add(new GradientStop(targetColors[1], 0.45));
-            fresh.GradientStops.Add(new GradientStop(targetColors[2], 0.85));
-            fresh.GradientStops.Add(new GradientStop(targetColors[3], 1.0));
-            BackArtPanel.Background = fresh;
-        }
-        else
-        {
-            var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
-            var duration = TimeSpan.FromMilliseconds(420);
-            for (int i = 0; i < 4; i++)
-            {
-                var anim = new ColorAnimation(targetColors[i], duration) { EasingFunction = ease };
-                existingBrush.GradientStops[i].BeginAnimation(GradientStop.ColorProperty, anim);
-            }
-        }
+        var fresh = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        fresh.GradientStops.Add(new GradientStop(targetColors[0], 0.0));
+        fresh.GradientStops.Add(new GradientStop(targetColors[1], 0.45));
+        fresh.GradientStops.Add(new GradientStop(targetColors[2], 0.85));
+        fresh.GradientStops.Add(new GradientStop(targetColors[3], 1.0));
+        BackArtPanel.Background = fresh;
 
         RefreshCards();
     }
