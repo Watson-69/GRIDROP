@@ -1,39 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
   <defs>
     <radialGradient id="chassisGlow" cx="35%" cy="28%" r="75%">
-      <stop offset="0%" stop-color="#17253B"/>
-      <stop offset="55%" stop-color="#0B111C"/>
-      <stop offset="100%" stop-color="#060910"/>
+      <stop offset="0%" stop-color="#262A33"/>
+      <stop offset="55%" stop-color="#1E2128"/>
+      <stop offset="100%" stop-color="#16181D"/>
     </radialGradient>
     <linearGradient id="accentDock" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#2563EB"/>
+      <stop offset="0%" stop-color="#8AB4F8"/>
+      <stop offset="100%" stop-color="#7197D9"/>
     </linearGradient>
     <linearGradient id="payloadDrop" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#F2F6FC"/>
-      <stop offset="100%" stop-color="#38BDF8"/>
+      <stop offset="0%" stop-color="#E4E7EC"/>
+      <stop offset="100%" stop-color="#8AB4F8"/>
     </linearGradient>
   </defs>
 
-  <!-- Glacier Midnight Obsidian Squircle Chassis -->
+  <!-- Matte Graphite Squircle Chassis -->
   <rect width="1024" height="1024" rx="228" fill="url(#chassisGlow)"/>
-  <rect x="24" y="24" width="976" height="976" rx="204" stroke="#263654" stroke-width="10"/>
+  <rect x="24" y="24" width="976" height="976" rx="204" stroke="#323744" stroke-width="10"/>
 
   <!-- Subtle diagonal peer bridge hairline -->
-  <path d="M308 716 L716 308" stroke="#1E304D" stroke-width="16" stroke-linecap="round"/>
+  <path d="M308 716 L716 308" stroke="#323744" stroke-width="16" stroke-linecap="round"/>
 
-  <!-- Upper-Left Peer Dock Bracket (Ice Bone) -->
-  <path d="M216 552 V304 L304 216 H568 V318 H348 L318 348 V552 Z" fill="#F2F6FC"/>
+  <!-- Upper-Left Peer Dock Bracket (Muted Off-White) -->
+  <path d="M216 552 V304 L304 216 H568 V318 H348 L318 348 V552 Z" fill="#E4E7EC"/>
 
-  <!-- Lower-Right Peer Dock Bracket (Glacier Arctic Cyan) -->
+  <!-- Lower-Right Peer Dock Bracket (Muted Steel Blue) -->
   <path d="M808 472 V720 L720 808 H456 V706 H676 L706 676 V472 Z" fill="url(#accentDock)"/>
 
   <!-- Central Aerodynamic Drop-Payload Facet -->
   <path d="M512 314 L676 484 L512 710 L348 484 Z" fill="url(#payloadDrop)"/>
-  <path d="M512 414 L584 488 L512 590 L440 488 Z" fill="#080C14"/>
-  <path d="M512 448 L548 486 L512 538 L476 486 Z" fill="#F2F6FC"/>
+  <path d="M512 414 L584 488 L512 590 L440 488 Z" fill="#16181D"/>
+  <path d="M512 448 L548 486 L512 538 L476 486 Z" fill="#E4E7EC"/>
 
   <!-- Twin Encrypted Peer Link Nodes -->
-  <circle cx="716" cy="308" r="42" fill="#38BDF8"/>
-  <circle cx="308" cy="716" r="42" fill="#F2F6FC"/>
+  <circle cx="716" cy="308" r="42" fill="#8AB4F8"/>
+  <circle cx="308" cy="716" r="42" fill="#E4E7EC"/>
 </svg>

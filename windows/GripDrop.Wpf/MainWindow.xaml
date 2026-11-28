@@ -52,7 +52,7 @@
                             ToolTip="Collapse / Expand Sidebar (Ctrl+B)" />
                 </Grid>
 
-                <!-- Unified 4-Theme Live Selector (Aurora / Ember / Glacier / Verdant) -->
+                <!-- Matte 4-Theme Live Selector (Graphite / Mist / Sandstone / Sage) -->
                 <Border Grid.Row="1"
                         Background="{DynamicResource GlassSurfaceElevatedBrush}"
                         BorderBrush="{DynamicResource GlassBorderBrush}"
@@ -66,36 +66,36 @@
                                    FontFamily="Consolas" FontSize="10" FontWeight="Bold"
                                    VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button x:Name="ThemeDotAurora" Click="OnThemeDotClicked" Tag="Aurora"
-                                    ToolTip="Aurora — Bioluminescent Teal" Cursor="Hand" Margin="0,0,6,0"
-                                    Background="#FF2DD4BF" BorderBrush="#FF23364F" BorderThickness="1" Width="15" Height="15">
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" />
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-                            <Button x:Name="ThemeDotEmber" Click="OnThemeDotClicked" Tag="Ember"
-                                    ToolTip="Ember — Warm Obsidian Amber" Cursor="Hand" Margin="0,0,6,0"
-                                    Background="#FFFB923C" BorderBrush="#FF3D262B" BorderThickness="1" Width="15" Height="15">
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" />
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-                            <Button x:Name="ThemeDotGlacier" Click="OnThemeDotClicked" Tag="Glacier"
-                                    ToolTip="Glacier — Arctic Cyan Slate" Cursor="Hand" Margin="0,0,6,0"
-                                    Background="#FF38BDF8" BorderBrush="#FFF2F6FC" BorderThickness="2" Width="15" Height="15">
+                            <Button x:Name="ThemeDotGraphite" Click="OnThemeDotClicked" Tag="Graphite"
+                                    ToolTip="Graphite — Soft Charcoal &amp; Steel Blue" Cursor="Hand" Margin="0,0,6,0"
+                                    Background="#FF8AB4F8" BorderBrush="#FFE4E7EC" BorderThickness="2" Width="15" Height="15">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="2" />
                                     </ControlTemplate>
                                 </Button.Template>
                             </Button>
-                            <Button x:Name="ThemeDotVerdant" Click="OnThemeDotClicked" Tag="Verdant"
-                                    ToolTip="Verdant — Emerald Pine" Cursor="Hand"
-                                    Background="#FF34D399" BorderBrush="#FF213D2E" BorderThickness="1" Width="15" Height="15">
+                            <Button x:Name="ThemeDotMist" Click="OnThemeDotClicked" Tag="Mist"
+                                    ToolTip="Mist — Slate Fog &amp; Frosted Teal" Cursor="Hand" Margin="0,0,6,0"
+                                    Background="#FF88C0D0" BorderBrush="#FF333E4A" BorderThickness="1" Width="15" Height="15">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" />
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Button x:Name="ThemeDotSandstone" Click="OnThemeDotClicked" Tag="Sandstone"
+                                    ToolTip="Sandstone — Espresso Charcoal &amp; Amber Sand" Cursor="Hand" Margin="0,0,6,0"
+                                    Background="#FFE0A96D" BorderBrush="#FF3D3631" BorderThickness="1" Width="15" Height="15">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" />
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Button x:Name="ThemeDotSage" Click="OnThemeDotClicked" Tag="Sage"
+                                    ToolTip="Sage — Muted Moss &amp; Dusty Sage" Cursor="Hand"
+                                    Background="#FF94BFA7" BorderBrush="#FF323E37" BorderThickness="1" Width="15" Height="15">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" />
@@ -284,10 +284,10 @@
                                             BorderThickness="1" CornerRadius="8" Padding="3"
                                             HorizontalAlignment="Right" VerticalAlignment="Top">
                                         <StackPanel Orientation="Horizontal">
-                                            <Button x:Name="PresetBtnGlacier" Content="Glacier" Click="OnPresetClick" Tag="Glacier" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
-                                            <Button x:Name="PresetBtnAurora" Content="Aurora" Click="OnPresetClick" Tag="Aurora" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
-                                            <Button x:Name="PresetBtnEmber" Content="Ember" Click="OnPresetClick" Tag="Ember" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
-                                            <Button x:Name="PresetBtnVerdant" Content="Verdant" Click="OnPresetClick" Tag="Verdant" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" />
+                                            <Button x:Name="PresetBtnGraphite" Content="Graphite" Click="OnPresetClick" Tag="Graphite" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
+                                            <Button x:Name="PresetBtnMist" Content="Mist" Click="OnPresetClick" Tag="Mist" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
+                                            <Button x:Name="PresetBtnSandstone" Content="Sandstone" Click="OnPresetClick" Tag="Sandstone" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
+                                            <Button x:Name="PresetBtnSage" Content="Sage" Click="OnPresetClick" Tag="Sage" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" />
                                         </StackPanel>
                                     </Border>
                                 </Grid>
@@ -726,7 +726,7 @@
                                     • Runs purely as standard user (asInvoker) with zero administrator privileges.
                                     &#x0a;• Receive folder: OS Downloads folder (%UserProfile%\Downloads), verified via SHA-256 before atomic move.
                                     &#x0a;• Required LAN Ports: UDP 52820 (Discovery) and TCP 52821 (Direct P2P Transfer).
-                                    &#x0a;• Theme Engine: Switch anytime between Aurora, Ember, Glacier, or Verdant in Sidebar or Desk bar.
+                                    &#x0a;• Theme Engine: Switch anytime between Graphite, Mist, Sandstone, or Sage in Sidebar or Desk bar.
                                 </TextBlock>
                             </StackPanel>
                         </Border>

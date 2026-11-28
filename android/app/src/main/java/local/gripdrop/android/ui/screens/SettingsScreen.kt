@@ -38,7 +38,7 @@ fun SettingsScreen(
     localIp: String,
     discoveryPort: Int = 52820,
     transferPort: Int = 52821,
-    currentThemePreset: GripDropThemePreset = GripDropThemePreset.GLACIER,
+    currentThemePreset: GripDropThemePreset = GripDropThemePreset.GRAPHITE,
     onThemePresetChange: (GripDropThemePreset) -> Unit = {},
     modifier: Modifier = Modifier
 ) {

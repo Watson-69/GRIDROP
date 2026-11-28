@@ -196,10 +196,10 @@ public partial class GlassFolderCards : UserControl
     {
         var stops = presetName switch
         {
-            "Aurora" => new[] { "#09121E", "#134E4A", "#2DD4BF", "#1D1B4B" },
-            "Ember" => new[] { "#160B0D", "#6B1D1D", "#FB923C", "#2A1418" },
-            "Verdant" => new[] { "#09140E", "#14532D", "#34D399", "#102218" },
-            _ => new[] { "#0A1220", "#163B6E", "#38BDF8", "#131D30" } // Glacier
+            "Mist" => new[] { "#181E24", "#21313B", "#314856", "#1F262D" },
+            "Sandstone" => new[] { "#1E1A17", "#362B22", "#47372A", "#25211E" },
+            "Sage" => new[] { "#171D1A", "#22332A", "#2F4539", "#1E2521" },
+            _ => new[] { "#181B22", "#212938", "#2B3548", "#1E2128" } // Graphite
         };
 
         var targetColors = stops.Select(hex => (Color)ColorConverter.ConvertFromString(hex)).ToArray();
@@ -253,13 +253,13 @@ public partial class GlassFolderCards : UserControl
         string dragHint = _files.Count > 1 && _isOpen ? " • Flick fast or scroll to spin" : " • Drop files onto window";
         TrayCountText.Text = $"{_files.Count} {(_files.Count == 1 ? "file" : "files")} • {stateLabel}{dragHint}";
 
-        var surfaceBrush = (TryFindResource("GlassSurfaceBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(15, 22, 36);
-        var elevatedBrush = (TryFindResource("GlassSurfaceElevatedBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(23, 34, 54);
-        var borderBrushRes = TryFindResource("GlassBorderBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(38, 54, 84));
-        var bgBadgeBrush = TryFindResource("GlassBgBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(8, 12, 20));
-        var accentBrush = TryFindResource("GlassAccentCyanBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(56, 189, 248));
-        var fgBrush = TryFindResource("GlassTextPrimaryBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(242, 246, 252));
-        var fgSecBrush = TryFindResource("GlassTextSecondaryBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(159, 179, 206));
+        var surfaceBrush = (TryFindResource("GlassSurfaceBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(30, 33, 40);
+        var elevatedBrush = (TryFindResource("GlassSurfaceElevatedBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(38, 42, 51);
+        var borderBrushRes = TryFindResource("GlassBorderBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(50, 55, 68));
+        var bgBadgeBrush = TryFindResource("GlassBgBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(22, 24, 29));
+        var accentBrush = TryFindResource("GlassAccentCyanBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(138, 180, 248));
+        var fgBrush = TryFindResource("GlassTextPrimaryBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(228, 231, 236));
+        var fgSecBrush = TryFindResource("GlassTextSecondaryBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(154, 161, 174));
 
         int n = _files.Count;
         for (int i = 0; i < n; i++)

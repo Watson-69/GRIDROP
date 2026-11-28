@@ -7,36 +7,36 @@
     <!-- Subtle diagonal encrypted peer link bridge -->
     <path
         android:pathData="M342,682 L682,342"
-        android:strokeColor="#263654"
+        android:strokeColor="#323744"
         android:strokeWidth="14"
         android:strokeLineCap="round" />
 
     <!-- Upper-Left Peer Dock Bracket (inside 66dp adaptive safe zone) -->
     <path
-        android:fillColor="#F2F6FC"
+        android:fillColor="#E4E7EC"
         android:pathData="M276,544 V344 L344,276 H556 V356 H378 L356,378 V544 Z" />
 
     <!-- Lower-Right Peer Dock Bracket -->
     <path
-        android:fillColor="#38BDF8"
+        android:fillColor="#8AB4F8"
         android:pathData="M748,480 V680 L680,748 H468 V668 H646 L668,646 V480 Z" />
 
     <!-- Central Drop-Payload Diamond & Inner Core -->
     <path
-        android:fillColor="#38BDF8"
+        android:fillColor="#8AB4F8"
         android:pathData="M512,354 L640,488 L512,670 L384,488 Z" />
     <path
-        android:fillColor="#080C14"
+        android:fillColor="#16181D"
         android:pathData="M512,434 L568,492 L512,574 L456,492 Z" />
     <path
-        android:fillColor="#F2F6FC"
+        android:fillColor="#E4E7EC"
         android:pathData="M512,462 L540,492 L512,534 L484,492 Z" />
 
     <!-- Interlocking Link Nodes -->
     <path
-        android:fillColor="#38BDF8"
+        android:fillColor="#8AB4F8"
         android:pathData="M682,342 m-34,0 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" />
     <path
-        android:fillColor="#F2F6FC"
+        android:fillColor="#E4E7EC"
         android:pathData="M342,682 m-34,0 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" />
 </vector>

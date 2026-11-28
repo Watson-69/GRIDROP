@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
         disc.start(lifecycleScope)
 
         setContent {
-            var themePreset by remember { mutableStateOf(GripDropThemePreset.GLACIER) }
+            var themePreset by remember { mutableStateOf(GripDropThemePreset.GRAPHITE) }
             GripDropTheme(themePreset = themePreset) {
                 MainAppRoot(
                     themePreset = themePreset,

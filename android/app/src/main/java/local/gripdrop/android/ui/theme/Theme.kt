@@ -12,11 +12,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-val LocalGripDropTokens = staticCompositionLocalOf { GlacierTokens }
+val LocalGripDropTokens = staticCompositionLocalOf { GraphiteTokens }
 
 @Composable
 fun GripDropTheme(
-    themePreset: GripDropThemePreset = GripDropThemePreset.GLACIER,
+    themePreset: GripDropThemePreset = GripDropThemePreset.GRAPHITE,
     content: @Composable () -> Unit
 ) {
     val activeTokens = remember(themePreset) { tokensForPreset(themePreset) }

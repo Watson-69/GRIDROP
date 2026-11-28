@@ -577,10 +577,11 @@ fun GlassFolderCards(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(tokens.controlRadius))
-                        .background(tokens.ctaBg)
+                        .background(tokens.accent.copy(alpha = 0.16f))
+                        .border(BorderStroke(1.dp, tokens.accent.copy(alpha = 0.45f)), RoundedCornerShape(tokens.controlRadius))
                         .semantics { contentDescription = "Add file to tray via system picker" }
                 ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = tokens.ctaFg)
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = tokens.fg)
                 }
             }
         }

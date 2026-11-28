@@ -3,8 +3,10 @@ namespace GripDrop.Wpf;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using GripDrop.Core.Gesture;
@@ -64,7 +66,8 @@ public partial class MainWindow : Window
         StartDiscovery();
         _ = RefreshHistoryAsync();
         UpdateActiveNavHighlight("Desk");
-        ApplyTheme("Glacier");
+        ApplyTheme("Graphite");
+        SourceInitialized += (_, _) => ApplyWindowTitleBarColor(_activeThemeSurfaceHex, _activeThemeFgHex);
 
         Closing += (_, _) =>
         {
@@ -222,6 +225,32 @@ public partial class MainWindow : Window
         }
     }
 
+    private string _activeThemeSurfaceHex = "#1E2128";
+    private string _activeThemeFgHex = "#E4E7EC";
+
+    [DllImport("dwmapi.dll", PreserveSig = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+    private void ApplyWindowTitleBarColor(string surfaceHex, string fgHex)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            int darkMode = 1;
+            _ = DwmSetWindowAttribute(hwnd, 20, ref darkMode, sizeof(int));
+
+            var sc = (Color)ColorConverter.ConvertFromString(surfaceHex);
+            int captionColorRef = sc.R | (sc.G << 8) | (sc.B << 16);
+            _ = DwmSetWindowAttribute(hwnd, 35, ref captionColorRef, sizeof(int));
+
+            var fc = (Color)ColorConverter.ConvertFromString(fgHex);
+            int textColorRef = fc.R | (fc.G << 8) | (fc.B << 16);
+            _ = DwmSetWindowAttribute(hwnd, 36, ref textColorRef, sizeof(int));
+        }
+        catch { }
+    }
+
     private void OnThemeDotClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not Button b || b.Tag is not string themeKey) return;
@@ -235,79 +264,88 @@ public partial class MainWindow : Window
         var res = Application.Current.Resources;
         switch (themeKey)
         {
-            case "Aurora":
-                res["GlassBgBrush"] = BrushOf("#FF070B12");
-                res["GlassSurfaceBrush"] = BrushOf("#FF0D1420");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF142033");
-                res["GlassBorderBrush"] = BrushOf("#FF23364F");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF2DD4BF");
-                res["GlassAccentTextBrush"] = BrushOf("#FF2DD4BF");
-                res["GlassAccentIndigoBrush"] = BrushOf("#FFA78BFA");
-                res["GlassOnAccentBrush"] = BrushOf("#FF041A18");
-                res["GlassPrimaryCtaBrush"] = BrushOf("#FFE6FFFA");
-                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF041A18");
-                res["GlassRuleBrush"] = BrushOf("#FF2D4463");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FFF0FDF9");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FF9EC7D1");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FF72A3B0");
-                res["GlassSuccessBrush"] = BrushOf("#FF34D399");
+            case "Mist":
+                _activeThemeSurfaceHex = "#1F262D";
+                _activeThemeFgHex = "#E4E7EC";
+                res["GlassBgBrush"] = BrushOf("#FF171C21");
+                res["GlassSurfaceBrush"] = BrushOf("#FF1F262D");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF273038");
+                res["GlassBorderBrush"] = BrushOf("#FF333E4A");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF88C0D0");
+                res["GlassAccentTextBrush"] = BrushOf("#FF88C0D0");
+                res["GlassAccentIndigoBrush"] = BrushOf("#FF6EA5B8");
+                res["GlassOnAccentBrush"] = BrushOf("#FF141B20");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFD7E1E6");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF171C21");
+                res["GlassRuleBrush"] = BrushOf("#FF3E4B59");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFE4E7EC");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF9AA1AE");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF8592A0");
+                res["GlassSuccessBrush"] = BrushOf("#FF7EC2A4");
                 break;
 
-            case "Ember":
-                res["GlassBgBrush"] = BrushOf("#FF0E090A");
-                res["GlassSurfaceBrush"] = BrushOf("#FF181012");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF24171A");
-                res["GlassBorderBrush"] = BrushOf("#FF3D262B");
-                res["GlassAccentCyanBrush"] = BrushOf("#FFFB923C");
-                res["GlassAccentTextBrush"] = BrushOf("#FFFB923C");
-                res["GlassAccentIndigoBrush"] = BrushOf("#FFF43F5E");
-                res["GlassOnAccentBrush"] = BrushOf("#FF1E0B04");
-                res["GlassPrimaryCtaBrush"] = BrushOf("#FFFFF1E6");
-                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF1A0B08");
-                res["GlassRuleBrush"] = BrushOf("#FF523137");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FFFAF5F0");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FFD4B8B0");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FFAA877E");
-                res["GlassSuccessBrush"] = BrushOf("#FF4ADE80");
+            case "Sandstone":
+                _activeThemeSurfaceHex = "#25211E";
+                _activeThemeFgHex = "#E4E7EC";
+                res["GlassBgBrush"] = BrushOf("#FF1C1917");
+                res["GlassSurfaceBrush"] = BrushOf("#FF25211E");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF2E2925");
+                res["GlassBorderBrush"] = BrushOf("#FF3D3631");
+                res["GlassAccentCyanBrush"] = BrushOf("#FFE0A96D");
+                res["GlassAccentTextBrush"] = BrushOf("#FFE0A96D");
+                res["GlassAccentIndigoBrush"] = BrushOf("#FFC68E55");
+                res["GlassOnAccentBrush"] = BrushOf("#FF1F1711");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFE0D9D0");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF1C1917");
+                res["GlassRuleBrush"] = BrushOf("#FF4A413B");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFE4E7EC");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF9AA1AE");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF948B82");
+                res["GlassSuccessBrush"] = BrushOf("#FF88BF96");
                 break;
 
-            case "Verdant":
-                res["GlassBgBrush"] = BrushOf("#FF060D09");
-                res["GlassSurfaceBrush"] = BrushOf("#FF0C1711");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF13241B");
-                res["GlassBorderBrush"] = BrushOf("#FF213D2E");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF34D399");
-                res["GlassAccentTextBrush"] = BrushOf("#FF34D399");
-                res["GlassAccentIndigoBrush"] = BrushOf("#FF10B981");
-                res["GlassOnAccentBrush"] = BrushOf("#FF031A10");
-                res["GlassPrimaryCtaBrush"] = BrushOf("#FFE6FAF0");
-                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF04170E");
-                res["GlassRuleBrush"] = BrushOf("#FF2B4F3B");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FFEFFAF3");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FF9FCAB2");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FF75A68A");
-                res["GlassSuccessBrush"] = BrushOf("#FF4ADE80");
+            case "Sage":
+                _activeThemeSurfaceHex = "#1E2521";
+                _activeThemeFgHex = "#E4E7EC";
+                res["GlassBgBrush"] = BrushOf("#FF161B18");
+                res["GlassSurfaceBrush"] = BrushOf("#FF1E2521");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF262F2A");
+                res["GlassBorderBrush"] = BrushOf("#FF323E37");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF94BFA7");
+                res["GlassAccentTextBrush"] = BrushOf("#FF94BFA7");
+                res["GlassAccentIndigoBrush"] = BrushOf("#FF7AA38C");
+                res["GlassOnAccentBrush"] = BrushOf("#FF141C17");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFD7E2DC");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF161B18");
+                res["GlassRuleBrush"] = BrushOf("#FF3D4B43");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFE4E7EC");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF9AA1AE");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF84938B");
+                res["GlassSuccessBrush"] = BrushOf("#FF94BFA7");
                 break;
 
-            default: // Glacier Midnight (default)
-                themeKey = "Glacier";
-                res["GlassBgBrush"] = BrushOf("#FF080C14");
-                res["GlassSurfaceBrush"] = BrushOf("#FF0F1624");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF172236");
-                res["GlassBorderBrush"] = BrushOf("#FF263654");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF38BDF8");
-                res["GlassAccentTextBrush"] = BrushOf("#FF38BDF8");
-                res["GlassAccentIndigoBrush"] = BrushOf("#FF60A5FA");
-                res["GlassOnAccentBrush"] = BrushOf("#FF061322");
-                res["GlassPrimaryCtaBrush"] = BrushOf("#FFE8F2FF");
-                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF07111F");
-                res["GlassRuleBrush"] = BrushOf("#FF2E4369");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FFF2F6FC");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FF9FB3CE");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FF7991B4");
-                res["GlassSuccessBrush"] = BrushOf("#FF34D399");
+            default: // Graphite (default matte theme)
+                themeKey = "Graphite";
+                _activeThemeSurfaceHex = "#1E2128";
+                _activeThemeFgHex = "#E4E7EC";
+                res["GlassBgBrush"] = BrushOf("#FF16181D");
+                res["GlassSurfaceBrush"] = BrushOf("#FF1E2128");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF262A33");
+                res["GlassBorderBrush"] = BrushOf("#FF323744");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF8AB4F8");
+                res["GlassAccentTextBrush"] = BrushOf("#FF8AB4F8");
+                res["GlassAccentIndigoBrush"] = BrushOf("#FF7197D9");
+                res["GlassOnAccentBrush"] = BrushOf("#FF141820");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFD8DEE8");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF16181D");
+                res["GlassRuleBrush"] = BrushOf("#FF3B4150");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFE4E7EC");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF9AA1AE");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF848C9B");
+                res["GlassSuccessBrush"] = BrushOf("#FF7BC49D");
                 break;
         }
+        ApplyWindowTitleBarColor(_activeThemeSurfaceHex, _activeThemeFgHex);
         DeskTray.SetPreset(themeKey);
         UpdateActiveNavHighlight(_currentView);
         UpdateThemeDotStates(themeKey);
@@ -320,10 +358,10 @@ public partial class MainWindow : Window
         var idleStroke = (Brush)FindResource("GlassBorderBrush");
         (Button btn, string tag)[] dots =
         [
-            (ThemeDotAurora, "Aurora"),
-            (ThemeDotEmber, "Ember"),
-            (ThemeDotGlacier, "Glacier"),
-            (ThemeDotVerdant, "Verdant")
+            (ThemeDotGraphite, "Graphite"),
+            (ThemeDotMist, "Mist"),
+            (ThemeDotSandstone, "Sandstone"),
+            (ThemeDotSage, "Sage")
         ];
         foreach (var (btn, tag) in dots)
         {
@@ -337,7 +375,7 @@ public partial class MainWindow : Window
 
     private void UpdatePresetButtonStates(string activePreset)
     {
-        Button[] btns = [PresetBtnGlacier, PresetBtnAurora, PresetBtnEmber, PresetBtnVerdant];
+        Button[] btns = [PresetBtnGraphite, PresetBtnMist, PresetBtnSandstone, PresetBtnSage];
         var accent = (Brush)FindResource("GlassAccentCyanBrush");
         var onAccent = (Brush)FindResource("GlassOnAccentBrush");
         var surface = (Brush)FindResource("GlassSurfaceBrush");

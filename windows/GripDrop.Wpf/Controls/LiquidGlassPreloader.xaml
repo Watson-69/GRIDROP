@@ -13,8 +13,8 @@
                  IsHitTestVisible="False">
             <Ellipse.Fill>
                 <RadialGradientBrush>
-                    <GradientStop x:Name="GlowCenterStop" Color="#3338BDF8" Offset="0" />
-                    <GradientStop Color="#00080C14" Offset="1" />
+                    <GradientStop x:Name="GlowCenterStop" Color="#268AB4F8" Offset="0" />
+                    <GradientStop Color="#0016181D" Offset="1" />
                 </RadialGradientBrush>
             </Ellipse.Fill>
         </Ellipse>

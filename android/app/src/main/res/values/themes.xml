@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.GripDrop" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="android:windowBackground">#080C14</item>
+        <item name="android:windowBackground">#16181D</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="colorPrimary">#38BDF8</item>
-        <item name="colorPrimaryDark">#0F1624</item>
-        <item name="colorAccent">#38BDF8</item>
+        <item name="colorPrimary">#8AB4F8</item>
+        <item name="colorPrimaryDark">#1E2128</item>
+        <item name="colorAccent">#8AB4F8</item>
     </style>
 </resources>
