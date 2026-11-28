@@ -57,6 +57,23 @@ public partial class GlassFolderCards : UserControl
 
     public IReadOnlyList<DeskFileItem> Files => _files;
 
+    public void SetOpen(bool open)
+    {
+        if (_isOpen == open) return;
+        _isOpen = open;
+        RefreshCards();
+        EnsureRenderLoop();
+    }
+
+    public void SelectFirstIfNone(DeskFileItem? currentSelected)
+    {
+        if (currentSelected != null || _files.Count == 0) return;
+        var item = _files[FindFrontIndex()];
+        _selectedPath = item.FilePath;
+        RefreshCards();
+        FileSelected?.Invoke(item);
+    }
+
     public GlassFolderCards()
     {
         InitializeComponent();

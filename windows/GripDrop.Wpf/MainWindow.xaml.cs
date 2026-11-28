@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _transferCts;
     private bool _isTransferPaused;
     private string? _lastCompletedTransferPath;
+    private GestureState _lastUiGestureState = GestureState.IDLE;
 
     private TaskCompletionSource<bool>? _confirmTapTcs;
     private DispatcherTimer? _ttlTimer;
@@ -799,12 +800,28 @@ public partial class MainWindow : Window
     // FILE TRANSFER (SEND & RECEIVE)
     // =========================================================================
 
-    private async void OnSendSelectedClicked(object sender, RoutedEventArgs e)
+    private void OnSendSelectedClicked(object sender, RoutedEventArgs e)
+        => _ = SendSelectedFileAsync(fromGesture: false);
+
+    private async Task SendSelectedFileAsync(bool fromGesture = false)
     {
-        if (_selectedDeskFile == null) return;
+        if (_activeSender != null) return;
+        if (_selectedDeskFile == null)
+        {
+            if (!fromGesture) MessageBox.Show("Select or drop a file on the Desk first.", "GripDrop", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         if (_activeConnection == null || !_activeConnection.IsConnected)
         {
-            MessageBox.Show("Pair with a peer in Host or Join tab first.", "GripDrop", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (fromGesture)
+            {
+                SidecarNoticeText.Text = "Gesture Drop triggered, but no peer is connected. Pair in Host or Join tab first.";
+                SidecarNoticeBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                MessageBox.Show("Pair with a peer in Host or Join tab first.", "GripDrop", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
             return;
         }
 
@@ -842,6 +859,7 @@ public partial class MainWindow : Window
         try
         {
             string sha = await senderEngine.SendAsync(0, _transferCts.Token);
+            _gestureMachine.OnTransferComplete(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             await _historyRepo.UpsertAsync(record with { Status = "done", Pct = 100.0, Sha256 = sha });
             await RefreshHistoryAsync();
             ShowTransferCompletedState(isSend: true, senderEngine.FileName, senderEngine.FileSize, _selectedDeskFile.FilePath);
@@ -1192,8 +1210,37 @@ public partial class MainWindow : Window
 
     private void UpdateGestureDebugUi(GestureState state, LandmarkPoint anchor)
     {
-        GestureStateText.Text = $"GESTURE DEBUG: {state}";
+        GestureStateText.Text = $"GESTURE: {state}";
         GestureAnchorText.Text = $"Anchor (LERP 0.25): x={anchor.X:F2}, y={anchor.Y:F2}";
+        GestureGuideHintText.Text = state switch
+        {
+            GestureState.IDLE => "Step 1: Hold OPEN PALM facing webcam (0.4s) to fan out Desk pocket",
+            GestureState.TRAY_OPEN => "Step 2: Close FIST to grab a staged file card",
+            GestureState.HOLDING => "Step 3: Lift closed FIST into top half of frame to arm drop",
+            GestureState.ARMED => "Step 4: ARMED — OPEN PALM now to launch transfer!",
+            GestureState.SENDING => "Hand drop triggered — sending file to paired peer...",
+            GestureState.DONE => "Drop complete!",
+            _ => ""
+        };
+
+        if (state == GestureState.TRAY_OPEN)
+        {
+            DeskTray.SetOpen(true);
+        }
+        if (state == GestureState.HOLDING)
+        {
+            DeskTray.SelectFirstIfNone(_selectedDeskFile);
+        }
+        if (state == GestureState.SENDING && _lastUiGestureState != GestureState.SENDING)
+        {
+            _lastUiGestureState = state;
+            _ = SendSelectedFileAsync(fromGesture: true);
+        }
+        else
+        {
+            _lastUiGestureState = state;
+        }
+
         var lines = _gestureMachine.GetTransitions()
             .Select(t => $"{t.From} -> {t.To} @ {t.Ts}ms (frames={t.Frames})")
             .Concat(_gestureMachine.GetMisTriggers().Select(m => $"[MIS-TRIGGER] {m.Candidate} ({m.MatchedFrames}/{m.Required}) @ {m.Ts}ms"))

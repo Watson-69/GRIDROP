@@ -32,11 +32,60 @@ public sealed class SidecarWebSocketClient : IDisposable
         _sink = sink;
     }
 
+    public static string ResolvePythonExecutable(string scriptPath, string? preferred = null)
+    {
+        if (!string.IsNullOrWhiteSpace(preferred))
+            return preferred;
+
+        string? scriptDir = Path.GetDirectoryName(scriptPath);
+        string[] candidates =
+        [
+            scriptDir != null ? Path.Combine(scriptDir, ".venv", "Scripts", "python.exe") : "",
+            @"C:\Program Files\Python313\python.exe",
+            @"C:\Python313\python.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python", "Python313", "python.exe"),
+            @"C:\Program Files\Python312\python.exe",
+            @"C:\Python312\python.exe",
+            @"C:\Program Files\Python311\python.exe",
+            @"C:\Python311\python.exe",
+        ];
+
+        foreach (string c in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(c) && File.Exists(c) && HasVisionPackages(c))
+                return c;
+        }
+        return string.IsNullOrWhiteSpace(preferred) ? "python" : preferred;
+    }
+
+    private static bool HasVisionPackages(string pythonExe)
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo
+            {
+                FileName = pythonExe,
+                Arguments = "-c \"import cv2, mediapipe, websockets\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            if (p == null) return false;
+            p.WaitForExit(3000);
+            return p.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public async Task StartWithProcessAsync(
         string scriptPath,
         int port = DefaultPort,
         string? extraArgs = null,
-        string pythonExe = "python",
+        string? pythonExe = null,
         CancellationToken ct = default)
     {
         Stop();
@@ -47,12 +96,16 @@ public sealed class SidecarWebSocketClient : IDisposable
             return;
         }
 
+        string resolvedPython = string.IsNullOrWhiteSpace(extraArgs)
+            ? ResolvePythonExecutable(scriptPath, pythonExe)
+            : (string.IsNullOrWhiteSpace(pythonExe) ? "python" : pythonExe);
+
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var args = $"\"{scriptPath}\" --port {port}" + (string.IsNullOrWhiteSpace(extraArgs) ? "" : $" {extraArgs}");
 
         var psi = new ProcessStartInfo
         {
-            FileName = pythonExe,
+            FileName = resolvedPython,
             Arguments = args,
             UseShellExecute = false,
             CreateNoWindow = true,

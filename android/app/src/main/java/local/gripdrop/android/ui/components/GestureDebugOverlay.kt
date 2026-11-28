@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -25,11 +25,11 @@ import local.gripdrop.android.gesture.GestureState
 import local.gripdrop.android.gesture.LandmarkPoint
 import local.gripdrop.android.gesture.MisTriggerLog
 import local.gripdrop.android.gesture.TransitionLog
-import local.gripdrop.android.ui.theme.*
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
- * Debug view logging every gesture state transition {from, to, ts, frames}
- * and mis-triggers separately per spec/gestures.md, plus 30s log replay trigger.
+ * Live Hand Gesture HUD & Debug Panel synchronized to the active matte theme tokens:
+ * Shows active gesture step instruction, tracked anchor, transition audit log, and 30s replay.
  */
 @Composable
 fun GestureDebugOverlay(
@@ -41,14 +41,25 @@ fun GestureDebugOverlay(
     onReplay30sLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tokens = LocalGripDropTokens.current
+
+    val nextStepCue = when (currentState) {
+        GestureState.IDLE -> "Step 1: Hold OPEN PALM toward front camera (~0.4s) to fan open tray"
+        GestureState.TRAY_OPEN -> "Step 2: Close hand into a FIST to grab the front file card"
+        GestureState.HOLDING -> "Step 3: Lift closed FIST into top half of frame to arm drop"
+        GestureState.ARMED -> "Step 4: ARMED — OPEN PALM now to drop & send!"
+        GestureState.SENDING -> "Hand drop triggered — sending file to paired peer..."
+        GestureState.DONE -> "Transfer complete!"
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(GlassSurface)
-            .border(BorderStroke(1.dp, GlassBorder), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(tokens.cardRadius))
+            .background(tokens.surface)
+            .border(BorderStroke(1.dp, if (currentState == GestureState.ARMED) tokens.accent else tokens.border), RoundedCornerShape(tokens.cardRadius))
             .padding(14.dp)
-            .semantics { contentDescription = "Gesture engine debug panel, state is $currentState" }
+            .semantics { contentDescription = "Gesture engine panel, state is $currentState" }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -58,16 +69,16 @@ fun GestureDebugOverlay(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.BugReport,
+                        imageVector = Icons.Default.PanTool,
                         contentDescription = null,
-                        tint = GlassAccentCyan,
-                        modifier = Modifier.size(18.dp)
+                        tint = tokens.accent,
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "GESTURE DEBUG: ${currentState.name}",
-                        color = GlassAccentCyan,
-                        fontSize = 12.sp,
+                        text = "HAND GESTURE • ${currentState.name}",
+                        color = tokens.accent,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )
@@ -78,15 +89,25 @@ fun GestureDebugOverlay(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     modifier = Modifier.semantics { contentDescription = "Replay 30 second recorded gesture log" }
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = GlassAccentCyan, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Replay 30s", color = GlassAccentCyan, fontSize = 11.sp)
+                    Text("Replay 30s", color = tokens.accent, fontSize = 11.sp)
                 }
             }
 
             Text(
+                text = nextStepCue,
+                color = tokens.fg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 16.sp
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
                 text = "Anchor (LERP 0.25): x=${String.format("%.2f", smoothedAnchor.x)}, y=${String.format("%.2f", smoothedAnchor.y)}",
-                color = GlassTextSecondary,
+                color = tokens.fgSecondary,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace
             )
@@ -95,7 +116,7 @@ fun GestureDebugOverlay(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = pipelineNotice,
-                    color = GlassWarning,
+                    color = tokens.warning,
                     fontSize = 11.sp
                 )
             }
@@ -104,9 +125,10 @@ fun GestureDebugOverlay(
 
             Text(
                 text = "Transitions (${transitions.size}) • Mis-triggers (${misTriggers.size})",
-                color = GlassTextTertiary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
+                color = tokens.fgTertiary,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace
             )
 
             if (transitions.isNotEmpty()) {
@@ -114,12 +136,12 @@ fun GestureDebugOverlay(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 110.dp)
+                        .heightIn(max = 100.dp)
                 ) {
                     items(transitions.reversed()) { t ->
                         Text(
                             text = "${t.from} -> ${t.to} @ ${t.ts}ms (frames=${t.frames})",
-                            color = GlassSuccess,
+                            color = tokens.success,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace
                         )
@@ -127,7 +149,7 @@ fun GestureDebugOverlay(
                     items(misTriggers.reversed()) { m ->
                         Text(
                             text = "[MIS-TRIGGER] ${m.candidate} (${m.matchedFrames}/${m.required}) @ ${m.ts}ms",
-                            color = GlassWarning,
+                            color = tokens.warning,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace
                         )

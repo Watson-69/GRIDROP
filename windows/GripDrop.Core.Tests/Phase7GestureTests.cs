@@ -261,7 +261,31 @@ public sealed class Phase7GestureTests
     }
 
     [Fact]
-    public async Task Edge03_LiveModeMissingWebcamOrDepsTriggersFallbackNotice()
+    public async Task Edge03_LiveModeStartsWhenVisionAvailableOrTriggersFallbackNotice()
+    {
+        string script = Path.Combine(FindRepoRoot(), "windows", "GestureSidecar", "sidecar.py");
+        int port = GetFreePort();
+        var sm = new GestureStateMachine();
+        using var client = new SidecarWebSocketClient(sm);
+        string? notice = null;
+        var noticeTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.SidecarCrashed += m =>
+        {
+            notice = m;
+            noticeTcs.TrySetResult(m);
+        };
+
+        await client.StartWithProcessAsync(script, port);
+        // Either webcam+MediaPipe live mode connected cleanly, or missing webcam triggered fallback notice
+        if (!client.IsRunning && notice == null)
+        {
+            await Task.WhenAny(noticeTcs.Task, Task.Delay(2000));
+        }
+        Assert.True(client.IsRunning || !string.IsNullOrEmpty(notice));
+    }
+
+    [Fact]
+    public async Task Edge03b_MissingVisionInterpreterTriggersFallbackNotice()
     {
         string script = Path.Combine(FindRepoRoot(), "windows", "GestureSidecar", "sidecar.py");
         int port = GetFreePort();
@@ -270,9 +294,9 @@ public sealed class Phase7GestureTests
         string? notice = null;
         client.SidecarCrashed += m => notice = m;
 
-        await client.StartWithProcessAsync(script, port);
-        // Should cleanly report fallback notice without crashing
+        await client.StartWithProcessAsync(script, port, pythonExe: "nonexistent-python-interpreter");
         Assert.NotNull(notice);
+        Assert.Contains("fallback", notice, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

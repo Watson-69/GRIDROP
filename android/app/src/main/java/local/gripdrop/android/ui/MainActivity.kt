@@ -204,6 +204,7 @@ class MainActivity : ComponentActivity() {
         // Gesture Engine State (Phase 6)
         val gestureMachine = remember { GestureStateMachine() }
         var gestureState by remember { mutableStateOf(GestureState.IDLE) }
+        var lastDispatchedGestureState by remember { mutableStateOf(GestureState.IDLE) }
         var smoothedAnchor by remember { mutableStateOf(LandmarkPoint(0.5f, 0.7f, 0f)) }
         var gestureTransitions by remember { mutableStateOf<List<TransitionLog>>(emptyList()) }
         var gestureMisTriggers by remember { mutableStateOf<List<MisTriggerLog>>(emptyList()) }
@@ -237,6 +238,63 @@ class MainActivity : ComponentActivity() {
                 onComplete = { showPreloader = false }
             )
             return
+        }
+
+        val triggerSendFile: (TrayFile, SocketConnection) -> Unit = { file, conn ->
+            if (!isTransferActive) {
+                currentTab = AppTab.TRANSFER
+                isTransferActive = true
+                lastCompletedTransfer = null
+                activeErrorCode = null
+                activeErrorDetail = null
+                transferFileName = file.name
+                transferDirection = "Sending"
+                transferPercent = 0.0
+                transferBytesDone = 0L
+                transferBytesTotal = file.sizeBytes
+                transferBytesPerSec = 0L
+
+                try { TransferForegroundService.startService(this@MainActivity, "Sending ${file.name}") } catch (_: Exception) {}
+
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val startedAtMs = System.currentTimeMillis()
+                    try {
+                        val completed = transferManager.sendFile(
+                            connection = conn,
+                            uri = Uri.parse(file.uriString),
+                            peerName = pairedPeerName ?: "Peer",
+                            onProgress = { pct ->
+                                val done = (file.sizeBytes * (pct / 100.0)).toLong()
+                                val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
+                                val speed = (done / elapsedSec).toLong()
+                                runOnUiThread {
+                                    transferPercent = pct
+                                    transferBytesDone = done
+                                    transferBytesPerSec = speed
+                                    if (pct >= 100.0) isTransferActive = false
+                                }
+                            }
+                        )
+                        gestureMachine.onTransferComplete(System.currentTimeMillis())
+                        withContext(Dispatchers.Main) {
+                            lastCompletedTransfer = completed
+                            isTransferActive = false
+                            transferPercent = 100.0
+                            transferBytesDone = completed.size
+                            transferBytesTotal = completed.size
+                            gestureState = gestureMachine.state
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            isTransferActive = false
+                            activeErrorCode = "TRANSFER_ERROR"
+                            activeErrorDetail = "${e.javaClass.simpleName}: ${e.message ?: "Stream interrupted"}"
+                        }
+                    } finally {
+                        try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
+                    }
+                }
+            }
         }
 
         Scaffold(
@@ -433,56 +491,7 @@ class MainActivity : ComponentActivity() {
                                 val file = selectedTrayFile
                                 val conn = activeConn
                                 if (file != null && conn != null) {
-                                    currentTab = AppTab.TRANSFER
-                                    isTransferActive = true
-                                    lastCompletedTransfer = null
-                                    activeErrorCode = null
-                                    activeErrorDetail = null
-                                    transferFileName = file.name
-                                    transferDirection = "Sending"
-                                    transferPercent = 0.0
-                                    transferBytesDone = 0L
-                                    transferBytesTotal = file.sizeBytes
-                                    transferBytesPerSec = 0L
-
-                                    try { TransferForegroundService.startService(this@MainActivity, "Sending ${file.name}") } catch (_: Exception) {}
-
-                                    lifecycleScope.launch(Dispatchers.IO) {
-                                        val startedAtMs = System.currentTimeMillis()
-                                        try {
-                                            val completed = transferManager.sendFile(
-                                                connection = conn,
-                                                uri = Uri.parse(file.uriString),
-                                                peerName = pairedPeerName ?: "Peer",
-                                                onProgress = { pct ->
-                                                    val done = (file.sizeBytes * (pct / 100.0)).toLong()
-                                                    val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
-                                                    val speed = (done / elapsedSec).toLong()
-                                                    runOnUiThread {
-                                                        transferPercent = pct
-                                                        transferBytesDone = done
-                                                        transferBytesPerSec = speed
-                                                        if (pct >= 100.0) isTransferActive = false
-                                                    }
-                                                }
-                                            )
-                                            withContext(Dispatchers.Main) {
-                                                lastCompletedTransfer = completed
-                                                isTransferActive = false
-                                                transferPercent = 100.0
-                                                transferBytesDone = completed.size
-                                                transferBytesTotal = completed.size
-                                            }
-                                        } catch (e: Exception) {
-                                            withContext(Dispatchers.Main) {
-                                                isTransferActive = false
-                                                activeErrorCode = "TRANSFER_ERROR"
-                                                activeErrorDetail = "${e.javaClass.simpleName}: ${e.message ?: "Stream interrupted"}"
-                                            }
-                                        } finally {
-                                            try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
-                                        }
-                                    }
+                                    triggerSendFile(file, conn)
                                 }
                             },
                             gestureEnabled = gestureEnabled,
@@ -863,6 +872,7 @@ class MainActivity : ComponentActivity() {
                                 if (enabled) {
                                     val startPipeline: () -> Unit = {
                                         cameraPipeline?.stop()
+                                        gesturePipelineNotice = null
                                         val pipe = CameraGesturePipeline(
                                             context = this@MainActivity,
                                             stateMachine = gestureMachine,
@@ -875,6 +885,22 @@ class MainActivity : ComponentActivity() {
                                                     if (newState == GestureState.TRAY_OPEN) isTrayOpen = true
                                                     if (newState == GestureState.HOLDING && selectedTrayFile == null && trayFiles.isNotEmpty()) {
                                                         selectedTrayFile = trayFiles.first()
+                                                    }
+                                                    if (newState == GestureState.SENDING && lastDispatchedGestureState != GestureState.SENDING) {
+                                                        lastDispatchedGestureState = GestureState.SENDING
+                                                        val file = selectedTrayFile ?: trayFiles.firstOrNull()
+                                                        val conn = activeConn
+                                                        when {
+                                                            file == null -> gesturePipelineNotice = "Add a file on Desk first before gesture drop"
+                                                            conn == null -> gesturePipelineNotice = "Pair with a peer in Host or Join tab first"
+                                                            else -> {
+                                                                selectedTrayFile = file
+                                                                gesturePipelineNotice = null
+                                                                triggerSendFile(file, conn)
+                                                            }
+                                                        }
+                                                    } else if (newState != GestureState.SENDING) {
+                                                        lastDispatchedGestureState = newState
                                                     }
                                                 }
                                             },

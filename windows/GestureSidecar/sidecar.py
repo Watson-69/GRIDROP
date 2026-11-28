@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
 GripDrop Windows Gesture Sidecar
-Captures local webcam frames via OpenCV + MediaPipe Hands and streams ONLY
+Captures local webcam frames via OpenCV + MediaPipe HandLandmarker and streams ONLY
 21-landmark coordinates over a localhost WebSocket (127.0.0.1).
 Raw camera pixels NEVER touch disk, logs, or network sockets (Rule 1).
+Supports both MediaPipe Tasks API (mediapipe >= 0.10.14 / 1.x) and legacy mp.solutions.
 Also supports --replay <fixture.json> for deterministic camera-free verification.
 """
 
@@ -28,6 +29,16 @@ def make_landmark_frame(timestamp_ms: int, handedness: str, landmarks: list[dict
         "handedness": handedness,
         "landmarks": landmarks,
     })
+
+
+def find_task_model() -> Path:
+    local = Path(__file__).with_name("hand_landmarker.task")
+    if local.exists():
+        return local
+    android_fallback = Path(__file__).resolve().parents[2] / "android" / "app" / "src" / "main" / "assets" / "hand_landmarker.task"
+    if android_fallback.exists():
+        return android_fallback
+    return local
 
 
 async def stream_replay(websocket, replay_path: Path, interval_ms: float, crash_after: int | None):
@@ -60,10 +71,85 @@ async def stream_replay(websocket, replay_path: Path, interval_ms: float, crash_
     await websocket.send(json.dumps({"event": "replay_finished"}))
 
 
+class _HandsAdapter:
+    """Uniform wrapper around MediaPipe Tasks HandLandmarker (1.x+) or legacy mp.solutions.hands."""
+
+    def __init__(self):
+        import mediapipe as mp
+
+        self._mode = None
+        self._landmarker = None
+        self._legacy_hands = None
+
+        try:
+            from mediapipe.tasks import python as mp_python
+            from mediapipe.tasks.python import vision as mp_vision
+
+            model_path = find_task_model()
+            if not model_path.exists():
+                raise FileNotFoundError(f"Missing MediaPipe hand model at {model_path}")
+
+            options = mp_vision.HandLandmarkerOptions(
+                base_options=mp_python.BaseOptions(model_asset_path=str(model_path)),
+                running_mode=mp_vision.RunningMode.VIDEO,
+                num_hands=1,
+                min_hand_detection_confidence=0.55,
+                min_hand_presence_confidence=0.55,
+                min_tracking_confidence=0.5,
+            )
+            self._landmarker = mp_vision.HandLandmarker.create_from_options(options)
+            self._mp = mp
+            self._mode = "tasks"
+        except ImportError:
+            if hasattr(mp, "solutions") and hasattr(mp.solutions, "hands"):
+                self._legacy_hands = mp.solutions.hands.Hands(
+                    static_image_mode=False,
+                    max_num_hands=1,
+                    min_detection_confidence=0.6,
+                    min_tracking_confidence=0.5,
+                )
+                self._mode = "legacy"
+            else:
+                raise RuntimeError(f"Unsupported mediapipe build ({getattr(mp, '__version__', 'unknown')})")
+
+    def detect(self, rgb_frame, timestamp_ms: int) -> tuple[str, list[dict]]:
+        if self._mode == "tasks":
+            mp_image = self._mp.Image(image_format=self._mp.ImageFormat.SRGB, data=rgb_frame)
+            result = self._landmarker.detect_for_video(mp_image, timestamp_ms)
+            if result.hand_landmarks:
+                lms = [
+                    {"x": float(lm.x), "y": float(lm.y), "z": float(lm.z)}
+                    for lm in result.hand_landmarks[0]
+                ]
+                handedness = "Right"
+                if result.handedness and result.handedness[0]:
+                    handedness = result.handedness[0][0].category_name or "Right"
+                return handedness, lms
+            return "Right", []
+
+        result = self._legacy_hands.process(rgb_frame)
+        if result.multi_hand_landmarks:
+            lms = [
+                {"x": float(lm.x), "y": float(lm.y), "z": float(lm.z)}
+                for lm in result.multi_hand_landmarks[0].landmark
+            ]
+            handedness = "Right"
+            if result.multi_handedness:
+                handedness = result.multi_handedness[0].classification[0].label
+            return handedness, lms
+        return "Right", []
+
+    def close(self):
+        if self._landmarker is not None:
+            self._landmarker.close()
+        if self._legacy_hands is not None:
+            self._legacy_hands.close()
+
+
 async def stream_webcam(websocket, fps: int, crash_after: int | None):
     try:
         import cv2
-        import mediapipe as mp
+        import mediapipe  # noqa: F401
     except ImportError as exc:
         print(f"Vision dependency unavailable ({exc}); use button/drag-drop fallback.", file=sys.stderr, flush=True)
         sys.exit(2)
@@ -73,16 +159,10 @@ async def stream_webcam(websocket, fps: int, crash_after: int | None):
         print("Webcam not available; use button/drag-drop fallback.", file=sys.stderr, flush=True)
         sys.exit(3)
 
-    mp_hands = mp.solutions.hands
-    hands = mp_hands.Hands(
-        static_image_mode=False,
-        max_num_hands=1,
-        min_detection_confidence=0.6,
-        min_tracking_confidence=0.5,
-    )
-
+    adapter = _HandsAdapter()
     frame_delay = 1.0 / max(1, fps)
     count = 0
+    last_ts = 0
     try:
         while True:
             if crash_after is not None and count >= crash_after:
@@ -97,36 +177,34 @@ async def stream_webcam(websocket, fps: int, crash_after: int | None):
             # Mirror horizontally & convert BGR -> RGB strictly in RAM
             flipped = cv2.flip(bgr_frame, 1)
             rgb = cv2.cvtColor(flipped, cv2.COLOR_BGR2RGB)
-            result = hands.process(rgb)
 
             ts = int(time.time() * 1000)
-            landmarks = []
-            handedness = "Right"
+            if ts <= last_ts:
+                ts = last_ts + 1
+            last_ts = ts
 
-            if result.multi_hand_landmarks:
-                hand_lm = result.multi_hand_landmarks[0]
-                landmarks = [
-                    {"x": float(lm.x), "y": float(lm.y), "z": float(lm.z)}
-                    for lm in hand_lm.landmark
-                ]
-                if result.multi_handedness:
-                    handedness = result.multi_handedness[0].classification[0].label
-
+            handedness, landmarks = adapter.detect(rgb, ts)
             await websocket.send(make_landmark_frame(ts, handedness, landmarks))
             count += 1
             await asyncio.sleep(frame_delay)
     finally:
-        hands.close()
+        adapter.close()
         cap.release()
 
 
 async def run_server(port: int, replay: Path | None, interval_ms: float, fps: int, crash_after: int | None):
     if replay is None:
-        # Fail fast before opening WS if cv2/mediapipe missing so WPF gets instant notice
         try:
             import cv2  # noqa: F401
             import mediapipe  # noqa: F401
-        except ImportError as exc:
+            try:
+                from mediapipe.tasks.python import vision as _mp_vision  # noqa: F401
+                if not find_task_model().exists():
+                    raise FileNotFoundError("Missing hand_landmarker.task for MediaPipe Tasks")
+            except ImportError:
+                if not hasattr(mediapipe, "solutions"):
+                    raise
+        except Exception as exc:
             print(f"Webcam/MediaPipe unavailable ({exc})", file=sys.stderr, flush=True)
             sys.exit(2)
 
@@ -141,7 +219,7 @@ async def run_server(port: int, replay: Path | None, interval_ms: float, fps: in
 
     async with websockets.serve(handler, "127.0.0.1", port):
         print(f"SIDECAR_READY ws://127.0.0.1:{port}", flush=True)
-        await asyncio.Future()  # run until killed
+        await asyncio.Future()
 
 
 def main():
