@@ -1498,9 +1498,14 @@ public partial class MainWindow : Window
             GestureHeaderDot.Fill = (Brush)FindResource("GlassTextTertiaryBrush");
         });
 
-        string scriptPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GestureSidecar", "sidecar.py"));
-        if (!File.Exists(scriptPath))
-            scriptPath = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "windows", "GestureSidecar", "sidecar.py"));
+        string[] candidateScripts =
+        [
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "windows", "GestureSidecar", "sidecar.py")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "GestureSidecar", "sidecar.py")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GestureSidecar", "sidecar.py")),
+            Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "windows", "GestureSidecar", "sidecar.py")),
+        ];
+        string scriptPath = candidateScripts.FirstOrDefault(File.Exists) ?? candidateScripts[0];
 
         await _sidecarClient.StartWithProcessAsync(scriptPath);
     }
