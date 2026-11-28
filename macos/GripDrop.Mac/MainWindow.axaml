@@ -1,0 +1,310 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GripDrop.Mac.MainWindow"
+        Title="GRIPDROP® — Direct LAN P2P (macOS)"
+        Width="1060" Height="700"
+        MinWidth="840" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="#16181D">
+    <Grid x:Name="RootGrid" ColumnDefinitions="224,*">
+        <!-- Left Sidebar -->
+        <Border x:Name="SidebarBorder" Grid.Column="0" Background="#1E2128" BorderBrush="#323744" BorderThickness="0,0,1,0" Padding="14,18">
+            <Grid RowDefinitions="Auto,Auto,*,Auto">
+                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,4,16">
+                    <Border Width="26" Height="26" CornerRadius="7" Background="#262A33" BorderBrush="#8AB4F8" BorderThickness="1.5">
+                        <TextBlock Text="◈" Foreground="#8AB4F8" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock x:Name="BrandText" Text="GRIPDROP®" Foreground="#E4E7EC" FontSize="15" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Matte 4-Theme Dot Switcher -->
+                <Border x:Name="ThemeBarBorder" Grid.Row="1" Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,16">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <TextBlock Grid.Column="0" Text="THEME" Foreground="#848C9B" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Spacing="6">
+                            <Button Click="OnThemeClicked" Tag="Graphite" ToolTip.Tip="Graphite" Width="16" Height="16" CornerRadius="8" Background="#8AB4F8" Padding="0" />
+                            <Button Click="OnThemeClicked" Tag="Mist" ToolTip.Tip="Mist" Width="16" Height="16" CornerRadius="8" Background="#88C0D0" Padding="0" />
+                            <Button Click="OnThemeClicked" Tag="Sandstone" ToolTip.Tip="Sandstone" Width="16" Height="16" CornerRadius="8" Background="#E0A96D" Padding="0" />
+                            <Button Click="OnThemeClicked" Tag="Sage" ToolTip.Tip="Sage" Width="16" Height="16" CornerRadius="8" Background="#94BFA7" Padding="0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Nav Buttons -->
+                <StackPanel Grid.Row="2" Spacing="4">
+                    <Button x:Name="NavDeskBtn" Content="◈  Desk" Click="OnNavClick" Tag="Desk" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9" CornerRadius="8" />
+                    <Button x:Name="NavHostBtn" Content="⊕  Host" Click="OnNavClick" Tag="Host" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9" CornerRadius="8" />
+                    <Button x:Name="NavJoinBtn" Content="⇄  Join" Click="OnNavClick" Tag="Join" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9" CornerRadius="8" />
+                    <Button x:Name="NavTransferBtn" Content="↑↓  Transfer" Click="OnNavClick" Tag="Transfer" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9" CornerRadius="8" />
+                    <Button x:Name="NavHistoryBtn" Content="◷  History" Click="OnNavClick" Tag="History" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9" CornerRadius="8" />
+                    <Button x:Name="NavSettingsBtn" Content="⚙  Settings" Click="OnNavClick" Tag="Settings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,9" CornerRadius="8" />
+                </StackPanel>
+
+                <!-- Bottom Peer Chip -->
+                <Border x:Name="PeerChip" Grid.Row="3" Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="10,9">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Ellipse x:Name="PeerDot" Width="8" Height="8" Fill="#848C9B" VerticalAlignment="Center" />
+                        <TextBlock x:Name="PeerStatusLabel" Text="Not Paired" Foreground="#9AA1AE" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Right Workspace -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,*">
+            <StackPanel Grid.Row="0" Margin="28,18,28,0">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock x:Name="HeaderMetaText" Text="01 / DESK STAGE" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="HeaderTitleText" Text="DROP WORKSPACE" Foreground="#E4E7EC" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="UDP 52820 • TCP 52821 • E2E AES-256-GCM" Foreground="#848C9B" FontFamily="Menlo,Consolas,monospace" FontSize="10" VerticalAlignment="Center" />
+                </Grid>
+                <Border x:Name="HeaderRule" Height="3" Background="#3B4150" />
+            </StackPanel>
+
+            <Grid Grid.Row="1" Margin="28,18,28,22">
+                <!-- 1. DESK -->
+                <ScrollViewer x:Name="DeskView">
+                    <Grid ColumnDefinitions="1.3*,18,1*">
+                        <Border Grid.Column="0" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="20">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="GRIPDROP POCKET" Foreground="#E4E7EC" FontSize="18" FontWeight="Bold" />
+                                        <TextBlock x:Name="DeskFileCountText" Text="No files staged yet" Foreground="#9AA1AE" FontSize="12" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="+ Add File" Click="OnAddFileClicked" Background="#D8DEE8" Foreground="#16181D" FontWeight="Bold" Padding="14,8" CornerRadius="8" />
+                                </Grid>
+                                <ListBox x:Name="DeskFilesList" Background="Transparent" BorderThickness="0" MaxHeight="340" SelectionChanged="OnDeskFileSelected">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,3">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding FileName}" Foreground="#E4E7EC" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding FormattedSize}" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="11" Margin="10,0,0,0" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Column="2" Spacing="14">
+                            <Border x:Name="SelectedFilePanel" Background="#1E2128" BorderBrush="#8AB4F8" BorderThickness="1" CornerRadius="12" Padding="18">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="DISPATCH" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                    <TextBlock x:Name="SelectedFileNameText" Text="Select or add a file" Foreground="#E4E7EC" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="SelectedFileMetaText" Text="Ready on macOS" Foreground="#9AA1AE" FontFamily="Menlo,Consolas,monospace" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    <Button Content="Send to Paired Peer →" Click="OnSendSelectedClicked" Background="#D8DEE8" Foreground="#16181D" FontWeight="Bold" Height="42" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="8" />
+                                    <Grid x:Name="DeskQuickPairRow" ColumnDefinitions="*,8,*">
+                                        <Button Grid.Column="0" Content="Pair: 16-Digit Key" Click="OnDeskPairKeyClicked" Height="36" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                        <Button Grid.Column="2" Content="Pair: Common Wi-Fi" Click="OnDeskPairWifiClicked" Height="36" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,12,Auto">
+                                <Border Grid.Row="0" Grid.Column="0" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="14">
+                                    <StackPanel>
+                                        <TextBlock Text="STREAMS" Foreground="#848C9B" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                        <TextBlock Text="04" Foreground="#E4E7EC" FontFamily="Menlo,Consolas,monospace" FontSize="24" FontWeight="Bold" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Row="0" Grid.Column="2" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="14">
+                                    <StackPanel>
+                                        <TextBlock Text="CHUNK" Foreground="#848C9B" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                        <TextBlock Text="512K" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="24" FontWeight="Bold" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Row="2" Grid.Column="0" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="14">
+                                    <StackPanel>
+                                        <TextBlock Text="COMPLETED" Foreground="#848C9B" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                        <TextBlock x:Name="CompletedCountText" Text="0" Foreground="#7BC49D" FontFamily="Menlo,Consolas,monospace" FontSize="24" FontWeight="Bold" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Row="2" Grid.Column="2" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="14">
+                                    <StackPanel>
+                                        <TextBlock Text="TCP PORT" Foreground="#848C9B" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                        <TextBlock Text="52821" Foreground="#E4E7EC" FontFamily="Menlo,Consolas,monospace" FontSize="24" FontWeight="Bold" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- 2. HOST -->
+                <ScrollViewer x:Name="HostView" IsVisible="False">
+                    <Grid ColumnDefinitions="1.15*,18,0.85*">
+                        <Border Grid.Column="0" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="24">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Host Mode" Foreground="#E4E7EC" FontSize="22" FontWeight="Bold" />
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="16-DIGIT PAIRING KEY" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" />
+                                    <TextBlock x:Name="HostTtlText" Grid.Column="1" Text="Code TTL: 10:00" Foreground="#9AA1AE" FontFamily="Menlo,Consolas,monospace" FontSize="11" />
+                                </Grid>
+                                <Grid ColumnDefinitions="*,8,*,8,*,8,*">
+                                    <Border Grid.Column="0" Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="8,14"><TextBlock x:Name="HostCode0" Text="••••" FontFamily="Menlo,Consolas,monospace" FontSize="22" FontWeight="Bold" Foreground="#E4E7EC" HorizontalAlignment="Center" /></Border>
+                                    <Border Grid.Column="2" Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="8,14"><TextBlock x:Name="HostCode1" Text="••••" FontFamily="Menlo,Consolas,monospace" FontSize="22" FontWeight="Bold" Foreground="#E4E7EC" HorizontalAlignment="Center" /></Border>
+                                    <Border Grid.Column="4" Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="8,14"><TextBlock x:Name="HostCode2" Text="••••" FontFamily="Menlo,Consolas,monospace" FontSize="22" FontWeight="Bold" Foreground="#E4E7EC" HorizontalAlignment="Center" /></Border>
+                                    <Border Grid.Column="6" Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="8,14"><TextBlock x:Name="HostCode3" Text="••••" FontFamily="Menlo,Consolas,monospace" FontSize="22" FontWeight="Bold" Foreground="#E4E7EC" HorizontalAlignment="Center" /></Border>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Copy 16-Digit Code" Click="OnCopyHostCodeClicked" />
+                                    <Button Content="Copy QR Link" Click="OnCopyHostLinkClicked" />
+                                </StackPanel>
+                                <CheckBox x:Name="AllowWifiDirectCheckBox" IsChecked="True" IsCheckedChanged="OnAllowWifiDirectChanged" Content="Allow Common Wi-Fi Quick Pair (mutual Confirm-Tap, zero digits)" Foreground="#9AA1AE" />
+                                <TextBlock x:Name="HostStatusText" Text="Host is stopped." Foreground="#9AA1AE" FontSize="12" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button x:Name="StartHostBtn" Content="Start Hosting" Click="OnStartHostClicked" Background="#D8DEE8" Foreground="#16181D" FontWeight="Bold" Padding="18,10" CornerRadius="8" />
+                                    <Button x:Name="StopHostBtn" Content="Stop Hosting" Click="OnStopHostClicked" IsEnabled="False" Padding="16,10" CornerRadius="8" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="24">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+                                <TextBlock Text="INSTANT QR PAIR" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" />
+                                <Border x:Name="HostQrCard" IsVisible="False" Background="#F8FAFC" BorderBrush="#8AB4F8" BorderThickness="2" CornerRadius="10" Padding="10" HorizontalAlignment="Center">
+                                    <Canvas x:Name="HostQrCanvas" Width="180" Height="180" />
+                                </Border>
+                                <TextBlock x:Name="HostQrEndpointText" Text="Start hosting to generate QR" Foreground="#E4E7EC" FontFamily="Menlo,Consolas,monospace" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- 3. JOIN -->
+                <ScrollViewer x:Name="JoinView" IsVisible="False">
+                    <Grid ColumnDefinitions="1*,18,1.1*">
+                        <StackPanel Grid.Column="0" Spacing="14">
+                            <Border Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="18">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="DISCOVERED PEERS (UDP 52820)" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" />
+                                    <ListBox x:Name="DiscoveredPeersList" Background="Transparent" BorderThickness="0" MaxHeight="180" SelectionChanged="OnDiscoveredPeerSelected">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,2">
+                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                        <TextBlock Text="{Binding Name}" Foreground="#E4E7EC" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Ip}" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="12" />
+                                                        <TextBlock Text="• HOSTING" Foreground="#7BC49D" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" IsVisible="{Binding IsHosting}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock x:Name="NoPeersHint" Text="Scanning Wi-Fi LAN... or enter Host IP below." Foreground="#848C9B" FontSize="12" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="18">
+                                <Grid ColumnDefinitions="2*,10,*">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="HOST LAN IPV4" Foreground="#9AA1AE" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                        <TextBox x:Name="JoinIpBox" Watermark="192.168.1.42" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="PORT" Foreground="#9AA1AE" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                        <TextBox x:Name="JoinPortBox" Text="52821" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <Border Grid.Column="2" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="24">
+                            <StackPanel Spacing="14">
+                                <TextBlock Text="Join Host" Foreground="#E4E7EC" FontSize="22" FontWeight="Bold" />
+                                <Grid ColumnDefinitions="*,8,*">
+                                    <Button x:Name="JoinModeKeyBtn" Grid.Column="0" Content="16-Digit Key" Click="OnJoinModeKeyClicked" Background="#D8DEE8" Foreground="#16181D" FontWeight="Bold" Height="36" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                    <Button x:Name="JoinModeWifiBtn" Grid.Column="2" Content="Common Wi-Fi" Click="OnJoinModeWifiClicked" Height="36" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                </Grid>
+                                <StackPanel x:Name="JoinKeySection" Spacing="8">
+                                    <TextBlock Text="ENTER 16-DIGIT CODE" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" />
+                                    <TextBox x:Name="JoinKeyInputBox" Watermark="Paste or type 16-digit key (or gripdrop:// URI)" FontFamily="Menlo,Consolas,monospace" FontSize="16" />
+                                </StackPanel>
+                                <Border x:Name="JoinWifiNoticeBox" IsVisible="False" Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="12">
+                                    <TextBlock Text="Common Wi-Fi Direct: Select a hosting peer on the left &amp; click Connect. Both screens confirm &amp; encrypt with AES-256-GCM." Foreground="#9AA1AE" FontSize="12" TextWrapping="Wrap" />
+                                </Border>
+                                <TextBlock x:Name="JoinStatusText" Text="" Foreground="#9AA1AE" FontSize="12" TextWrapping="Wrap" />
+                                <Button x:Name="ConnectJoinBtn" Content="Connect via 16-Digit Key →" Click="OnConnectJoinClicked" Background="#D8DEE8" Foreground="#16181D" FontWeight="Bold" Height="44" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="8" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- 4. TRANSFER -->
+                <ScrollViewer x:Name="TransferView" IsVisible="False">
+                    <Border MaxWidth="560" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="28" VerticalAlignment="Top" HorizontalAlignment="Center">
+                        <StackPanel Spacing="12" HorizontalAlignment="Center">
+                            <TextBlock x:Name="TransferHeaderText" Text="Active Transfer" Foreground="#E4E7EC" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" />
+                            <TextBlock x:Name="TransferFileNameText" Text="No active transfer" Foreground="#9AA1AE" FontSize="15" HorizontalAlignment="Center" />
+                            <TextBlock x:Name="TransferPctText" Text="0%" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="44" FontWeight="Bold" HorizontalAlignment="Center" />
+                            <ProgressBar x:Name="TransferProgressBar" Width="420" Height="10" Minimum="0" Maximum="100" Value="0" />
+                            <TextBlock x:Name="TransferSizeProgressText" Text="0 KB / 0 KB" Foreground="#9AA1AE" FontFamily="Menlo,Consolas,monospace" FontSize="12" HorizontalAlignment="Center" />
+                            <TextBlock x:Name="TransferSpeedText" Text="0 KB/s" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="12" HorizontalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+                                <Button x:Name="PauseResumeBtn" Content="Pause" Click="OnPauseResumeClicked" />
+                                <Button Content="Cancel" Click="OnCancelTransferClicked" />
+                                <Button x:Name="OpenFolderBtn" Content="Reveal in Finder" Click="OnRevealInFinderClicked" IsVisible="False" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+
+                <!-- 5. HISTORY -->
+                <ScrollViewer x:Name="HistoryView" IsVisible="False">
+                    <Border Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="20">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Transfer History" Foreground="#E4E7EC" FontSize="22" FontWeight="Bold" />
+                            <ListBox x:Name="HistoryListBox" Background="Transparent" BorderThickness="0" MaxHeight="440">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#262A33" BorderBrush="#323744" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,3">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" Foreground="#E4E7EC" FontWeight="Bold" />
+                                                    <TextBlock Text="{Binding Peer}" Foreground="#9AA1AE" FontSize="11" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Status}" Foreground="#7BC49D" FontFamily="Menlo,Consolas,monospace" FontSize="11" VerticalAlignment="Center" Margin="12,0" />
+                                                <Button Grid.Column="2" Content="Delete" Tag="{Binding Id}" Click="OnHistoryDeleteClick" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+
+                <!-- 6. SETTINGS -->
+                <ScrollViewer x:Name="SettingsView" IsVisible="False">
+                    <Border MaxWidth="520" Background="#1E2128" BorderBrush="#323744" BorderThickness="1" CornerRadius="12" Padding="24" VerticalAlignment="Top">
+                        <StackPanel Spacing="14">
+                            <TextBlock Text="Settings" Foreground="#E4E7EC" FontSize="22" FontWeight="Bold" />
+                            <TextBlock Text="DEVICE NAME ON LAN" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" />
+                            <TextBox x:Name="DeviceNameBox" TextChanged="OnDeviceNameChanged" />
+                            <TextBlock Text="SECURITY &amp; RECEIVE FOLDER" Foreground="#7BC49D" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" />
+                            <TextBlock Text="• Direct LAN P2P over UDP 52820 &amp; TCP 52821&#x0a;• End-to-end AES-256-GCM + SHA-256 verification&#x0a;• Received files saved directly to ~/Downloads" Foreground="#9AA1AE" FontSize="13" />
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <!-- Mutual Confirm-Tap Overlay -->
+        <Grid x:Name="ConfirmTapOverlay" Grid.ColumnSpan="2" Background="#CC05080F" IsVisible="False">
+            <Border MaxWidth="420" Background="#1E2128" BorderBrush="#8AB4F8" BorderThickness="1.5" CornerRadius="12" Padding="26" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="CONFIRM PEER PAIRING" Foreground="#E4E7EC" FontFamily="Menlo,Consolas,monospace" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="ConfirmTapMessage" Text="Peer wants to connect." Foreground="#9AA1AE" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ConfirmTapDevId" Text="" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="11" HorizontalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" Margin="0,8,0,0">
+                        <Button Content="Confirm Pair" Click="OnConfirmTapClicked" Background="#D8DEE8" Foreground="#16181D" FontWeight="Bold" Padding="18,9" />
+                        <Button Content="Decline" Click="OnRejectTapClicked" Padding="16,9" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

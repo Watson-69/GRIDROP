@@ -1,0 +1,41 @@
+name: Build macOS DMG
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'macos/**'
+      - 'windows/GripDrop.Core/**'
+
+jobs:
+  build-macos-dmg:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish Apple Silicon App Bundle (osx-arm64)
+        run: |
+          dotnet publish macos/GripDrop.Mac/GripDrop.Mac.csproj -c Release -r osx-arm64 --self-contained true -o out/arm64
+          mkdir -p MACBUILD/GripDrop.app/Contents/MacOS
+          mkdir -p MACBUILD/GripDrop.app/Contents/Resources
+          cp -R out/arm64/* MACBUILD/GripDrop.app/Contents/MacOS/
+          cp macos/GripDrop.Mac/Info.plist MACBUILD/GripDrop.app/Contents/Info.plist
+          chmod +x MACBUILD/GripDrop.app/Contents/MacOS/GripDrop
+          codesign --force --deep --sign - MACBUILD/GripDrop.app
+
+      - name: Package GripDrop.dmg
+        run: |
+          hdiutil create -volname "GRIPDROP" -srcfolder MACBUILD/GripDrop.app -ov -format UDZO MACBUILD/GripDrop-macOS-arm64.dmg
+
+      - name: Upload DMG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GripDrop-macOS-dmg
+          path: MACBUILD/GripDrop-macOS-arm64.dmg
