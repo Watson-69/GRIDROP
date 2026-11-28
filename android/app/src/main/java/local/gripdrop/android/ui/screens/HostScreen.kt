@@ -42,6 +42,8 @@ fun HostScreen(
     onConfirmPairing: () -> Unit,
     onRejectPairing: () -> Unit,
     onSelectFileToSend: () -> Unit,
+    allowWifiDirect: Boolean = true,
+    onToggleWifiDirect: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalGripDropTokens.current
@@ -170,6 +172,31 @@ fun HostScreen(
                         color = tokens.fgSecondary,
                         fontSize = 13.sp
                     )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Common Wi-Fi Quick Pair",
+                                color = tokens.fg,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (allowWifiDirect) "Same Wi-Fi peers can pair with Confirm Tap (or 16-digit key)" else "Requires 16-digit key or QR only",
+                                color = tokens.fgTertiary,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Switch(
+                            checked = allowWifiDirect,
+                            onCheckedChange = onToggleWifiDirect
+                        )
+                    }
 
                     if (isPaired) {
                         Spacer(modifier = Modifier.height(14.dp))

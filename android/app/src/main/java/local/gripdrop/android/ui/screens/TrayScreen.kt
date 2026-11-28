@@ -70,6 +70,8 @@ fun TrayScreen(
     completedTransfersCount: Int = 0,
     onThemePresetChange: (GripDropThemePreset) -> Unit = {},
     onReplayPreloader: () -> Unit = {},
+    onOpenKeyPairing: () -> Unit = {},
+    onOpenWifiPairing: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalGripDropTokens.current
@@ -273,6 +275,55 @@ fun TrayScreen(
                             fontSize = 13.5.sp
                         )
                     }
+                    if (!isPairedWithPeer) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onOpenKeyPairing,
+                                border = BorderStroke(1.dp, tokens.border),
+                                shape = RoundedCornerShape(tokens.controlRadius),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f).height(40.dp)
+                            ) {
+                                Text("16-Digit Key", color = tokens.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenWifiPairing,
+                                border = BorderStroke(1.dp, tokens.accent.copy(alpha = 0.65f)),
+                                shape = RoundedCornerShape(tokens.controlRadius),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f).height(40.dp)
+                            ) {
+                                Text("Common Wi-Fi", color = tokens.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        } else if (!isPairedWithPeer) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onOpenKeyPairing,
+                    border = BorderStroke(1.dp, tokens.border),
+                    shape = RoundedCornerShape(tokens.controlRadius),
+                    modifier = Modifier.weight(1f).height(42.dp)
+                ) {
+                    Text("Transfer via 16-Digit Key", color = tokens.fg, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    onClick = onOpenWifiPairing,
+                    border = BorderStroke(1.dp, tokens.accent.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(tokens.controlRadius),
+                    modifier = Modifier.weight(1f).height(42.dp)
+                ) {
+                    Text("Transfer via Common Wi-Fi", color = tokens.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))

@@ -194,6 +194,7 @@ class MainActivity : ComponentActivity() {
         var hostCode by remember { mutableStateOf("") }
         var isHostPaired by remember { mutableStateOf(false) }
         var hostStatusText by remember { mutableStateOf("") }
+        var allowWifiDirectHost by remember { mutableStateOf(true) }
         var incomingPairingPeer by remember { mutableStateOf<Pair<String, String>?>(null) }
         var hostPairingDecision by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
 
@@ -203,6 +204,7 @@ class MainActivity : ComponentActivity() {
         var isJoinerConnecting by remember { mutableStateOf(false) }
         var isJoinerPaired by remember { mutableStateOf(false) }
         var joinerStatusText by remember { mutableStateOf("") }
+        var preferWifiJoinMode by remember { mutableStateOf(false) }
         var joinerConnectionError by remember { mutableStateOf<ConnectionErrorUi?>(null) }
         var confirmHostData by remember { mutableStateOf<Pair<String, String>?>(null) }
         var joinerDecisionContinuation by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
@@ -259,14 +261,19 @@ class MainActivity : ComponentActivity() {
         var isTrayOpen by remember { mutableStateOf(true) }
         var selectedTrayFile by remember { mutableStateOf<TrayFile?>(null) }
 
-        // Listen for discovery peers and auto-target sole host
+        // Listen for discovery peers, keep hosting/keyTag metadata fresh, and auto-target host
         LaunchedEffect(Unit) {
-            discovery?.peers?.collectLatest { peer ->
-                if (discoveredPeers.none { it.fingerprint == peer.fingerprint }) {
-                    discoveredPeers.add(peer)
-                    if (selectedIp.isBlank()) {
-                        selectedIp = peer.ip
+            discovery?.peers?.collect { peer ->
+                val idx = discoveredPeers.indexOfFirst { it.fingerprint == peer.fingerprint }
+                if (idx >= 0) {
+                    if (discoveredPeers[idx] != peer) {
+                        discoveredPeers[idx] = peer
                     }
+                } else {
+                    discoveredPeers.add(peer)
+                }
+                if (selectedIp.isBlank() && (peer.isHosting || discoveredPeers.size == 1)) {
+                    selectedIp = peer.ip
                 }
             }
         }
@@ -976,7 +983,15 @@ class MainActivity : ComponentActivity() {
                             },
                             completedTransfersCount = allTransfers.count { it.status.equals("done", ignoreCase = true) },
                             onThemePresetChange = onThemePresetChange,
-                            onReplayPreloader = { showPreloader = true }
+                            onReplayPreloader = { showPreloader = true },
+                            onOpenKeyPairing = {
+                                preferWifiJoinMode = false
+                                currentTab = AppTab.JOIN
+                            },
+                            onOpenWifiPairing = {
+                                preferWifiJoinMode = true
+                                currentTab = AppTab.JOIN
+                            }
                         )
                     }
 
@@ -989,11 +1004,12 @@ class MainActivity : ComponentActivity() {
                             statusText = hostStatusText,
                             incomingPairingPeer = incomingPairingPeer,
                             onStartHost = {
-                                val host = HostServer(name = deviceName)
+                                val host = HostServer(name = deviceName, allowWifiDirect = allowWifiDirectHost)
                                 hostServer = host
                                 isHosting = true
                                 hostCode = host.code
-                                hostStatusText = "Hosting on port ${host.port}. Waiting for peer..."
+                                discovery?.setHostingState(true, host.code, allowWifiDirectHost)
+                                hostStatusText = "Hosting on port ${host.port}. Share 16-digit key or use Common Wi-Fi."
 
                                 host.onIncomingPairingRequest = { devId, name, onDecision ->
                                     incomingPairingPeer = Pair(devId, name)
@@ -1001,6 +1017,7 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 host.onPairedCallback = { conn ->
+                                    discovery?.setHostingState(false)
                                     conn.startSessionDemux(lifecycleScope)
                                     attachGrabControl(conn)
                                     activeConn = conn
@@ -1082,6 +1099,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onStopHost = {
+                                discovery?.setHostingState(false)
                                 hostServer?.stop()
                                 hostServer = null
                                 isHosting = false
@@ -1100,11 +1118,167 @@ class MainActivity : ComponentActivity() {
                             },
                             onSelectFileToSend = {
                                 openDocumentLauncher.launch(arrayOf("*/*"))
+                            },
+                            allowWifiDirect = allowWifiDirectHost,
+                            onToggleWifiDirect = { enabled ->
+                                allowWifiDirectHost = enabled
+                                hostServer?.allowWifiDirect = enabled
+                                discovery?.setHostingState(isHosting, hostCode.takeIf { isHosting }, enabled)
                             }
                         )
                     }
 
                     AppTab.JOIN -> {
+                        val connectAndAuthenticate: (ip: String, port: Int, wifiDirect: Boolean, code: String) -> Unit = { ip, port, wifiDirect, code ->
+                            isJoinerConnecting = true
+                            joinerConnectionError = null
+                            joinerStatusText = "Connecting to $ip:$port..."
+
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                try {
+                                    val joiner = JoinerClient(hostIp = ip, hostPort = port, name = deviceName)
+                                    joinerClient = joiner
+
+                                    val conn = joiner.connectAndHandshake(
+                                        onConfirmHost = { hostDevId, hostName ->
+                                            withContext(Dispatchers.Main) {
+                                                confirmHostData = Pair(hostDevId, hostName)
+                                            }
+                                            val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                                            joinerDecisionContinuation = { approved ->
+                                                deferred.complete(approved)
+                                            }
+                                            deferred.await()
+                                        }
+                                    )
+
+                                    withContext(Dispatchers.Main) {
+                                        joinerStatusText = if (wifiDirect) {
+                                            "Confirming Common Wi-Fi encrypted session..."
+                                        } else {
+                                            "Handshake verified. Authenticating 16-digit key..."
+                                        }
+                                    }
+
+                                    if (wifiDirect) {
+                                        joiner.submitWifiPair()
+                                    } else {
+                                        joiner.submitCode(code)
+                                    }
+
+                                    withContext(Dispatchers.Main) {
+                                        conn.startSessionDemux(lifecycleScope)
+                                        attachGrabControl(conn)
+                                        isJoinerConnecting = false
+                                        isJoinerPaired = true
+                                        activeConn = conn
+                                        pairedPeerName = joiner.hostName ?: "Host"
+                                        joinerStatusText = if (wifiDirect) {
+                                            "Paired via Common Wi-Fi!"
+                                        } else {
+                                            "Authenticated via 16-Digit Key!"
+                                        }
+                                        joinerConnectionError = null
+                                        currentTab = AppTab.TRAY
+                                        Toast.makeText(this@MainActivity, "Paired with ${pairedPeerName}! Tap + to send a file.", Toast.LENGTH_SHORT).show()
+                                    }
+
+                                    try {
+                                        while (conn.isConnected) {
+                                            var offeredSize = 0L
+                                            var startedAtMs = System.currentTimeMillis()
+                                            val completed = transferManager.receiveFile(
+                                                connection = conn,
+                                                peerName = joiner.hostName ?: "Host",
+                                                onOffer = { fileName, fileSize ->
+                                                    offeredSize = fileSize
+                                                    startedAtMs = System.currentTimeMillis()
+                                                    try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
+                                                    runOnUiThread {
+                                                        awaitingCatchJob?.cancel()
+                                                        awaitingCatchJob = null
+                                                        currentTab = AppTab.TRANSFER
+                                                        isTransferActive = true
+                                                        lastCompletedTransfer = null
+                                                        activeErrorCode = null
+                                                        activeErrorDetail = null
+                                                        transferDirection = "Receiving"
+                                                        transferFileName = fileName
+                                                        transferBytesTotal = fileSize
+                                                        transferBytesDone = 0L
+                                                        transferPercent = 0.0
+                                                        transferBytesPerSec = 0L
+                                                    }
+                                                },
+                                                onProgress = { pct ->
+                                                    val done = (offeredSize * (pct / 100.0)).toLong()
+                                                    val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
+                                                    runOnUiThread {
+                                                        transferPercent = pct
+                                                        transferBytesDone = done
+                                                        transferBytesPerSec = (done / elapsedSec).toLong()
+                                                        if (pct >= 100.0) isTransferActive = false
+                                                    }
+                                                }
+                                            )
+                                            withContext(Dispatchers.Main) {
+                                                lastCompletedTransfer = completed
+                                                isTransferActive = false
+                                                transferPercent = 100.0
+                                                transferBytesDone = completed.size
+                                                transferBytesTotal = completed.size
+                                            }
+                                            try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
+                                        }
+                                    } catch (e: Exception) {
+                                        withContext(Dispatchers.Main) {
+                                            isTransferActive = false
+                                            if (offeredSizeActiveOrNonEof(e)) {
+                                                activeErrorCode = "RECEIVE_ERROR"
+                                                activeErrorDetail = "${e.javaClass.simpleName}: ${e.message ?: "Failed receiving file"}"
+                                            } else {
+                                                isJoinerPaired = false
+                                                activeConn = null
+                                                joinerStatusText = "Peer disconnected."
+                                            }
+                                        }
+                                    }
+                                } catch (e: ConnectionDiagnosticException) {
+                                    withContext(Dispatchers.Main) {
+                                        isJoinerConnecting = false
+                                        joinerStatusText = ""
+                                        joinerConnectionError = ConnectionErrorUi(
+                                            title = e.userTitle,
+                                            message = e.userMessage,
+                                            technicalDetail = e.technicalDetail
+                                        )
+                                    }
+                                } catch (e: Exception) {
+                                    withContext(Dispatchers.Main) {
+                                        isJoinerConnecting = false
+                                        val rawMsg = e.message ?: "Authentication failed"
+                                        val title = if (rawMsg.contains("CODE_MISMATCH")) {
+                                            "Incorrect 16-digit key"
+                                        } else if (rawMsg.contains("RATE_LIMITED")) {
+                                            "Host locked out"
+                                        } else {
+                                            "Pairing failed"
+                                        }
+                                        joinerStatusText = ""
+                                        joinerConnectionError = ConnectionErrorUi(
+                                            title = title,
+                                            message = rawMsg,
+                                            technicalDetail = e.toString()
+                                        )
+                                        activeErrorCode = if (rawMsg.contains("CODE_MISMATCH")) "CODE_MISMATCH" else "JOIN_FAILED"
+                                        activeErrorDetail = rawMsg
+                                    }
+                                } finally {
+                                    TransferForegroundService.stopService(this@MainActivity)
+                                }
+                            }
+                        }
+
                         JoinerScreen(
                             discoveredPeers = discoveredPeers,
                             selectedIp = selectedIp,
@@ -1125,144 +1299,9 @@ class MainActivity : ComponentActivity() {
                                 confirmHostData = null
                                 joinerDecisionContinuation = null
                             },
-                            onConnectAndJoin = { ip, port, code ->
-                                isJoinerConnecting = true
-                                joinerConnectionError = null
-                                joinerStatusText = "Connecting to $ip:$port..."
-
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    try {
-                                        val joiner = JoinerClient(hostIp = ip, hostPort = port, name = deviceName)
-                                        joinerClient = joiner
-
-                                        val conn = joiner.connectAndHandshake(
-                                            onConfirmHost = { hostDevId, hostName ->
-                                                withContext(Dispatchers.Main) {
-                                                    confirmHostData = Pair(hostDevId, hostName)
-                                                }
-                                                val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
-                                                joinerDecisionContinuation = { approved ->
-                                                    deferred.complete(approved)
-                                                }
-                                                deferred.await()
-                                            }
-                                        )
-
-                                        withContext(Dispatchers.Main) {
-                                            joinerStatusText = "Handshake verified. Authenticating code..."
-                                        }
-
-                                        joiner.submitCode(code)
-
-                                        withContext(Dispatchers.Main) {
-                                            conn.startSessionDemux(lifecycleScope)
-                                            attachGrabControl(conn)
-                                            isJoinerConnecting = false
-                                            isJoinerPaired = true
-                                            activeConn = conn
-                                            pairedPeerName = joiner.hostName ?: "Host"
-                                            joinerStatusText = "Authenticated and Paired with Host!"
-                                            joinerConnectionError = null
-                                            currentTab = AppTab.TRAY
-                                            Toast.makeText(this@MainActivity, "Paired with ${pairedPeerName}! Tap + to send a file.", Toast.LENGTH_SHORT).show()
-                                        }
-
-                                        // Background incoming-file listener via demuxed receiver channel (stays on Desk until an offer arrives)
-                                        try {
-                                            while (conn.isConnected) {
-                                                var offeredSize = 0L
-                                                var startedAtMs = System.currentTimeMillis()
-                                                val completed = transferManager.receiveFile(
-                                                    connection = conn,
-                                                    peerName = joiner.hostName ?: "Host",
-                                                    onOffer = { fileName, fileSize ->
-                                                        offeredSize = fileSize
-                                                        startedAtMs = System.currentTimeMillis()
-                                                        try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
-                                                        runOnUiThread {
-                                                            awaitingCatchJob?.cancel()
-                                                            awaitingCatchJob = null
-                                                            currentTab = AppTab.TRANSFER
-                                                            isTransferActive = true
-                                                            lastCompletedTransfer = null
-                                                            activeErrorCode = null
-                                                            activeErrorDetail = null
-                                                            transferDirection = "Receiving"
-                                                            transferFileName = fileName
-                                                            transferBytesTotal = fileSize
-                                                            transferBytesDone = 0L
-                                                            transferPercent = 0.0
-                                                            transferBytesPerSec = 0L
-                                                        }
-                                                    },
-                                                    onProgress = { pct ->
-                                                        val done = (offeredSize * (pct / 100.0)).toLong()
-                                                        val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
-                                                        runOnUiThread {
-                                                            transferPercent = pct
-                                                            transferBytesDone = done
-                                                            transferBytesPerSec = (done / elapsedSec).toLong()
-                                                            if (pct >= 100.0) isTransferActive = false
-                                                        }
-                                                    }
-                                                )
-                                                withContext(Dispatchers.Main) {
-                                                    lastCompletedTransfer = completed
-                                                    isTransferActive = false
-                                                    transferPercent = 100.0
-                                                    transferBytesDone = completed.size
-                                                    transferBytesTotal = completed.size
-                                                }
-                                                try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
-                                            }
-                                        } catch (e: Exception) {
-                                            withContext(Dispatchers.Main) {
-                                                isTransferActive = false
-                                                if (offeredSizeActiveOrNonEof(e)) {
-                                                    activeErrorCode = "RECEIVE_ERROR"
-                                                    activeErrorDetail = "${e.javaClass.simpleName}: ${e.message ?: "Failed receiving file"}"
-                                                } else {
-                                                    isJoinerPaired = false
-                                                    activeConn = null
-                                                    joinerStatusText = "Peer disconnected."
-                                                }
-                                            }
-                                        }
-                                    } catch (e: ConnectionDiagnosticException) {
-                                        withContext(Dispatchers.Main) {
-                                            isJoinerConnecting = false
-                                            joinerStatusText = ""
-                                            joinerConnectionError = ConnectionErrorUi(
-                                                title = e.userTitle,
-                                                message = e.userMessage,
-                                                technicalDetail = e.technicalDetail
-                                            )
-                                        }
-                                    } catch (e: Exception) {
-                                        withContext(Dispatchers.Main) {
-                                            isJoinerConnecting = false
-                                            val rawMsg = e.message ?: "Authentication failed"
-                                            val title = if (rawMsg.contains("CODE_MISMATCH")) {
-                                                "Incorrect 16-digit key"
-                                            } else if (rawMsg.contains("RATE_LIMITED")) {
-                                                "Host locked out"
-                                            } else {
-                                                "Pairing failed"
-                                            }
-                                            joinerStatusText = ""
-                                            joinerConnectionError = ConnectionErrorUi(
-                                                title = title,
-                                                message = rawMsg,
-                                                technicalDetail = e.toString()
-                                            )
-                                            activeErrorCode = if (rawMsg.contains("CODE_MISMATCH")) "CODE_MISMATCH" else "JOIN_FAILED"
-                                            activeErrorDetail = rawMsg
-                                        }
-                                    } finally {
-                                        TransferForegroundService.stopService(this@MainActivity)
-                                    }
-                                }
-                            },
+                            onConnectAndJoin = { ip, port, code -> connectAndAuthenticate(ip, port, false, code) },
+                            onConnectWifiDirect = { ip, port -> connectAndAuthenticate(ip, port, true, "") },
+                            preferWifiDirectMode = preferWifiJoinMode,
                             onDisconnect = {
                                 joinerClient?.disconnect()
                                 joinerClient = null

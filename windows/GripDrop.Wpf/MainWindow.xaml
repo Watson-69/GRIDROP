@@ -356,6 +356,19 @@
                                             Click="OnSendSelectedClicked"
                                             Style="{StaticResource GlassPrimaryButton}"
                                             Height="44" />
+                                    <Grid x:Name="DeskQuickPairRow" Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Content="Pair: 16-Digit Key"
+                                                Click="OnDeskPairKeyClicked"
+                                                Style="{StaticResource GlassSecondaryButton}" Height="36" FontSize="11" />
+                                        <Button Grid.Column="2" Content="Pair: Common Wi-Fi"
+                                                Click="OnDeskPairWifiClicked"
+                                                Style="{StaticResource GlassSecondaryButton}" Height="36" FontSize="11" />
+                                    </Grid>
                                 </StackPanel>
                             </Border>
 
@@ -490,7 +503,11 @@
 
                                 <Border Height="1" Background="{DynamicResource GlassBorderBrush}" Margin="0,0,0,18" />
 
-                                <TextBlock x:Name="HostStatusText" Text="Host is stopped." Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="13" Margin="0,0,0,16" />
+                                <TextBlock x:Name="HostStatusText" Text="Host is stopped." Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="13" Margin="0,0,0,10" />
+                                <CheckBox x:Name="AllowWifiDirectCheckBox" IsChecked="True"
+                                          Checked="OnAllowWifiDirectChanged" Unchecked="OnAllowWifiDirectChanged"
+                                          Content="Allow Common Wi-Fi Quick Pair (mutual Confirm-Tap, zero digits)"
+                                          Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="12" Margin="0,0,0,16" />
 
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="StartHostBtn" Content="Start Hosting" Click="OnStartHostClicked" Style="{StaticResource GlassPrimaryButton}" Height="44" Margin="0,0,10,0" />
@@ -541,6 +558,8 @@
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="{Binding Name}" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontWeight="SemiBold" FontSize="13" />
                                                         <TextBlock Text="{Binding Ip}" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                                        <TextBlock Text="• HOSTING" Foreground="{DynamicResource GlassSuccessBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                                   Visibility="{Binding IsHosting, Converter={StaticResource BoolToVis}}" />
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -573,25 +592,47 @@
                         <Border Grid.Column="2" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="24">
                             <StackPanel>
                                 <TextBlock Text="Join Host" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontSize="24" FontWeight="Bold" />
-                                <TextBlock Text="Enter or Ctrl+V paste the 16-digit key (or gripdrop:// QR link)." Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="13" Margin="0,4,0,20" />
+                                <TextBlock Text="Connect via Common Wi-Fi (Confirm-Tap) or 16-digit key." Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="13" Margin="0,4,0,14" />
 
-                                <Grid Margin="0,0,0,10">
-                                    <TextBlock Text="ENTER 16-DIGIT CODE" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
-                                    <Button Content="Paste Code" Click="OnPasteCodeClicked" Style="{StaticResource GlassSecondaryButton}" HorizontalAlignment="Right" Padding="12,5" FontSize="12" />
-                                </Grid>
-
-                                <Grid Margin="0,0,0,18">
+                                <Grid Margin="0,0,0,16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="JoinCode0" Grid.Column="0" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="0" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="0,0,8,0" />
-                                    <TextBox x:Name="JoinCode1" Grid.Column="1" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="1" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="0,0,8,0" />
-                                    <TextBox x:Name="JoinCode2" Grid.Column="2" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="2" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="0,0,8,0" />
-                                    <TextBox x:Name="JoinCode3" Grid.Column="3" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="3" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" />
+                                    <Button x:Name="JoinModeKeyBtn" Grid.Column="0" Content="16-Digit Key"
+                                            Click="OnJoinModeKeyClicked" Style="{StaticResource GlassPrimaryButton}" Height="36" FontSize="12" />
+                                    <Button x:Name="JoinModeWifiBtn" Grid.Column="2" Content="Common Wi-Fi"
+                                            Click="OnJoinModeWifiClicked" Style="{StaticResource GlassSecondaryButton}" Height="36" FontSize="12" />
                                 </Grid>
+
+                                <StackPanel x:Name="JoinKeySection">
+                                    <Grid Margin="0,0,0,10">
+                                        <TextBlock Text="ENTER 16-DIGIT CODE" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                                        <Button Content="Paste Code" Click="OnPasteCodeClicked" Style="{StaticResource GlassSecondaryButton}" HorizontalAlignment="Right" Padding="12,5" FontSize="12" />
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,18">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="JoinCode0" Grid.Column="0" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="0" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox x:Name="JoinCode1" Grid.Column="1" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="1" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox x:Name="JoinCode2" Grid.Column="2" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="2" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox x:Name="JoinCode3" Grid.Column="3" TextChanged="OnCodeBoxTextChanged" PreviewKeyDown="OnCodeBoxPreviewKeyDown" Tag="3" Style="{StaticResource GlassTextBox}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" HorizontalContentAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+
+                                <Border x:Name="JoinWifiNoticeBox" Visibility="Collapsed"
+                                        Background="{DynamicResource GlassSurfaceElevatedBrush}"
+                                        BorderBrush="{DynamicResource GlassBorderBrush}"
+                                        BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,14">
+                                    <TextBlock Text="Common Wi-Fi Direct: Select any hosting peer on the left and tap Connect. Both screens show a Confirm-Tap check &amp; encrypt with AES-256-GCM."
+                                               Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                                </Border>
 
                                 <TextBlock x:Name="JoinStatusText" Text="" Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="12" Margin="0,0,0,10" />
                                 <Button x:Name="ConnectJoinBtn" Content="Connect &amp; Pair →" Click="OnConnectJoinClicked" Style="{StaticResource GlassPrimaryButton}" Height="46" />

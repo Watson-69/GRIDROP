@@ -3,11 +3,11 @@ package local.gripdrop.android.transport
 import android.content.Context
 import android.net.wifi.WifiManager
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -19,7 +19,10 @@ data class DiscoveredPeer(
     val name: String,
     val ip: String,
     val port: Int,
-    val fingerprint: String
+    val fingerprint: String,
+    val isHosting: Boolean = false,
+    val keyTag: String = "",
+    val allowsWifiDirect: Boolean = true
 )
 
 class Discovery(
@@ -32,8 +35,23 @@ class Discovery(
     private var broadcastSocket: DatagramSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
 
-    private val _peers = MutableSharedFlow<DiscoveredPeer>(extraBufferCapacity = 16)
-    val peers = _peers.asSharedFlow()
+    @Volatile
+    private var hostingActive: Boolean = false
+
+    @Volatile
+    private var activeKeyTag: String = ""
+
+    @Volatile
+    private var wifiDirectAllowed: Boolean = true
+
+    private val _peers = kotlinx.coroutines.flow.MutableSharedFlow<DiscoveredPeer>(extraBufferCapacity = 32)
+    val peers: kotlinx.coroutines.flow.SharedFlow<DiscoveredPeer> = _peers
+
+    fun setHostingState(isHosting: Boolean, keyCode: String? = null, allowsWifiDirect: Boolean = true) {
+        hostingActive = isHosting
+        activeKeyTag = if (isHosting && !keyCode.isNullOrBlank()) Crypto.computeKeyTag(keyCode) else ""
+        wifiDirectAllowed = allowsWifiDirect
+    }
 
     private fun getBroadcastTargets(): List<InetAddress> {
         val targets = linkedSetOf<InetAddress>()
@@ -85,9 +103,22 @@ class Discovery(
                             if (fp != null && fp != fingerprint) {
                                 val name = json["name"]?.jsonPrimitive?.content ?: "Unknown"
                                 val port = json["port"]?.jsonPrimitive?.content?.toIntOrNull() ?: 52821
+                                val hosting = json["hosting"]?.jsonPrimitive?.booleanOrNull ?: false
+                                val keyTag = json["keyTag"]?.jsonPrimitive?.content ?: ""
+                                val wifiDirect = json["wifiDirect"]?.jsonPrimitive?.booleanOrNull ?: true
                                 val ip = packet.address.hostAddress?.substringBefore('%') ?: ""
                                 if (ip.isNotEmpty() && ip != "0.0.0.0") {
-                                    _peers.tryEmit(DiscoveredPeer(name, ip, port, fp))
+                                    _peers.tryEmit(
+                                        DiscoveredPeer(
+                                            name = name,
+                                            ip = ip,
+                                            port = port,
+                                            fingerprint = fp,
+                                            isHosting = hosting,
+                                            keyTag = keyTag,
+                                            allowsWifiDirect = wifiDirect
+                                        )
+                                    )
                                 }
                             }
                         } catch (_: Exception) {}
@@ -97,8 +128,15 @@ class Discovery(
                 // Periodic broadcaster job (subnet directed broadcast + 255.255.255.255)
                 launch {
                     while (isActive && !socket.isClosed) {
-                        val msg = """{"name":"$deviceName","port":$tcpPort,"fingerprint":"$fingerprint"}"""
-                        val data = msg.toByteArray(Charsets.UTF_8)
+                        val payload = JSONObject().apply {
+                            put("name", deviceName)
+                            put("port", tcpPort)
+                            put("fingerprint", fingerprint)
+                            put("hosting", hostingActive)
+                            if (activeKeyTag.isNotEmpty()) put("keyTag", activeKeyTag)
+                            put("wifiDirect", wifiDirectAllowed)
+                        }.toString()
+                        val data = payload.toByteArray(Charsets.UTF_8)
                         for (addr in getBroadcastTargets()) {
                             try {
                                 val packet = DatagramPacket(data, data.size, addr, discoveryPort)

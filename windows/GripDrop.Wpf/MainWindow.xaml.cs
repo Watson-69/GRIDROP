@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private DeskFileItem? _heldFileForCrossDrop;
     private long _heldCrossDropExpiresAtMs;
     private int _prevTransitionCount;
+    private bool _joinWifiMode;
 
     private TaskCompletionSource<bool>? _confirmTapTcs;
     private DispatcherTimer? _ttlTimer;
@@ -153,15 +154,35 @@ public partial class MainWindow : Window
         {
             SafeUiInvoke(() =>
             {
-                if (_discoveredPeers.All(p => p.Fingerprint != peer.Fingerprint))
+                int idx = -1;
+                for (int i = 0; i < _discoveredPeers.Count; i++)
+                {
+                    if (_discoveredPeers[i].Fingerprint == peer.Fingerprint)
+                    {
+                        idx = i;
+                        break;
+                    }
+                }
+                if (idx >= 0)
+                {
+                    var old = _discoveredPeers[idx];
+                    if (old.Name != peer.Name || old.Ip != peer.Ip || old.Port != peer.Port ||
+                        old.IsHosting != peer.IsHosting || old.KeyTag != peer.KeyTag ||
+                        old.AllowsWifiDirect != peer.AllowsWifiDirect)
+                    {
+                        _discoveredPeers[idx] = peer;
+                    }
+                }
+                else
                 {
                     _discoveredPeers.Add(peer);
-                    NoPeersHint.Visibility = Visibility.Collapsed;
-                    if (string.IsNullOrWhiteSpace(JoinIpBox.Text))
-                    {
-                        JoinIpBox.Text = peer.Ip;
-                        JoinPortBox.Text = peer.Port.ToString();
-                    }
+                }
+
+                NoPeersHint.Visibility = Visibility.Collapsed;
+                if (string.IsNullOrWhiteSpace(JoinIpBox.Text) && (peer.IsHosting || _discoveredPeers.Count == 1))
+                {
+                    JoinIpBox.Text = peer.Ip;
+                    JoinPortBox.Text = peer.Port.ToString();
                 }
             });
         };
@@ -503,8 +524,12 @@ public partial class MainWindow : Window
     private void OnStartHostClicked(object sender, RoutedEventArgs e)
     {
         int port = App.OverrideHostPort ?? HostServer.DefaultPort;
+        bool wifiDirect = AllowWifiDirectCheckBox.IsChecked == true;
         _hostServer?.Dispose();
-        _hostServer = new HostServer(port: port, name: DeviceNameBox.Text, loopbackOnly: App.LoopbackMode);
+        _hostServer = new HostServer(port: port, name: DeviceNameBox.Text, loopbackOnly: App.LoopbackMode)
+        {
+            AllowWifiDirect = wifiDirect
+        };
 
         string c = _hostServer.Code;
         HostCode0.Text = c[..4];
@@ -517,6 +542,7 @@ public partial class MainWindow : Window
 
         _hostServer.OnPaired += (conn, peerName) =>
         {
+            _discovery?.SetHostingState(false);
             SafeUiInvoke(() =>
             {
                 SetPairedState(conn, peerName);
@@ -531,11 +557,12 @@ public partial class MainWindow : Window
         };
 
         _hostServer.Start();
+        _discovery?.SetHostingState(true, c, wifiDirect);
 
         RenderHostQr(c, _hostServer.Port);
         StartHostBtn.IsEnabled = false;
         StopHostBtn.IsEnabled = true;
-        HostStatusText.Text = $"Hosting on port {_hostServer.Port}. Share the 16-digit code.";
+        HostStatusText.Text = $"Hosting on port {_hostServer.Port}. Share the 16-digit code or use Common Wi-Fi.";
 
         _ttlTimer?.Stop();
         _ttlTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -549,9 +576,20 @@ public partial class MainWindow : Window
         _ttlTimer.Start();
     }
 
+    private void OnAllowWifiDirectChanged(object sender, RoutedEventArgs e)
+    {
+        bool allowed = AllowWifiDirectCheckBox.IsChecked == true;
+        if (_hostServer != null)
+        {
+            _hostServer.AllowWifiDirect = allowed;
+            _discovery?.SetHostingState(true, _hostServer.Code, allowed);
+        }
+    }
+
     private void OnStopHostClicked(object sender, RoutedEventArgs e)
     {
         _ttlTimer?.Stop();
+        _discovery?.SetHostingState(false);
         _hostServer?.Stop();
         _hostServer = null;
         HostCode0.Text = "••••";
@@ -738,14 +776,68 @@ public partial class MainWindow : Window
         ApplyParsedPairingPayload(parsed);
     }
 
+    private void OnDeskPairKeyClicked(object sender, RoutedEventArgs e)
+    {
+        SetJoinMode(wifiMode: false);
+        SwitchToView("Join");
+    }
+
+    private void OnDeskPairWifiClicked(object sender, RoutedEventArgs e)
+    {
+        SetJoinMode(wifiMode: true);
+        SwitchToView("Join");
+    }
+
+    private void OnJoinModeKeyClicked(object sender, RoutedEventArgs e) => SetJoinMode(wifiMode: false);
+    private void OnJoinModeWifiClicked(object sender, RoutedEventArgs e) => SetJoinMode(wifiMode: true);
+
+    private void SetJoinMode(bool wifiMode)
+    {
+        _joinWifiMode = wifiMode;
+        JoinKeySection.Visibility = wifiMode ? Visibility.Collapsed : Visibility.Visible;
+        JoinWifiNoticeBox.Visibility = wifiMode ? Visibility.Visible : Visibility.Collapsed;
+        JoinModeKeyBtn.Style = (Style)FindResource(wifiMode ? "GlassSecondaryButton" : "GlassPrimaryButton");
+        JoinModeWifiBtn.Style = (Style)FindResource(wifiMode ? "GlassPrimaryButton" : "GlassSecondaryButton");
+        ConnectJoinBtn.Content = wifiMode ? "Connect on Common Wi-Fi →" : "Connect via 16-Digit Key →";
+        JoinErrorCard.Visibility = Visibility.Collapsed;
+    }
+
     private async void OnConnectJoinClicked(object sender, RoutedEventArgs e)
     {
         JoinErrorCard.Visibility = Visibility.Collapsed;
+        string code = (JoinCode0.Text + JoinCode1.Text + JoinCode2.Text + JoinCode3.Text).Trim();
         string ip = JoinIpBox.Text.Trim();
+
+        if (!_joinWifiMode && code.Length != 16)
+        {
+            JoinErrorTitle.Text = "Incomplete 16-digit key";
+            JoinErrorMessage.Text = "Enter or paste all 16 digits across the 4 boxes before connecting, or switch to Common Wi-Fi mode.";
+            JoinErrorTechDetail.Text = $"Code length={code.Length}/16";
+            JoinErrorCard.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(ip))
+        {
+            DiscoveredPeer? matched = null;
+            if (!_joinWifiMode)
+            {
+                string keyTag = GripDrop.Core.Crypto.CryptoService.ComputeKeyTag(code);
+                matched = _discoveredPeers.FirstOrDefault(p => !string.IsNullOrEmpty(keyTag) && p.KeyTag == keyTag);
+            }
+            matched ??= _discoveredPeers.FirstOrDefault(p => p.IsHosting) ?? _discoveredPeers.FirstOrDefault();
+            if (matched != null)
+            {
+                ip = matched.Ip;
+                JoinIpBox.Text = matched.Ip;
+                JoinPortBox.Text = matched.Port.ToString();
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(ip))
         {
             JoinErrorTitle.Text = "No host IP selected";
-            JoinErrorMessage.Text = "Select a discovered peer from the list on the left, paste a gripdrop:// link, or enter the host's LAN IPv4 address.";
+            JoinErrorMessage.Text = "Select a discovered peer from the list on the left, keep both devices on the same Wi-Fi, or enter the host's LAN IPv4 address.";
             JoinErrorTechDetail.Text = "Target Host IP was blank.";
             JoinErrorCard.Visibility = Visibility.Visible;
             JoinIpBox.Focus();
@@ -754,16 +846,6 @@ public partial class MainWindow : Window
 
         if (!int.TryParse(JoinPortBox.Text.Trim(), out int port) || port < 1 || port > 65535)
             port = HostServer.DefaultPort;
-        string code = (JoinCode0.Text + JoinCode1.Text + JoinCode2.Text + JoinCode3.Text).Trim();
-
-        if (code.Length != 16)
-        {
-            JoinErrorTitle.Text = "Incomplete 16-digit key";
-            JoinErrorMessage.Text = "Enter or paste all 16 digits across the 4 boxes before connecting.";
-            JoinErrorTechDetail.Text = $"Code length={code.Length}/16";
-            JoinErrorCard.Visibility = Visibility.Visible;
-            return;
-        }
 
         ConnectJoinBtn.IsEnabled = false;
         JoinStatusText.Text = $"Connecting to {ip}:{port}...";
@@ -776,12 +858,22 @@ public partial class MainWindow : Window
             var conn = await _joinerClient.ConnectAndHandshakeAsync((hostId, hostName) =>
                 PromptConfirmTapAsync($"Confirm pairing with Host \"{hostName}\"?", hostId));
 
-            JoinStatusText.Text = "Verifying 16-digit code...";
-            await _joinerClient.SubmitCodeAsync(code);
+            if (_joinWifiMode)
+            {
+                JoinStatusText.Text = "Confirming Common Wi-Fi encrypted session...";
+                await _joinerClient.SubmitWifiPairAsync();
+            }
+            else
+            {
+                JoinStatusText.Text = "Verifying 16-digit key...";
+                await _joinerClient.SubmitCodeAsync(code);
+            }
 
             string peerName = _joinerClient.HostName ?? "Host";
             SetPairedState(conn, peerName);
-            JoinStatusText.Text = $"Paired with {peerName}!";
+            JoinStatusText.Text = _joinWifiMode
+                ? $"Paired with {peerName} via Common Wi-Fi!"
+                : $"Paired with {peerName} via 16-Digit Key!";
             _ = ListenForIncomingFilesAsync(conn, peerName);
         }
         catch (ProtocolException pex)
@@ -863,6 +955,7 @@ public partial class MainWindow : Window
         PeerDot.Fill = (Brush)FindResource("GlassSuccessBrush");
         PeerStatusLabel.Text = $"Paired: {peerName}";
         PeerStatusLabel.Foreground = (Brush)FindResource("GlassSuccessBrush");
+        DeskQuickPairRow.Visibility = Visibility.Collapsed;
     }
 
     private void HandleRemoteGrabControl(SocketConnection conn, string type, string fileName, long fileSize)

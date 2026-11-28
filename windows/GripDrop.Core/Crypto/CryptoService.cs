@@ -13,6 +13,7 @@ using System.Text;
 public static class CryptoService
 {
     public static readonly byte[] HkdfInfo = Encoding.UTF8.GetBytes("gripdrop-v1");
+    public static readonly byte[] WifiHkdfInfo = Encoding.UTF8.GetBytes("gripdrop-wifi-v1");
     public const int KeyLen = 32;
     public const int NonceLen = 12;
     public const int TagLen = 16;
@@ -39,6 +40,28 @@ public static class CryptoService
 
         byte[] full = HMACSHA256.HashData(prk, expandInput);
         return full[..KeyLen];
+    }
+
+    public static byte[] DeriveWifiSessionKey(string hostDevId, string joinerDevId, string hostSalt, string joinerSalt)
+    {
+        byte[] salt = SHA256.HashData(Encoding.UTF8.GetBytes(hostSalt + joinerSalt));
+        byte[] ikm = SHA256.HashData(Encoding.UTF8.GetBytes($"gripdrop-wifi:{hostDevId}:{joinerDevId}"));
+        byte[] prk = HMACSHA256.HashData(salt, ikm);
+
+        byte[] expandInput = new byte[WifiHkdfInfo.Length + 1];
+        Buffer.BlockCopy(WifiHkdfInfo, 0, expandInput, 0, WifiHkdfInfo.Length);
+        expandInput[WifiHkdfInfo.Length] = 0x01;
+
+        byte[] full = HMACSHA256.HashData(prk, expandInput);
+        return full[..KeyLen];
+    }
+
+    public static string ComputeKeyTag(string code)
+    {
+        if (string.IsNullOrEmpty(code) || code.Length != 16 || !code.All(char.IsAsciiDigit))
+            return "";
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"gripdrop-key:{code}"));
+        return Convert.ToHexString(hash.AsSpan(0, 6)).ToLowerInvariant();
     }
 
     public static byte[] CreateNonce(int role, long counter)

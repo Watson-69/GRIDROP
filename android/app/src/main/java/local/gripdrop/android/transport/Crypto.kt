@@ -11,6 +11,7 @@ import javax.crypto.spec.SecretKeySpec
 
 object Crypto {
     private val HKDF_INFO = "gripdrop-v1".toByteArray(StandardCharsets.UTF_8)
+    private val WIFI_HKDF_INFO = "gripdrop-wifi-v1".toByteArray(StandardCharsets.UTF_8)
     const val KEY_LEN = 32
     const val NONCE_LEN = 12
     const val TAG_LEN = 16 // 128-bit authentication tag
@@ -45,6 +46,45 @@ object Crypto {
         val fullExpanded = expandMac.doFinal()
 
         return fullExpanded.copyOf(KEY_LEN)
+    }
+
+    /**
+     * Derives a 256-bit AES-GCM session key for same-Wi-Fi Direct (confirm-tap) sessions.
+     */
+    fun deriveWifiSessionKey(
+        hostDevId: String,
+        joinerDevId: String,
+        hostSalt: String,
+        joinerSalt: String
+    ): ByteArray {
+        val md = MessageDigest.getInstance("SHA-256")
+        md.update(hostSalt.toByteArray(StandardCharsets.UTF_8))
+        md.update(joinerSalt.toByteArray(StandardCharsets.UTF_8))
+        val salt = md.digest()
+
+        val ikmMd = MessageDigest.getInstance("SHA-256")
+        ikmMd.update("gripdrop-wifi:$hostDevId:$joinerDevId".toByteArray(StandardCharsets.UTF_8))
+        val ikm = ikmMd.digest()
+
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(salt, "HmacSHA256"))
+        val prk = mac.doFinal(ikm)
+
+        val expandMac = Mac.getInstance("HmacSHA256")
+        expandMac.init(SecretKeySpec(prk, "HmacSHA256"))
+        expandMac.update(WIFI_HKDF_INFO)
+        expandMac.update(byteArrayOf(0x01))
+        return expandMac.doFinal().copyOf(KEY_LEN)
+    }
+
+    /**
+     * Returns a non-reversible 12-hex tag identifying a 16-digit pairing key on the local LAN.
+     */
+    fun computeKeyTag(code: String): String {
+        if (!code.matches(Regex("^\\d{16}$"))) return ""
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("gripdrop-key:$code".toByteArray(StandardCharsets.UTF_8))
+        return digest.take(6).joinToString("") { "%02x".format(it) }
     }
 
     /**

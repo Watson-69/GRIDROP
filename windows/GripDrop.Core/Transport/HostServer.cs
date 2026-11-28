@@ -25,6 +25,7 @@ public sealed class HostServer : IDisposable
     public string Name { get; set; }
     public string Salt { get; } = CryptoService.GenerateSalt();
     public bool LoopbackOnly { get; }
+    public bool AllowWifiDirect { get; set; } = true;
 
     public int BadCodeAttempts { get; private set; }
     public bool IsLockedOut { get; private set; }
@@ -110,6 +111,7 @@ public sealed class HostServer : IDisposable
 
         ActiveConnection = conn;
         string? peerSalt = null;
+        string peerDevId = "unknown";
         string peerName = "Peer";
 
         try
@@ -131,7 +133,7 @@ public sealed class HostServer : IDisposable
                     }
 
                     peerSalt = doc.RootElement.GetProperty("salt").GetString() ?? "";
-                    string peerDevId = doc.RootElement.GetProperty("devId").GetString() ?? "unknown";
+                    peerDevId = doc.RootElement.GetProperty("devId").GetString() ?? "unknown";
                     peerName = doc.RootElement.GetProperty("name").GetString() ?? "Peer";
 
                     if (ConfirmIncomingPeerAsync != null)
@@ -179,6 +181,28 @@ public sealed class HostServer : IDisposable
                     await conn.SendEncryptedAsync(new HeartbeatAckMessage(), ct).ConfigureAwait(false);
                     OnPaired?.Invoke(conn, peerName);
                     return; // Hand socket over to transfer receiver loop
+                }
+                else if (type == "wifi_verify")
+                {
+                    if (!AllowWifiDirect)
+                    {
+                        await conn.SendPlainAsync(new ErrorMessage(ErrorCode.PEER_BUSY, "Host requires 16-digit pairing key."), ct).ConfigureAwait(false);
+                        ActiveConnection = null;
+                        await Task.Delay(40, ct).ConfigureAwait(false);
+                        conn.Dispose();
+                        return;
+                    }
+                    string joinDevId = doc.RootElement.TryGetProperty("devId", out var jdEl)
+                        ? (jdEl.GetString() ?? peerDevId)
+                        : peerDevId;
+                    byte[] key = CryptoService.DeriveWifiSessionKey(DevId, joinDevId, Salt, peerSalt ?? "");
+                    conn.SetSessionKey(key);
+                    IsPaired = true;
+                    BadCodeAttempts = 0;
+
+                    await conn.SendEncryptedAsync(new HeartbeatAckMessage(), ct).ConfigureAwait(false);
+                    OnPaired?.Invoke(conn, peerName);
+                    return;
                 }
             }
         }

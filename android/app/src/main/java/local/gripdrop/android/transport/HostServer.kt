@@ -11,7 +11,8 @@ class HostServer(
     val port: Int = 52821,
     var code: String = Crypto.generateCode(),
     val devId: String = "android-host-${System.currentTimeMillis() % 10000}",
-    val name: String = "Android-Host"
+    val name: String = "Android-Host",
+    @Volatile var allowWifiDirect: Boolean = true
 ) {
     private var serverSocket: ServerSocket? = null
     private var codeCreatedAt = System.currentTimeMillis()
@@ -71,6 +72,7 @@ class HostServer(
         scope.launch(Dispatchers.IO) {
             try {
                 var peerSalt: String? = null
+                var peerDevId = "Unknown"
 
                 while (isActive && !socket.isClosed) {
                     val rawMsg = conn.receiveMessage()
@@ -87,7 +89,7 @@ class HostServer(
                             }
 
                             peerSalt = json["salt"]?.jsonPrimitive?.content
-                            val peerDevId = json["devId"]?.jsonPrimitive?.content ?: "Unknown"
+                            peerDevId = json["devId"]?.jsonPrimitive?.content ?: "Unknown"
                             val peerName = json["name"]?.jsonPrimitive?.content ?: "Unknown"
 
                             val confirmCallback = onIncomingPairingRequest
@@ -137,6 +139,24 @@ class HostServer(
                             conn.sendEncrypted("""{"type":"heartbeat_ack"}""")
                             onPairedCallback?.invoke(conn)
                             break // Hand connection off to transfer receiver
+                        }
+
+                        "wifi_verify" -> {
+                            if (!allowWifiDirect) {
+                                conn.sendPlain("""{"type":"error","code":"PEER_BUSY","detail":"Host requires 16-digit pairing key"}""")
+                                conn.close()
+                                activeConnection = null
+                                break
+                            }
+                            val jDevId = json["devId"]?.jsonPrimitive?.content ?: peerDevId
+                            val key = Crypto.deriveWifiSessionKey(devId, jDevId, salt, checkNotNull(peerSalt))
+                            conn.setSessionKey(key)
+                            isPaired = true
+                            badCodeAttempts = 0
+
+                            conn.sendEncrypted("""{"type":"heartbeat_ack"}""")
+                            onPairedCallback?.invoke(conn)
+                            break
                         }
                     }
                 }

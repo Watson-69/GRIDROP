@@ -56,4 +56,20 @@ class CryptoUnitTest {
         assertEquals(16, code.length)
         assertTrue(code.all { it.isDigit() })
     }
+
+    @Test
+    fun testWifiSessionKeyAndKeyTagDeterminism() {
+        val k1 = Crypto.deriveWifiSessionKey("host-1", "join-2", "saltA", "saltB")
+        val k2 = Crypto.deriveWifiSessionKey("host-1", "join-2", "saltA", "saltB")
+        val diff = Crypto.deriveWifiSessionKey("host-1", "join-3", "saltA", "saltB")
+        assertEquals(32, k1.size)
+        assertArrayEquals(k1, k2)
+        assertFalse(k1.contentEquals(diff))
+
+        val tag = Crypto.computeKeyTag("1234567890123456")
+        assertEquals(12, tag.length)
+        assertEquals(tag, Crypto.computeKeyTag("1234567890123456"))
+        assertNotEquals(tag, Crypto.computeKeyTag("9999888877776666"))
+        assertEquals("", Crypto.computeKeyTag("short"))
+    }
 }

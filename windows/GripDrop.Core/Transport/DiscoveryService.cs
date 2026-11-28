@@ -11,7 +11,10 @@ public sealed record DiscoveredPeer(
     string Ip,
     int Port,
     string Fingerprint,
-    DateTimeOffset LastSeen
+    DateTimeOffset LastSeen,
+    bool IsHosting = false,
+    string KeyTag = "",
+    bool AllowsWifiDirect = true
 );
 
 /// <summary>
@@ -28,10 +31,21 @@ public sealed class DiscoveryService : IDisposable
     public bool LoopbackMode { get; }
     public string Fingerprint { get; } = CryptoService.GenerateSalt()[..12];
 
+    private volatile bool _isHosting;
+    private volatile string _activeKeyTag = "";
+    private volatile bool _allowsWifiDirect = true;
+
     private UdpClient? _udpClient;
     private CancellationTokenSource? _cts;
 
     public event Action<DiscoveredPeer>? PeerDiscovered;
+
+    public void SetHostingState(bool isHosting, string? keyCode = null, bool allowsWifiDirect = true)
+    {
+        _isHosting = isHosting;
+        _activeKeyTag = isHosting && !string.IsNullOrWhiteSpace(keyCode) ? CryptoService.ComputeKeyTag(keyCode) : "";
+        _allowsWifiDirect = allowsWifiDirect;
+    }
 
     public DiscoveryService(
         string deviceName,
@@ -90,9 +104,12 @@ public sealed class DiscoveryService : IDisposable
 
                 string name = root.TryGetProperty("name", out var nameEl) ? (nameEl.GetString() ?? "Unknown") : "Unknown";
                 int port = root.TryGetProperty("port", out var portEl) && portEl.TryGetInt32(out int p) ? p : 52821;
+                bool hosting = root.TryGetProperty("hosting", out var hostEl) && hostEl.ValueKind == JsonValueKind.True;
+                string keyTag = root.TryGetProperty("keyTag", out var ktEl) ? (ktEl.GetString() ?? "") : "";
+                bool wifiDirect = !root.TryGetProperty("wifiDirect", out var wdEl) || wdEl.ValueKind != JsonValueKind.False;
                 string ip = result.RemoteEndPoint.Address.ToString();
 
-                PeerDiscovered?.Invoke(new DiscoveredPeer(name, ip, port, fp, DateTimeOffset.UtcNow));
+                PeerDiscovered?.Invoke(new DiscoveredPeer(name, ip, port, fp, DateTimeOffset.UtcNow, hosting, keyTag, wifiDirect));
             }
             catch (OperationCanceledException) { break; }
             catch { }
@@ -149,7 +166,10 @@ public sealed class DiscoveryService : IDisposable
                 {
                     name = DeviceName,
                     port = TcpPort,
-                    fingerprint = Fingerprint
+                    fingerprint = Fingerprint,
+                    hosting = _isHosting,
+                    keyTag = _activeKeyTag,
+                    wifiDirect = _allowsWifiDirect
                 });
                 byte[] data = Encoding.UTF8.GetBytes(payload);
                 foreach (var ep in GetBroadcastEndpoints(DiscoveryPort))

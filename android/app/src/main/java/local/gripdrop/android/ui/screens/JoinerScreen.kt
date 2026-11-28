@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import local.gripdrop.android.transport.Crypto
 import local.gripdrop.android.transport.DiscoveredPeer
 import local.gripdrop.android.ui.components.CodeInput4x4
 import local.gripdrop.android.ui.components.ConfirmTapDialog
@@ -66,11 +67,18 @@ fun JoinerScreen(
     onConfirmHost: () -> Unit,
     onRejectHost: () -> Unit,
     onConnectAndJoin: (ip: String, port: Int, code: String) -> Unit,
+    onConnectWifiDirect: (ip: String, port: Int) -> Unit = { _, _ -> },
+    preferWifiDirectMode: Boolean = false,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalGripDropTokens.current
     val scrollState = rememberScrollState()
+
+    var useWifiDirectMode by remember { mutableStateOf(preferWifiDirectMode) }
+    LaunchedEffect(preferWifiDirectMode) {
+        useWifiDirectMode = preferWifiDirectMode
+    }
 
     var manualIp by remember { mutableStateOf(selectedIp) }
     var manualPort by remember { mutableStateOf("52821") }
@@ -97,12 +105,26 @@ fun JoinerScreen(
         }
     }
 
+    val keyMatchedPeer = remember(currentCode, discoveredPeers.toList()) {
+        val tag = Crypto.computeKeyTag(currentCode.trim())
+        if (tag.isNotEmpty()) discoveredPeers.firstOrNull { it.keyTag == tag } else null
+    }
+    val hostingPeers = remember(discoveredPeers.toList()) {
+        discoveredPeers.filter { it.isHosting }
+    }
     val activeTargetIp = if (selectedTab == 0) {
-        selectedIp.ifBlank { manualIp }.trim()
+        selectedIp.ifBlank {
+            keyMatchedPeer?.ip
+                ?: hostingPeers.firstOrNull()?.ip
+                ?: manualIp
+        }.trim()
     } else {
         manualIp.trim()
     }
-    val activeTargetPort = manualPort.toIntOrNull() ?: 52821
+    val activeTargetPort = keyMatchedPeer?.port
+        ?: hostingPeers.firstOrNull { it.ip == activeTargetIp }?.port
+        ?: manualPort.toIntOrNull()
+        ?: 52821
     val displayedError = localValidationError ?: connectionError
 
     if (confirmHostData != null) {
@@ -147,12 +169,16 @@ fun JoinerScreen(
         if (ip.isBlank()) {
             localValidationError = ConnectionErrorUi(
                 title = "No host target selected",
-                message = "No peer has been discovered on this Wi-Fi yet. Tap Scan QR or switch to Manual IP to enter your laptop's IPv4.",
+                message = "No peer has been discovered on this Wi-Fi yet. Keep both devices on the same Wi-Fi, tap Scan QR, or enter Manual IP.",
                 technicalDetail = "DiscoveredPeers=${discoveredPeers.size}, ManualIp=\"$manualIp\", SelectedTab=$selectedTab"
             )
             return
         }
-        onConnectAndJoin(ip, activeTargetPort, currentCode.trim())
+        if (useWifiDirectMode) {
+            onConnectWifiDirect(ip, activeTargetPort)
+        } else {
+            onConnectAndJoin(ip, activeTargetPort, currentCode.trim())
+        }
     }
 
     Column(
@@ -215,6 +241,43 @@ fun JoinerScreen(
         Spacer(modifier = Modifier.height(8.dp))
         Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(tokens.rule))
         Spacer(modifier = Modifier.height(12.dp))
+
+        // Connection Mode Selector: 16-Digit Key vs Common Wi-Fi
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(tokens.controlRadius))
+                .background(tokens.surface)
+                .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.controlRadius))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("16-Digit Key" to false, "Common Wi-Fi" to true).forEach { (label, wifiMode) ->
+                val active = useWifiDirectMode == wifiMode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (active) tokens.surfaceElevated else tokens.surface)
+                        .border(BorderStroke(1.dp, if (active) tokens.accent else tokens.surface), RoundedCornerShape(6.dp))
+                        .clickable {
+                            useWifiDirectMode = wifiMode
+                            localValidationError = null
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) tokens.fg else tokens.fgSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         // Segmented Peer Source Switcher
         Row(
@@ -332,14 +395,14 @@ fun JoinerScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = peer.name,
+                                    text = if (peer.isHosting) "${peer.name} • HOSTING" else peer.name,
                                     color = tokens.fg,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "${peer.ip}:${peer.port}",
-                                    color = tokens.fgSecondary,
+                                    text = "${peer.ip}:${peer.port}" + if (peer.isHosting && peer.allowsWifiDirect) " • Common Wi-Fi Ready" else "",
+                                    color = if (peer.isHosting) tokens.accent else tokens.fgSecondary,
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace
                                 )
@@ -451,31 +514,54 @@ fun JoinerScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        CodeInput4x4(
-            externalCode = externalScannedCode,
-            onCodeChanged = { currentCode = it },
-            onPairingUriParsed = { ip, port ->
-                if (!ip.isNullOrBlank()) {
-                    manualIp = ip
-                    onIpSelected(ip)
-                    selectedTab = 1
+        if (!useWifiDirectMode) {
+            CodeInput4x4(
+                externalCode = externalScannedCode,
+                onCodeChanged = { currentCode = it },
+                onPairingUriParsed = { ip, port ->
+                    if (!ip.isNullOrBlank()) {
+                        manualIp = ip
+                        onIpSelected(ip)
+                        selectedTab = 1
+                    }
+                    if (port != null) {
+                        manualPort = port.toString()
+                    }
+                    localValidationError = null
+                },
+                onScanQrClick = { showQrScanner = true },
+                onCodeComplete = { code ->
+                    currentCode = code
                 }
-                if (port != null) {
-                    manualPort = port.toString()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+        } else {
+            FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "COMMON WI-FI DIRECT",
+                        color = tokens.accent,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Connect straight over the same Wi-Fi without entering a 16-digit code. Both devices still show a Confirm-Tap check & encrypt via AES-256-GCM.",
+                        color = tokens.fgSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
                 }
-                localValidationError = null
-            },
-            onScanQrClick = { showQrScanner = true },
-            onCodeComplete = { code ->
-                currentCode = code
             }
-        )
+            Spacer(modifier = Modifier.height(14.dp))
+        }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
+        val readyToConnect = if (useWifiDirectMode) activeTargetIp.isNotBlank() else currentCode.length == 16
         Button(
             onClick = { triggerConnect() },
-            enabled = !isConnecting && currentCode.length == 16,
+            enabled = !isConnecting && readyToConnect,
             colors = ButtonDefaults.buttonColors(
                 containerColor = tokens.ctaBg,
                 disabledContainerColor = tokens.surfaceElevated
@@ -500,8 +586,13 @@ fun JoinerScreen(
                 )
             } else {
                 Text(
-                    text = if (currentCode.length == 16) "Connect & Pair →" else "Enter 16-Digit Key (${currentCode.length}/16)",
-                    color = if (currentCode.length == 16) tokens.ctaFg else tokens.fgTertiary,
+                    text = when {
+                        useWifiDirectMode && activeTargetIp.isNotBlank() -> "Connect on Common Wi-Fi →"
+                        useWifiDirectMode -> "Select Same Wi-Fi Host Above"
+                        currentCode.length == 16 -> "Connect via 16-Digit Key →"
+                        else -> "Enter 16-Digit Key (${currentCode.length}/16)"
+                    },
+                    color = if (readyToConnect) tokens.ctaFg else tokens.fgTertiary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )
@@ -558,7 +649,7 @@ fun JoinerScreen(
                 ) {
                     OutlinedButton(
                         onClick = { triggerConnect() },
-                        enabled = !isConnecting && currentCode.length == 16,
+                        enabled = !isConnecting && readyToConnect,
                         border = BorderStroke(1.dp, tokens.border),
                         shape = RoundedCornerShape(tokens.controlRadius),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),

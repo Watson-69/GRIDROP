@@ -295,4 +295,32 @@ public sealed class Phase5AcceptanceTests : IDisposable
         Assert.False(File.Exists(partPath), "Corrupted temp file must be deleted immediately");
         Assert.Empty(Directory.GetFiles(downloadsDir));
     }
+
+    [Fact]
+    public async Task CommonWifiDirectPair_DerivesEncryptedSession_AndRespectsHostToggle()
+    {
+        int port = GetFreePort();
+        using var host = new HostServer(port: port, loopbackOnly: true) { AllowWifiDirect = true };
+        var hostConnTcs = new TaskCompletionSource<SocketConnection>();
+        host.OnPaired += (c, _) => hostConnTcs.TrySetResult(c);
+        host.Start();
+
+        using var joiner = new JoinerClient("127.0.0.1", port);
+        var joinerConn = await joiner.ConnectAndHandshakeAsync();
+        await joiner.SubmitWifiPairAsync();
+        var hostConn = await hostConnTcs.Task;
+
+        Assert.True(joinerConn.IsEncrypted);
+        Assert.True(hostConn.IsEncrypted);
+        Assert.False(string.IsNullOrEmpty(CryptoService.ComputeKeyTag(host.Code)));
+
+        // Disabling Common Wi-Fi quick pair rejects wifi_verify cleanly
+        int port2 = GetFreePort();
+        using var strictHost = new HostServer(port: port2, loopbackOnly: true) { AllowWifiDirect = false };
+        strictHost.Start();
+        using var joiner2 = new JoinerClient("127.0.0.1", port2);
+        await joiner2.ConnectAndHandshakeAsync();
+        var ex = await Assert.ThrowsAsync<ProtocolException>(() => joiner2.SubmitWifiPairAsync());
+        Assert.Equal("PEER_BUSY", ex.ErrorCode);
+    }
 }

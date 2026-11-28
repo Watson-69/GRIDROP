@@ -113,6 +113,28 @@ public sealed class JoinerClient : IDisposable
         IsPaired = true;
     }
 
+    public async Task SubmitWifiPairAsync(CancellationToken ct = default)
+    {
+        var conn = Connection ?? throw new InvalidOperationException("Must connect and handshake first");
+        var hostSalt = HostSalt ?? throw new InvalidOperationException("Missing host salt");
+        string hDevId = HostDevId ?? "Host";
+
+        byte[] key = CryptoService.DeriveWifiSessionKey(hDevId, DevId, hostSalt, Salt);
+        conn.SetSessionKey(key);
+
+        string verifyJson = JsonSerializer.Serialize(new { type = "wifi_verify", devId = DevId });
+        await conn.SendPlainJsonAsync(verifyJson, ct).ConfigureAwait(false);
+
+        var response = await conn.ReceiveMessageAsync(ct).ConfigureAwait(false);
+        if (response is ErrorMessage err)
+            throw new ProtocolException(err.Code.ToString(), err.Detail ?? "Common Wi-Fi pairing failed");
+
+        if (response is not HeartbeatAckMessage)
+            throw new InvalidOperationException($"Expected heartbeat_ack, got {response?.GetType().Name ?? "null"}");
+
+        IsPaired = true;
+    }
+
     public void Disconnect()
     {
         try { Connection?.Dispose(); } catch { }

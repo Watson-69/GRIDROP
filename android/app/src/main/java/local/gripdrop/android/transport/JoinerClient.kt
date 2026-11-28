@@ -164,6 +164,30 @@ class JoinerClient(
         isPaired = true
     }
 
+    suspend fun submitWifiPair() = withContext(Dispatchers.IO) {
+        val conn = checkNotNull(connection) { "Must call connectAndHandshake first" }
+        val hSalt = checkNotNull(hostSalt) { "Missing host salt" }
+        val hDevId = hostDevId ?: "Host"
+
+        val key = Crypto.deriveWifiSessionKey(hDevId, devId, hSalt, salt)
+        conn.setSessionKey(key)
+
+        conn.sendPlain("""{"type":"wifi_verify","devId":"$devId"}""")
+
+        val responseRaw = conn.receiveMessage()
+        val json = Json.parseToJsonElement(responseRaw).jsonObject
+        val type = json["type"]?.jsonPrimitive?.content
+
+        if (type == "error") {
+            val codeErr = json["code"]?.jsonPrimitive?.content ?: "UNKNOWN"
+            val detail = json["detail"]?.jsonPrimitive?.content ?: ""
+            throw IllegalStateException("$codeErr: $detail")
+        }
+
+        require(type == "heartbeat_ack") { "Expected heartbeat_ack, got $type" }
+        isPaired = true
+    }
+
     fun disconnect() {
         try {
             connection?.close()
