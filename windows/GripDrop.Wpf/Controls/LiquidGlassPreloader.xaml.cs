@@ -24,6 +24,11 @@ public partial class LiquidGlassPreloader : UserControl
 
     public void Replay()
     {
+        if (TryFindResource("GlassAccentCyanBrush") is SolidColorBrush accentBrush)
+        {
+            var c = accentBrush.Color;
+            GlowCenterStop.Color = Color.FromArgb(0x36, c.R, c.G, c.B);
+        }
         _activeStoryboard?.Stop(this);
         _odometerTimer?.Stop();
         _completed = false;

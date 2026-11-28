@@ -13,108 +13,141 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
- * Overcut-inspired GripDrop Registration-Cut Mark matching gripdrop-icon.svg,
- * Android adaptive launcher icon, and Windows GripDrop.ico.
+ * Redesigned GripDrop Interlocking Drop-Link Brand Mark:
+ * - Zero crosshairs/targets: modern dual-node chamfered dock brackets + central drop diamond
+ * - Dynamically mirrors the active theme (Aurora / Ember / Glacier / Verdant)
  */
 @Composable
 fun GripDropAppLogo(
     modifier: Modifier = Modifier.size(44.dp),
     sheenOffset: Float = -1f
 ) {
+    val tokens = LocalGripDropTokens.current
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val s = minOf(w, h)
-        val cx = w / 2f
-        val cy = h / 2f
+        val ox = (w - s) / 2f
+        val oy = (h - s) / 2f
+        fun pt(nx: Float, ny: Float) = Offset(ox + nx * s, oy + ny * s)
 
-        val chassisColor = Color(0xFF111112)
-        val boneColor = Color(0xFFE8E4DC)
-        val signalColor = Color(0xFF0032FF)
-        val hairlineColor = Color(0xFF2C2C30)
+        val chassisColor = tokens.bg
+        val borderColor = tokens.border
+        val primaryFg = tokens.fg
+        val accent = tokens.accent
+        val accentSecondary = tokens.accentSecondary
 
         val inset = s * 0.03f
-        val rectSize = Size(s - inset * 2, s - inset * 2)
-        val rectTopLeft = Offset(cx - rectSize.width / 2f, cy - rectSize.height / 2f)
+        val rectSize = Size(s - inset * 2f, s - inset * 2f)
+        val rectTopLeft = Offset(ox + inset, oy + inset)
         val corner = s * 0.22f
 
-        // 1. Graphite chassis
+        // 1. Deep obsidian chassis with subtle bevel border
         drawRoundRect(
-            color = chassisColor,
+            brush = Brush.radialGradient(
+                colors = listOf(tokens.surfaceElevated, chassisColor),
+                center = pt(0.35f, 0.30f),
+                radius = s * 0.78f
+            ),
             topLeft = rectTopLeft,
             size = rectSize,
             cornerRadius = CornerRadius(corner, corner)
         )
         drawRoundRect(
-            color = hairlineColor,
+            color = borderColor,
             topLeft = rectTopLeft,
             size = rectSize,
             cornerRadius = CornerRadius(corner, corner),
-            style = Stroke(width = (s * 0.014f).coerceAtLeast(1f))
+            style = Stroke(width = (s * 0.018f).coerceAtLeast(1f))
         )
 
-        // 2. N/E/S/W architectural registration crosshairs
-        val regStroke = (s * 0.034f).coerceAtLeast(1.4f)
-        val outer = s * 0.365f
-        val inner = s * 0.25f
-        drawLine(boneColor, Offset(cx, cy - outer), Offset(cx, cy - inner), strokeWidth = regStroke, cap = StrokeCap.Square)
-        drawLine(boneColor, Offset(cx, cy + inner), Offset(cx, cy + outer), strokeWidth = regStroke, cap = StrokeCap.Square)
-        drawLine(boneColor, Offset(cx - outer, cy), Offset(cx - inner, cy), strokeWidth = regStroke, cap = StrokeCap.Square)
-        drawLine(boneColor, Offset(cx + inner, cy), Offset(cx + outer, cy), strokeWidth = regStroke, cap = StrokeCap.Square)
-
-        // 3. Signal Blue precision halo ring
-        val ringR = s * 0.238f
-        drawCircle(
-            color = signalColor,
-            radius = ringR,
-            center = Offset(cx, cy),
-            style = Stroke(width = (s * 0.044f).coerceAtLeast(1.8f))
+        // 2. Subtle diagonal peer bridge line
+        drawLine(
+            color = borderColor,
+            start = pt(0.30f, 0.70f),
+            end = pt(0.70f, 0.30f),
+            strokeWidth = (s * 0.018f).coerceAtLeast(1f),
+            cap = StrokeCap.Round
         )
 
-        // 4. Central minimalist droplet
-        val topY = cy - s * 0.19f
-        val shoulderY = cy - s * 0.025f
-        val bottomY = cy + s * 0.135f
-        val halfW = s * 0.115f
-
-        val dropPath = Path().apply {
-            moveTo(cx, topY)
-            lineTo(cx + halfW, shoulderY)
-            cubicTo(
-                cx + halfW * 1.18f, cy + s * 0.015f,
-                cx + halfW * 1.12f, cy + s * 0.08f,
-                cx + halfW * 0.86f, cy + s * 0.105f
-            )
-            cubicTo(cx + halfW * 0.55f, bottomY, cx + halfW * 0.28f, bottomY, cx, bottomY)
-            cubicTo(cx - halfW * 0.28f, bottomY, cx - halfW * 0.55f, bottomY, cx - halfW * 0.86f, cy + s * 0.105f)
-            cubicTo(cx - halfW * 1.12f, cy + s * 0.08f, cx - halfW * 1.18f, cy + s * 0.015f, cx - halfW, shoulderY)
+        // 3. Upper-Left Peer Dock Bracket (high-contrast foreground)
+        val topLeftDock = Path().apply {
+            moveTo(ox + 0.21f * s, oy + 0.54f * s)
+            lineTo(ox + 0.21f * s, oy + 0.295f * s)
+            lineTo(ox + 0.295f * s, oy + 0.21f * s)
+            lineTo(ox + 0.555f * s, oy + 0.21f * s)
+            lineTo(ox + 0.555f * s, oy + 0.31f * s)
+            lineTo(ox + 0.34f * s, oy + 0.31f * s)
+            lineTo(ox + 0.31f * s, oy + 0.34f * s)
+            lineTo(ox + 0.31f * s, oy + 0.54f * s)
             close()
         }
-        drawPath(path = dropPath, color = boneColor)
+        drawPath(topLeftDock, color = primaryFg)
 
-        // 5. Cut-twice diagonal slice + Signal anchor dot
-        val cutSpan = s * 0.155f
-        drawLine(
-            color = chassisColor,
-            start = Offset(cx - cutSpan, cy + cutSpan),
-            end = Offset(cx + cutSpan, cy - cutSpan),
-            strokeWidth = (s * 0.052f).coerceAtLeast(2.2f),
-            cap = StrokeCap.Square
+        // 4. Lower-Right Peer Dock Bracket (theme accent)
+        val bottomRightDock = Path().apply {
+            moveTo(ox + 0.79f * s, oy + 0.46f * s)
+            lineTo(ox + 0.79f * s, oy + 0.705f * s)
+            lineTo(ox + 0.705f * s, oy + 0.79f * s)
+            lineTo(ox + 0.445f * s, oy + 0.79f * s)
+            lineTo(ox + 0.445f * s, oy + 0.69f * s)
+            lineTo(ox + 0.66f * s, oy + 0.69f * s)
+            lineTo(ox + 0.69f * s, oy + 0.66f * s)
+            lineTo(ox + 0.69f * s, oy + 0.46f * s)
+            close()
+        }
+        drawPath(
+            bottomRightDock,
+            brush = Brush.linearGradient(
+                colors = listOf(accent, accentSecondary),
+                start = pt(0.45f, 0.45f),
+                end = pt(0.80f, 0.80f)
+            )
         )
-        drawLine(
-            color = signalColor,
-            start = Offset(cx - cutSpan * 0.94f, cy + cutSpan * 0.94f),
-            end = Offset(cx + cutSpan * 0.94f, cy - cutSpan * 0.94f),
-            strokeWidth = (s * 0.026f).coerceAtLeast(1.2f),
-            cap = StrokeCap.Square
+
+        // 5. Central Aerodynamic Drop-Payload Diamond + Inner Core
+        val outerDrop = Path().apply {
+            moveTo(ox + 0.50f * s, oy + 0.305f * s)
+            lineTo(ox + 0.66f * s, oy + 0.47f * s)
+            lineTo(ox + 0.50f * s, oy + 0.695f * s)
+            lineTo(ox + 0.34f * s, oy + 0.47f * s)
+            close()
+        }
+        drawPath(
+            outerDrop,
+            brush = Brush.verticalGradient(
+                colors = listOf(primaryFg, accent),
+                startY = oy + 0.305f * s,
+                endY = oy + 0.695f * s
+            )
         )
-        drawCircle(
-            color = signalColor,
-            radius = (s * 0.024f).coerceAtLeast(1.3f),
-            center = Offset(cx, cy)
-        )
+
+        val innerCut = Path().apply {
+            moveTo(ox + 0.50f * s, oy + 0.405f * s)
+            lineTo(ox + 0.57f * s, oy + 0.475f * s)
+            lineTo(ox + 0.50f * s, oy + 0.575f * s)
+            lineTo(ox + 0.43f * s, oy + 0.475f * s)
+            close()
+        }
+        drawPath(innerCut, color = chassisColor)
+
+        val coreDiamond = Path().apply {
+            moveTo(ox + 0.50f * s, oy + 0.438f * s)
+            lineTo(ox + 0.538f * s, oy + 0.476f * s)
+            lineTo(ox + 0.50f * s, oy + 0.53f * s)
+            lineTo(ox + 0.462f * s, oy + 0.476f * s)
+            close()
+        }
+        drawPath(coreDiamond, color = primaryFg)
+
+        // 6. Twin Paired Link Nodes
+        val nodeR = (s * 0.041f).coerceAtLeast(1.4f)
+        drawCircle(color = accent, radius = nodeR, center = pt(0.70f, 0.30f))
+        drawCircle(color = primaryFg, radius = nodeR, center = pt(0.30f, 0.70f))
 
         if (sheenOffset in 0f..1f) {
             val sx = rectTopLeft.x + rectSize.width * sheenOffset

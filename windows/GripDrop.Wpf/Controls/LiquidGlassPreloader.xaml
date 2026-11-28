@@ -6,21 +6,20 @@
              MouseLeftButtonDown="OnSkipClicked"
              Cursor="Hand">
     <Grid>
-        <!-- Subtle Overcut Signal Glow -->
+        <!-- Theme-Reactive Ambient LAN Radar Field -->
         <Ellipse x:Name="SkyGlow"
                  Width="640" Height="640"
                  Opacity="0"
                  IsHitTestVisible="False">
             <Ellipse.Fill>
                 <RadialGradientBrush>
-                    <GradientStop Color="#2B0032FF" Offset="0" />
-                    <GradientStop Color="#144C74FF" Offset="0.5" />
-                    <GradientStop Color="#00111112" Offset="1" />
+                    <GradientStop x:Name="GlowCenterStop" Color="#3338BDF8" Offset="0" />
+                    <GradientStop Color="#00080C14" Offset="1" />
                 </RadialGradientBrush>
             </Ellipse.Fill>
         </Ellipse>
 
-        <!-- Top-Left Swiss Editorial Wordmark + 3px Structural Rule -->
+        <!-- Top-Left Theme-Matched Wordmark + Accent Rule -->
         <StackPanel x:Name="WordmarkPanel"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Top"
@@ -34,31 +33,27 @@
                        FontSize="28"
                        FontWeight="Bold" />
             <Border Height="3" Width="136" Background="{DynamicResource GlassAccentCyanBrush}" HorizontalAlignment="Left" Margin="0,6,0,6" />
-            <TextBlock Text="DIRECT LAN • ZERO CLOUD"
+            <TextBlock Text="ENCRYPTED LAN P2P • ZERO CLOUD"
                        Foreground="{DynamicResource GlassTextSecondaryBrush}"
                        FontFamily="Consolas"
                        FontSize="10"
                        FontWeight="Bold" />
         </StackPanel>
 
-        <!-- Expanding Registration Ripple Ring -->
+        <!-- Expanding Dashed P2P Radar Ring -->
         <Ellipse x:Name="RippleRing"
-                 Width="260" Height="260"
+                 Width="264" Height="264"
+                 Stroke="{DynamicResource GlassAccentCyanBrush}"
+                 StrokeDashArray="5 5"
                  StrokeThickness="2"
                  Opacity="0"
                  RenderTransformOrigin="0.5,0.5">
-            <Ellipse.Stroke>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#CC0032FF" Offset="0" />
-                    <GradientStop Color="#99E8E4DC" Offset="1" />
-                </LinearGradientBrush>
-            </Ellipse.Stroke>
             <Ellipse.RenderTransform>
-                <ScaleTransform x:Name="RippleScale" ScaleX="0.3" ScaleY="0.3" />
+                <ScaleTransform x:Name="RippleScale" ScaleX="0.35" ScaleY="0.35" />
             </Ellipse.RenderTransform>
         </Ellipse>
 
-        <!-- Central Squircle / Exact Overcut Registration-Cut App Icon -->
+        <!-- Central Squircle + Redesigned Interlocking Drop-Link Mark -->
         <Border x:Name="SquircleGlass"
                 Width="168" Height="168"
                 CornerRadius="36"
@@ -74,9 +69,9 @@
             </Border.RenderTransform>
 
             <Grid ClipToBounds="True">
-                <controls:GripDropLogo Width="124" Height="124" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <controls:GripDropLogo Width="122" Height="122" HorizontalAlignment="Center" VerticalAlignment="Center" />
 
-                <!-- 45-degree Specular Sheen Sweep -->
+                <!-- Directional Packet Specular Sweep -->
                 <Rectangle x:Name="SpecularSheen"
                            Width="42" Height="250"
                            Opacity="0"
@@ -103,7 +98,7 @@
         <StackPanel HorizontalAlignment="Right"
                     VerticalAlignment="Bottom"
                     Margin="0,0,40,32">
-            <TextBlock Text="INITIALIZING LINK"
+            <TextBlock Text="MESH LINK"
                        Foreground="{DynamicResource GlassTextTertiaryBrush}"
                        FontFamily="Consolas"
                        FontSize="10"

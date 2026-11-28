@@ -196,10 +196,10 @@ public partial class GlassFolderCards : UserControl
     {
         var stops = presetName switch
         {
-            "Aurora" => new[] { "#091815", "#0F766E", "#1D4ED8", "#111522" },
-            "Ember" => new[] { "#1C0B0B", "#7F1D1D", "#DC2626", "#1F1412" },
-            "Verdant" => new[] { "#0B1110", "#14532D", "#10B981", "#111716" },
-            _ => new[] { "#090D16", "#0F296B", "#2554E8", "#141824" } // Glacier
+            "Aurora" => new[] { "#09121E", "#134E4A", "#2DD4BF", "#1D1B4B" },
+            "Ember" => new[] { "#160B0D", "#6B1D1D", "#FB923C", "#2A1418" },
+            "Verdant" => new[] { "#09140E", "#14532D", "#34D399", "#102218" },
+            _ => new[] { "#0A1220", "#163B6E", "#38BDF8", "#131D30" } // Glacier
         };
 
         var targetColors = stops.Select(hex => (Color)ColorConverter.ConvertFromString(hex)).ToArray();
@@ -212,16 +212,19 @@ public partial class GlassFolderCards : UserControl
             fresh.GradientStops.Add(new GradientStop(targetColors[2], 0.85));
             fresh.GradientStops.Add(new GradientStop(targetColors[3], 1.0));
             BackArtPanel.Background = fresh;
-            return;
+        }
+        else
+        {
+            var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+            var duration = TimeSpan.FromMilliseconds(420);
+            for (int i = 0; i < 4; i++)
+            {
+                var anim = new ColorAnimation(targetColors[i], duration) { EasingFunction = ease };
+                existingBrush.GradientStops[i].BeginAnimation(GradientStop.ColorProperty, anim);
+            }
         }
 
-        var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
-        var duration = TimeSpan.FromMilliseconds(520);
-        for (int i = 0; i < 4; i++)
-        {
-            var anim = new ColorAnimation(targetColors[i], duration) { EasingFunction = ease };
-            existingBrush.GradientStops[i].BeginAnimation(GradientStop.ColorProperty, anim);
-        }
+        RefreshCards();
     }
 
     public void AddFile(string path)
@@ -263,6 +266,14 @@ public partial class GlassFolderCards : UserControl
         string dragHint = _files.Count > 1 && _isOpen ? " • Flick fast or scroll to spin" : " • Drop files onto window";
         TrayCountText.Text = $"{_files.Count} {(_files.Count == 1 ? "file" : "files")} • {stateLabel}{dragHint}";
 
+        var surfaceBrush = (TryFindResource("GlassSurfaceBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(15, 22, 36);
+        var elevatedBrush = (TryFindResource("GlassSurfaceElevatedBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(23, 34, 54);
+        var borderBrushRes = TryFindResource("GlassBorderBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(38, 54, 84));
+        var bgBadgeBrush = TryFindResource("GlassBgBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(8, 12, 20));
+        var accentBrush = TryFindResource("GlassAccentCyanBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(56, 189, 248));
+        var fgBrush = TryFindResource("GlassTextPrimaryBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(242, 246, 252));
+        var fgSecBrush = TryFindResource("GlassTextSecondaryBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(159, 179, 206));
+
         int n = _files.Count;
         for (int i = 0; i < n; i++)
         {
@@ -278,11 +289,8 @@ public partial class GlassFolderCards : UserControl
                 Height = 136,
                 CornerRadius = new CornerRadius(12),
                 BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252934")),
-                Background = new LinearGradientBrush(
-                    (Color)ColorConverter.ConvertFromString("#1D202A"),
-                    (Color)ColorConverter.ConvertFromString("#12141A"),
-                    90),
+                BorderBrush = borderBrushRes,
+                Background = new LinearGradientBrush(elevatedBrush, surfaceBrush, 90),
                 Padding = new Thickness(14),
                 Cursor = Cursors.Hand,
                 Opacity = 1.0, // Always opaque so rear cards never bleed text through!
@@ -306,8 +314,8 @@ public partial class GlassFolderCards : UserControl
             var headerRow = new Grid();
             var badge = new Border
             {
-                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF0B0C0F")),
-                BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF252934")),
+                Background = bgBadgeBrush,
+                BorderBrush = borderBrushRes,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 3, 8, 3),
@@ -316,7 +324,7 @@ public partial class GlassFolderCards : UserControl
             badge.Child = new TextBlock
             {
                 Text = string.IsNullOrEmpty(file.Extension) ? "FILE" : file.Extension,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4F7DF3")),
+                Foreground = accentBrush,
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 10,
                 FontWeight = FontWeights.Bold
@@ -327,7 +335,7 @@ public partial class GlassFolderCards : UserControl
             {
                 Width = 7,
                 Height = 7,
-                Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4F7DF3")),
+                Fill = accentBrush,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = Visibility.Collapsed
@@ -340,7 +348,7 @@ public partial class GlassFolderCards : UserControl
             infoPanel.Children.Add(new TextBlock
             {
                 Text = file.FileName,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1EFEA")),
+                Foreground = fgBrush,
                 FontSize = 13.5,
                 FontWeight = FontWeights.Bold,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -348,7 +356,7 @@ public partial class GlassFolderCards : UserControl
             infoPanel.Children.Add(new TextBlock
             {
                 Text = file.FormattedSize,
-                Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#9CA3AF")),
+                Foreground = fgSecBrush,
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 11,
                 Margin = new Thickness(0, 3, 0, 0)
@@ -391,6 +399,9 @@ public partial class GlassFolderCards : UserControl
 
         OrbitCounterText.Text = $"{frontIdx + 1} / {n}  •  FLICK TO SPIN";
 
+        var accentBrush = TryFindResource("GlassAccentCyanBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(56, 189, 248));
+        var idleBorderBrush = TryFindResource("GlassBorderBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(38, 54, 84));
+
         foreach (var cv in _cardVisuals)
         {
             bool isFront = cv.Index == frontIdx;
@@ -406,7 +417,7 @@ public partial class GlassFolderCards : UserControl
                 cv.InnerContent.Opacity = 1.0;
                 cv.ActiveDot.Visibility = Visibility.Visible;
                 cv.Card.BorderThickness = new Thickness(1.5);
-                cv.Card.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4F7DF3"));
+                cv.Card.BorderBrush = accentBrush;
                 Panel.SetZIndex(cv.Card, 100);
                 continue;
             }
@@ -439,9 +450,7 @@ public partial class GlassFolderCards : UserControl
             cv.InnerContent.Opacity = 0.42 + 0.58 * depthNorm;
             cv.ActiveDot.Visibility = isFront ? Visibility.Visible : Visibility.Collapsed;
             cv.Card.BorderThickness = new Thickness(isFront ? 1.5 : 1.0);
-            cv.Card.BorderBrush = isFront
-                ? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4F7DF3"))
-                : new SolidColorBrush((Color)ColorConverter.ConvertFromString("#252934"));
+            cv.Card.BorderBrush = isFront ? accentBrush : idleBorderBrush;
 
             // Depth-strict ZIndex eliminates selected-card bleeding when rotated around back
             Panel.SetZIndex(cv.Card, (int)Math.Round(depthNorm * 100.0));

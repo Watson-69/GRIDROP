@@ -23,11 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.gripdrop.android.ui.components.FrostedGlassBox
+import local.gripdrop.android.ui.theme.GripDropThemePreset
 import local.gripdrop.android.ui.theme.LocalGripDropTokens
-import local.gripdrop.android.ui.theme.OvercutThemeMode
 
 /**
- * Settings Screen (Overcut Design Tokens + Tri-Theme Switcher + >=48dp controls):
+ * Settings Screen (Unified 4-Theme Engine + WCAG-compliant controls):
  */
 @Composable
 fun SettingsScreen(
@@ -38,8 +38,8 @@ fun SettingsScreen(
     localIp: String,
     discoveryPort: Int = 52820,
     transferPort: Int = 52821,
-    currentThemeMode: OvercutThemeMode = OvercutThemeMode.GRAPHITE,
-    onThemeModeChange: (OvercutThemeMode) -> Unit = {},
+    currentThemePreset: GripDropThemePreset = GripDropThemePreset.GLACIER,
+    onThemePresetChange: (GripDropThemePreset) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalGripDropTokens.current
@@ -74,11 +74,11 @@ fun SettingsScreen(
         Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(tokens.rule))
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Theme Mode Card
+        // 2x2 Theme Mode Grid (Aurora / Ember / Glacier / Verdant)
         FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "VISUAL PALETTE",
+                    text = "VISUAL THEME ENGINE",
                     color = tokens.fgTertiary,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
@@ -86,38 +86,43 @@ fun SettingsScreen(
                     letterSpacing = 1.2.sp
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OvercutThemeMode.values().forEach { mode ->
-                        val active = currentThemeMode == mode
-                        OutlinedButton(
-                            onClick = { onThemeModeChange(mode) },
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (active) tokens.accent else tokens.bg
-                            ),
-                            border = BorderStroke(1.dp, if (active) tokens.accent else tokens.border),
-                            shape = RoundedCornerShape(tokens.controlRadius),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
+                val rows = GripDropThemePreset.values().toList().chunked(2)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowPresets ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(mode.dotColor)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = mode.label,
-                                color = if (active) tokens.onAccent else tokens.fg,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
+                            rowPresets.forEach { preset ->
+                                val active = currentThemePreset == preset
+                                OutlinedButton(
+                                    onClick = { onThemePresetChange(preset) },
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (active) tokens.accent else tokens.surfaceElevated
+                                    ),
+                                    border = BorderStroke(1.dp, if (active) tokens.accent else tokens.border),
+                                    shape = RoundedCornerShape(tokens.controlRadius),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(if (active) tokens.onAccent else preset.dotColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = preset.displayName,
+                                        color = if (active) tokens.onAccent else tokens.fg,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }

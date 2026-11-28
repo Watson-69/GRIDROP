@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
@@ -102,6 +104,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         transferManager = TransferManager(this)
 
@@ -111,11 +117,11 @@ class MainActivity : ComponentActivity() {
         disc.start(lifecycleScope)
 
         setContent {
-            var themeMode by remember { mutableStateOf(OvercutThemeMode.GRAPHITE) }
-            GripDropTheme(themeMode = themeMode) {
+            var themePreset by remember { mutableStateOf(GripDropThemePreset.GLACIER) }
+            GripDropTheme(themePreset = themePreset) {
                 MainAppRoot(
-                    themeMode = themeMode,
-                    onThemeModeChange = { themeMode = it }
+                    themePreset = themePreset,
+                    onThemePresetChange = { themePreset = it }
                 )
             }
         }
@@ -153,8 +159,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun MainAppRoot(
-        themeMode: OvercutThemeMode,
-        onThemeModeChange: (OvercutThemeMode) -> Unit
+        themePreset: GripDropThemePreset,
+        onThemePresetChange: (GripDropThemePreset) -> Unit
     ) {
         val tokens = LocalGripDropTokens.current
         var showPreloader by remember { mutableStateOf(true) }
@@ -267,7 +273,7 @@ class MainActivity : ComponentActivity() {
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Grouped 3-dot Overcut live theme capsule
+                                // Unified 4-Theme Dot Capsule (Aurora / Ember / Glacier / Verdant)
                                 Surface(
                                     shape = RoundedCornerShape(100.dp),
                                     color = tokens.surfaceElevated,
@@ -277,25 +283,25 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        OvercutThemeMode.values().forEach { mode ->
-                                            val active = themeMode == mode
+                                        GripDropThemePreset.values().forEach { preset ->
+                                            val active = themePreset == preset
                                             Box(
                                                 modifier = Modifier
                                                     .size(26.dp)
                                                     .clip(CircleShape)
-                                                    .clickable { onThemeModeChange(mode) }
-                                                    .semantics { contentDescription = "Switch to ${mode.label} theme" },
+                                                    .clickable { onThemePresetChange(preset) }
+                                                    .semantics { contentDescription = "Switch to ${preset.displayName} theme" },
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(if (active) 15.dp else 11.dp)
+                                                        .size(if (active) 15.dp else 10.dp)
                                                         .clip(CircleShape)
-                                                        .background(mode.dotColor)
+                                                        .background(preset.dotColor)
                                                         .border(
                                                             BorderStroke(
                                                                 if (active) 2.dp else 1.dp,
-                                                                if (active) tokens.accent else tokens.border
+                                                                if (active) tokens.fg else tokens.border
                                                             ),
                                                             CircleShape
                                                         )
@@ -507,6 +513,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             completedTransfersCount = allTransfers.count { it.status.equals("done", ignoreCase = true) },
+                            onThemePresetChange = onThemePresetChange,
                             onReplayPreloader = { showPreloader = true }
                         )
                     }
@@ -899,8 +906,8 @@ class MainActivity : ComponentActivity() {
                             deviceName = deviceName,
                             onDeviceNameChange = { deviceName = it },
                             localIp = PairingQrUtils.getLocalIpv4Address() ?: "127.0.0.1",
-                            currentThemeMode = themeMode,
-                            onThemeModeChange = onThemeModeChange
+                            currentThemePreset = themePreset,
+                            onThemePresetChange = onThemePresetChange
                         )
                     }
                 }

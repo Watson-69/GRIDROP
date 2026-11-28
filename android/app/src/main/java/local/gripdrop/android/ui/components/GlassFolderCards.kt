@@ -79,13 +79,6 @@ data class TrayFile(
         }
 }
 
-enum class ArtPreset(val colors: List<Color>, val displayName: String) {
-    AURORA(AuroraColors, "Aurora"),
-    EMBER(EmberColors, "Ember"),
-    GLACIER(GlacierColors, "Glacier"),
-    VERDANT(VerdantColors, "Verdant")
-}
-
 private fun shortestAngleDelta(target: Float, current: Float): Float {
     val twoPi = (2.0 * PI).toFloat()
     var diff = (target - current) % twoPi
@@ -124,19 +117,21 @@ fun GlassFolderCards(
     onToggleOpen: () -> Unit,
     onAddFile: () -> Unit,
     onSelectFile: (TrayFile) -> Unit,
-    preset: ArtPreset = ArtPreset.GLACIER
+    preset: GripDropThemePreset? = null
 ) {
     val tokens = LocalGripDropTokens.current
+    val resolvedPreset = preset ?: tokens.preset
+    val presetTokens = tokensForPreset(resolvedPreset)
 
     val morphEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-    val c0 by animateColorAsState(preset.colors[0], tween(520, easing = morphEase), label = "art0")
-    val c1 by animateColorAsState(preset.colors[1], tween(520, easing = morphEase), label = "art1")
-    val c2 by animateColorAsState(preset.colors[2], tween(520, easing = morphEase), label = "art2")
-    val c3 by animateColorAsState(preset.colors[3], tween(520, easing = morphEase), label = "art3")
+    val c0 by animateColorAsState(presetTokens.stageGrad0, tween(420, easing = morphEase), label = "art0")
+    val c1 by animateColorAsState(presetTokens.stageGrad1, tween(420, easing = morphEase), label = "art1")
+    val c2 by animateColorAsState(presetTokens.stageGrad2, tween(420, easing = morphEase), label = "art2")
+    val c3 by animateColorAsState(presetTokens.stageGrad3, tween(420, easing = morphEase), label = "art3")
 
     val orbPhase by animateFloatAsState(
-        targetValue = preset.ordinal * 0.95f,
-        animationSpec = tween(640, easing = morphEase),
+        targetValue = resolvedPreset.ordinal * 0.95f,
+        animationSpec = tween(560, easing = morphEase),
         label = "orbPhase"
     )
 
@@ -351,7 +346,7 @@ fun GlassFolderCards(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Stage empty — tap + to queue files for LAN drop",
-                    color = Color(0xFFF1EFEA).copy(alpha = 0.86f),
+                    color = tokens.fg.copy(alpha = 0.88f),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )

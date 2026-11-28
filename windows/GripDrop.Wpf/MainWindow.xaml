@@ -52,7 +52,7 @@
                             ToolTip="Collapse / Expand Sidebar (Ctrl+B)" />
                 </Grid>
 
-                <!-- Overcut 3-Dot Live Theme Switcher -->
+                <!-- Unified 4-Theme Live Selector (Aurora / Ember / Glacier / Verdant) -->
                 <Border Grid.Row="1"
                         Background="{DynamicResource GlassSurfaceElevatedBrush}"
                         BorderBrush="{DynamicResource GlassBorderBrush}"
@@ -66,27 +66,36 @@
                                    FontFamily="Consolas" FontSize="10" FontWeight="Bold"
                                    VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <Button x:Name="ThemeDotGraphite" Click="OnThemeDotClicked" Tag="Graphite"
-                                    ToolTip="Graphite Dark (#111112)" Cursor="Hand" Margin="0,0,6,0"
-                                    Background="#FF111112" BorderBrush="#FFE8E4DC" BorderThickness="2" Width="16" Height="16">
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="2" />
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-                            <Button x:Name="ThemeDotInk" Click="OnThemeDotClicked" Tag="Ink"
-                                    ToolTip="Bone Ink Light (#E8E4DC)" Cursor="Hand" Margin="0,0,6,0"
-                                    Background="#FFE8E4DC" BorderBrush="#FF706D67" BorderThickness="1" Width="16" Height="16">
+                            <Button x:Name="ThemeDotAurora" Click="OnThemeDotClicked" Tag="Aurora"
+                                    ToolTip="Aurora — Bioluminescent Teal" Cursor="Hand" Margin="0,0,6,0"
+                                    Background="#FF2DD4BF" BorderBrush="#FF23364F" BorderThickness="1" Width="15" Height="15">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" />
                                     </ControlTemplate>
                                 </Button.Template>
                             </Button>
-                            <Button x:Name="ThemeDotSignal" Click="OnThemeDotClicked" Tag="Signal"
-                                    ToolTip="Signal Blue (#0032FF)" Cursor="Hand"
-                                    Background="#FF0032FF" BorderBrush="#FF706D67" BorderThickness="1" Width="16" Height="16">
+                            <Button x:Name="ThemeDotEmber" Click="OnThemeDotClicked" Tag="Ember"
+                                    ToolTip="Ember — Warm Obsidian Amber" Cursor="Hand" Margin="0,0,6,0"
+                                    Background="#FFFB923C" BorderBrush="#FF3D262B" BorderThickness="1" Width="15" Height="15">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" />
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Button x:Name="ThemeDotGlacier" Click="OnThemeDotClicked" Tag="Glacier"
+                                    ToolTip="Glacier — Arctic Cyan Slate" Cursor="Hand" Margin="0,0,6,0"
+                                    Background="#FF38BDF8" BorderBrush="#FFF2F6FC" BorderThickness="2" Width="15" Height="15">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="2" />
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Button x:Name="ThemeDotVerdant" Click="OnThemeDotClicked" Tag="Verdant"
+                                    ToolTip="Verdant — Emerald Pine" Cursor="Hand"
+                                    Background="#FF34D399" BorderBrush="#FF213D2E" BorderThickness="1" Width="15" Height="15">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Ellipse Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5" />

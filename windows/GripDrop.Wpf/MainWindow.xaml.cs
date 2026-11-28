@@ -64,8 +64,7 @@ public partial class MainWindow : Window
         StartDiscovery();
         _ = RefreshHistoryAsync();
         UpdateActiveNavHighlight("Desk");
-        UpdatePresetButtonStates("Glacier");
-        UpdateThemeDotStates("Graphite");
+        ApplyTheme("Glacier");
 
         Closing += (_, _) =>
         {
@@ -226,83 +225,113 @@ public partial class MainWindow : Window
     private void OnThemeDotClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not Button b || b.Tag is not string themeKey) return;
-        ApplyOvercutTheme(themeKey);
+        ApplyTheme(themeKey);
     }
 
-    private void ApplyOvercutTheme(string themeKey)
+    private void ApplyTheme(string themeKey)
     {
         static SolidColorBrush BrushOf(string hex) => new((Color)ColorConverter.ConvertFromString(hex));
 
         var res = Application.Current.Resources;
         switch (themeKey)
         {
-            case "Ink":
-                res["GlassBgBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassSurfaceBrush"] = BrushOf("#FFDFDBD2");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FFD4CFC4");
-                res["GlassBorderBrush"] = BrushOf("#FFC3BDB1");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF2554E8");
-                res["GlassAccentTextBrush"] = BrushOf("#FF2554E8");
-                res["GlassOnAccentBrush"] = BrushOf("#FFF8FAFC");
-                res["GlassPrimaryCtaBrush"] = BrushOf("#FF111112");
-                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FFE8E4DC");
-                res["GlassRuleBrush"] = BrushOf("#FF111112");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FF111112");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FF4B4944");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FF75716A");
-                res["GlassSuccessBrush"] = BrushOf("#FF059669");
-                break;
-
-            case "Signal":
-                res["GlassBgBrush"] = BrushOf("#FF0F1E46");
-                res["GlassSurfaceBrush"] = BrushOf("#FF16285A");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF1E3470");
-                res["GlassBorderBrush"] = BrushOf("#FF2C468C");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF60A5FA");
-                res["GlassAccentTextBrush"] = BrushOf("#FF60A5FA");
-                res["GlassOnAccentBrush"] = BrushOf("#FF0B132B");
-                res["GlassPrimaryCtaBrush"] = BrushOf("#FFF1EFEA");
-                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF0F1E46");
-                res["GlassRuleBrush"] = BrushOf("#FF3E5EB0");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FFF1EFEA");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FFBAC8F0");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FF889EDB");
+            case "Aurora":
+                res["GlassBgBrush"] = BrushOf("#FF070B12");
+                res["GlassSurfaceBrush"] = BrushOf("#FF0D1420");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF142033");
+                res["GlassBorderBrush"] = BrushOf("#FF23364F");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF2DD4BF");
+                res["GlassAccentTextBrush"] = BrushOf("#FF2DD4BF");
+                res["GlassAccentIndigoBrush"] = BrushOf("#FFA78BFA");
+                res["GlassOnAccentBrush"] = BrushOf("#FF041A18");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFE6FFFA");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF041A18");
+                res["GlassRuleBrush"] = BrushOf("#FF2D4463");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFF0FDF9");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF9EC7D1");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF72A3B0");
                 res["GlassSuccessBrush"] = BrushOf("#FF34D399");
                 break;
 
-            default: // Graphite Charcoal Dark
-                res["GlassBgBrush"] = BrushOf("#FF0B0C0F");
-                res["GlassSurfaceBrush"] = BrushOf("#FF13151A");
-                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF1B1E26");
-                res["GlassBorderBrush"] = BrushOf("#FF252934");
-                res["GlassAccentCyanBrush"] = BrushOf("#FF4F7DF3");
-                res["GlassAccentTextBrush"] = BrushOf("#FF4F7DF3");
-                res["GlassOnAccentBrush"] = BrushOf("#FFF1EFEA");
-                res["GlassPrimaryCtaBrush"] = BrushOf("#FFF1EFEA");
-                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF0B0C0F");
-                res["GlassRuleBrush"] = BrushOf("#FF2B303D");
-                res["GlassTextPrimaryBrush"] = BrushOf("#FFF1EFEA");
-                res["GlassTextSecondaryBrush"] = BrushOf("#FF9CA3AF");
-                res["GlassTextTertiaryBrush"] = BrushOf("#FF6B7280");
-                res["GlassSuccessBrush"] = BrushOf("#FF22C55E");
+            case "Ember":
+                res["GlassBgBrush"] = BrushOf("#FF0E090A");
+                res["GlassSurfaceBrush"] = BrushOf("#FF181012");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF24171A");
+                res["GlassBorderBrush"] = BrushOf("#FF3D262B");
+                res["GlassAccentCyanBrush"] = BrushOf("#FFFB923C");
+                res["GlassAccentTextBrush"] = BrushOf("#FFFB923C");
+                res["GlassAccentIndigoBrush"] = BrushOf("#FFF43F5E");
+                res["GlassOnAccentBrush"] = BrushOf("#FF1E0B04");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFFFF1E6");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF1A0B08");
+                res["GlassRuleBrush"] = BrushOf("#FF523137");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFFAF5F0");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FFD4B8B0");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FFAA877E");
+                res["GlassSuccessBrush"] = BrushOf("#FF4ADE80");
+                break;
+
+            case "Verdant":
+                res["GlassBgBrush"] = BrushOf("#FF060D09");
+                res["GlassSurfaceBrush"] = BrushOf("#FF0C1711");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF13241B");
+                res["GlassBorderBrush"] = BrushOf("#FF213D2E");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF34D399");
+                res["GlassAccentTextBrush"] = BrushOf("#FF34D399");
+                res["GlassAccentIndigoBrush"] = BrushOf("#FF10B981");
+                res["GlassOnAccentBrush"] = BrushOf("#FF031A10");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFE6FAF0");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF04170E");
+                res["GlassRuleBrush"] = BrushOf("#FF2B4F3B");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFEFFAF3");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF9FCAB2");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF75A68A");
+                res["GlassSuccessBrush"] = BrushOf("#FF4ADE80");
+                break;
+
+            default: // Glacier Midnight (default)
+                themeKey = "Glacier";
+                res["GlassBgBrush"] = BrushOf("#FF080C14");
+                res["GlassSurfaceBrush"] = BrushOf("#FF0F1624");
+                res["GlassSurfaceElevatedBrush"] = BrushOf("#FF172236");
+                res["GlassBorderBrush"] = BrushOf("#FF263654");
+                res["GlassAccentCyanBrush"] = BrushOf("#FF38BDF8");
+                res["GlassAccentTextBrush"] = BrushOf("#FF38BDF8");
+                res["GlassAccentIndigoBrush"] = BrushOf("#FF60A5FA");
+                res["GlassOnAccentBrush"] = BrushOf("#FF061322");
+                res["GlassPrimaryCtaBrush"] = BrushOf("#FFE8F2FF");
+                res["GlassPrimaryCtaFgBrush"] = BrushOf("#FF07111F");
+                res["GlassRuleBrush"] = BrushOf("#FF2E4369");
+                res["GlassTextPrimaryBrush"] = BrushOf("#FFF2F6FC");
+                res["GlassTextSecondaryBrush"] = BrushOf("#FF9FB3CE");
+                res["GlassTextTertiaryBrush"] = BrushOf("#FF7991B4");
+                res["GlassSuccessBrush"] = BrushOf("#FF34D399");
                 break;
         }
+        DeskTray.SetPreset(themeKey);
         UpdateActiveNavHighlight(_currentView);
         UpdateThemeDotStates(themeKey);
+        UpdatePresetButtonStates(themeKey);
     }
 
     private void UpdateThemeDotStates(string activeThemeKey)
     {
         var activeStroke = (Brush)FindResource("GlassTextPrimaryBrush");
-        var idleStroke = (Brush)FindResource("GlassTextTertiaryBrush");
-        (Button btn, string tag)[] dots = [(ThemeDotGraphite, "Graphite"), (ThemeDotInk, "Ink"), (ThemeDotSignal, "Signal")];
+        var idleStroke = (Brush)FindResource("GlassBorderBrush");
+        (Button btn, string tag)[] dots =
+        [
+            (ThemeDotAurora, "Aurora"),
+            (ThemeDotEmber, "Ember"),
+            (ThemeDotGlacier, "Glacier"),
+            (ThemeDotVerdant, "Verdant")
+        ];
         foreach (var (btn, tag) in dots)
         {
             if (btn == null) continue;
             bool isSelected = tag == activeThemeKey;
             btn.BorderBrush = isSelected ? activeStroke : idleStroke;
             btn.RenderTransformOrigin = new Point(0.5, 0.5);
-            btn.RenderTransform = new ScaleTransform(isSelected ? 1.18 : 1.0, isSelected ? 1.18 : 1.0);
+            btn.RenderTransform = new ScaleTransform(isSelected ? 1.22 : 1.0, isSelected ? 1.22 : 1.0);
         }
     }
 
@@ -311,8 +340,8 @@ public partial class MainWindow : Window
         Button[] btns = [PresetBtnGlacier, PresetBtnAurora, PresetBtnEmber, PresetBtnVerdant];
         var accent = (Brush)FindResource("GlassAccentCyanBrush");
         var onAccent = (Brush)FindResource("GlassOnAccentBrush");
-        var surface = (Brush)FindResource("GlassSurfaceElevatedBrush");
-        var fg = (Brush)FindResource("GlassTextPrimaryBrush");
+        var surface = (Brush)FindResource("GlassSurfaceBrush");
+        var fg = (Brush)FindResource("GlassTextSecondaryBrush");
         var border = (Brush)FindResource("GlassBorderBrush");
         foreach (var b in btns)
         {
@@ -352,8 +381,7 @@ public partial class MainWindow : Window
     {
         if (sender is Button b && b.Tag is string preset)
         {
-            DeskTray.SetPreset(preset);
-            UpdatePresetButtonStates(preset);
+            ApplyTheme(preset);
         }
     }
 

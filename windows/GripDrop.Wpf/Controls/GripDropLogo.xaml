@@ -3,26 +3,38 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Viewbox Stretch="Uniform">
         <Canvas Width="100" Height="100">
-            <!-- Graphite Obsidian chassis (#111112) matching gripdrop-icon.svg -->
+            <!-- Theme-Reactive Industrial Obsidian Squircle Chassis -->
             <Border Width="94" Height="94" Canvas.Left="3" Canvas.Top="3" CornerRadius="21"
-                    Background="#FF111112" BorderBrush="#FF2C2C30" BorderThickness="1.5" />
+                    Background="{DynamicResource GlassBgBrush}"
+                    BorderBrush="{DynamicResource GlassBorderBrush}"
+                    BorderThickness="1.5" />
 
-            <!-- N/E/S/W registration crosshairs (#E8E4DC) -->
-            <Path Data="M 50,13 V 25 M 50,75 V 87 M 13,50 H 25 M 75,50 H 87"
-                  Stroke="#FFE8E4DC" StrokeThickness="3.4" StrokeStartLineCap="Square" StrokeEndLineCap="Square" />
+            <!-- Subtle diagonal encrypted peer link bridge -->
+            <Path Data="M 30,70 L 70,30"
+                  Stroke="{DynamicResource GlassBorderBrush}"
+                  StrokeThickness="1.8"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round" />
 
-            <!-- Primary Signal Blue halo ring (#0032FF) -->
-            <Ellipse Width="48" Height="48" Canvas.Left="26" Canvas.Top="26"
-                     Stroke="#FF0032FF" StrokeThickness="4.4" />
+            <!-- Upper-Left Peer Dock Bracket -->
+            <Path Data="M 21,54 V 29.5 L 29.5,21 H 55.5 V 31 H 34 L 31,34 V 54 Z"
+                  Fill="{DynamicResource GlassTextPrimaryBrush}" />
 
-            <!-- Central geometric droplet (#E8E4DC) -->
-            <Path Data="M 50,31 L 61.5,47.5 C 63.6,50.8 63.2,55.5 60.2,58.8 C 57.4,61.8 54,63.4 50,63.4 C 46,63.4 42.6,61.8 39.8,58.8 C 36.8,55.5 36.4,50.8 38.5,47.5 Z"
-                  Fill="#FFE8E4DC" />
+            <!-- Lower-Right Peer Dock Bracket (Theme Accent) -->
+            <Path Data="M 79,46 V 70.5 L 70.5,79 H 44.5 V 69 H 66 L 69,66 V 46 Z"
+                  Fill="{DynamicResource GlassAccentCyanBrush}" />
 
-            <!-- Cut-twice 45-degree diagonal slice + center Signal dot -->
-            <Path Data="M 34.5,65.5 L 65.5,34.5" Stroke="#FF111112" StrokeThickness="5.2" StrokeStartLineCap="Square" StrokeEndLineCap="Square" />
-            <Path Data="M 35.5,64.5 L 64.5,35.5" Stroke="#FF0032FF" StrokeThickness="2.6" StrokeStartLineCap="Square" StrokeEndLineCap="Square" />
-            <Ellipse Width="4.8" Height="4.8" Canvas.Left="47.6" Canvas.Top="47.6" Fill="#FF0032FF" />
+            <!-- Central Aerodynamic Drop-Payload Diamond + Core -->
+            <Path Data="M 50,30.5 L 66,47 L 50,69.5 L 34,47 Z"
+                  Fill="{DynamicResource GlassAccentCyanBrush}" />
+            <Path Data="M 50,40.5 L 57,47.5 L 50,57.5 L 43,47.5 Z"
+                  Fill="{DynamicResource GlassBgBrush}" />
+            <Path Data="M 50,43.8 L 53.8,47.6 L 50,53 L 46.2,47.6 Z"
+                  Fill="{DynamicResource GlassTextPrimaryBrush}" />
+
+            <!-- Twin Paired Link Nodes -->
+            <Ellipse Width="8.2" Height="8.2" Canvas.Left="65.9" Canvas.Top="25.9" Fill="{DynamicResource GlassAccentCyanBrush}" />
+            <Ellipse Width="8.2" Height="8.2" Canvas.Left="25.9" Canvas.Top="65.9" Fill="{DynamicResource GlassTextPrimaryBrush}" />
         </Canvas>
     </Viewbox>
 </UserControl>

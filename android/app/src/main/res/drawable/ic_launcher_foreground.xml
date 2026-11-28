@@ -4,36 +4,39 @@
     android:viewportWidth="1024"
     android:viewportHeight="1024">
 
-    <!-- Safe-zone N/E/S/W registration crosshairs (scaled for 108dp adaptive safe zone) -->
+    <!-- Subtle diagonal encrypted peer link bridge -->
     <path
-        android:pathData="M512,216V302 M512,722V808 M216,512H302 M722,512H808"
-        android:strokeColor="#E8E4DC"
-        android:strokeWidth="30"
-        android:strokeLineCap="square" />
+        android:pathData="M342,682 L682,342"
+        android:strokeColor="#263654"
+        android:strokeWidth="14"
+        android:strokeLineCap="round" />
 
-    <!-- Primary Signal Blue Ring -->
+    <!-- Upper-Left Peer Dock Bracket (inside 66dp adaptive safe zone) -->
     <path
-        android:pathData="M512,320 A192,192 0 1,1 511.9,320 Z"
-        android:strokeColor="#0032FF"
-        android:strokeWidth="38" />
+        android:fillColor="#F2F6FC"
+        android:pathData="M276,544 V344 L344,276 H556 V356 H378 L356,378 V544 Z" />
 
-    <!-- Central minimalist droplet -->
+    <!-- Lower-Right Peer Dock Bracket -->
     <path
-        android:fillColor="#E8E4DC"
-        android:pathData="M512,356 L604,492 C622,518 618,556 594,584 C572,608 544,622 512,622 C480,622 452,608 430,584 C406,556 402,518 420,492 Z" />
+        android:fillColor="#38BDF8"
+        android:pathData="M748,480 V680 L680,748 H468 V668 H646 L668,646 V480 Z" />
 
-    <!-- Cut-twice 45-degree diagonal slice -->
+    <!-- Central Drop-Payload Diamond & Inner Core -->
     <path
-        android:pathData="M388,636 L636,388"
-        android:strokeColor="#111112"
-        android:strokeWidth="44"
-        android:strokeLineCap="square" />
+        android:fillColor="#38BDF8"
+        android:pathData="M512,354 L640,488 L512,670 L384,488 Z" />
     <path
-        android:pathData="M396,628 L628,396"
-        android:strokeColor="#0032FF"
-        android:strokeWidth="22"
-        android:strokeLineCap="square" />
+        android:fillColor="#080C14"
+        android:pathData="M512,434 L568,492 L512,574 L456,492 Z" />
     <path
-        android:fillColor="#0032FF"
-        android:pathData="M512,512 m-20,0 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0" />
+        android:fillColor="#F2F6FC"
+        android:pathData="M512,462 L540,492 L512,534 L484,492 Z" />
+
+    <!-- Interlocking Link Nodes -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M682,342 m-34,0 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" />
+    <path
+        android:fillColor="#F2F6FC"
+        android:pathData="M342,682 m-34,0 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" />
 </vector>

@@ -33,11 +33,11 @@ import local.gripdrop.android.gesture.GestureState
 import local.gripdrop.android.gesture.LandmarkPoint
 import local.gripdrop.android.gesture.MisTriggerLog
 import local.gripdrop.android.gesture.TransitionLog
-import local.gripdrop.android.ui.components.ArtPreset
 import local.gripdrop.android.ui.components.FrostedGlassBox
 import local.gripdrop.android.ui.components.GestureDebugOverlay
 import local.gripdrop.android.ui.components.GlassFolderCards
 import local.gripdrop.android.ui.components.TrayFile
+import local.gripdrop.android.ui.theme.GripDropThemePreset
 import local.gripdrop.android.ui.theme.LocalGripDropTokens
 import kotlin.math.roundToInt
 
@@ -66,11 +66,12 @@ fun TrayScreen(
     gesturePipelineNotice: String? = null,
     onReplay30sLog: () -> Unit = {},
     completedTransfersCount: Int = 0,
+    onThemePresetChange: (GripDropThemePreset) -> Unit = {},
     onReplayPreloader: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalGripDropTokens.current
-    var selectedPreset by remember { mutableStateOf(ArtPreset.GLACIER) }
+    val selectedPreset = tokens.preset
     val scrollState = rememberScrollState()
 
     Column(
@@ -140,7 +141,7 @@ fun TrayScreen(
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(tokens.rule))
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Unified Overcut Segmented Ambiance Rail (single 1px frame with smooth sliding contrast pill)
+        // Unified 4-Theme Segmented Strip (updates entire UI/UX palette dynamically)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -150,7 +151,7 @@ fun TrayScreen(
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            ArtPreset.values().forEach { preset ->
+            GripDropThemePreset.values().forEach { preset ->
                 val isSelected = selectedPreset == preset
                 val pillBg by androidx.compose.animation.animateColorAsState(
                     targetValue = if (isSelected) tokens.surfaceElevated else tokens.surface,
@@ -158,12 +159,12 @@ fun TrayScreen(
                     label = "presetBg_${preset.name}"
                 )
                 val pillFg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isSelected) tokens.fg else tokens.fgTertiary,
+                    targetValue = if (isSelected) tokens.fg else tokens.fgSecondary,
                     animationSpec = androidx.compose.animation.core.tween(220),
                     label = "presetFg_${preset.name}"
                 )
                 val pillBorder by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isSelected) tokens.accent.copy(alpha = 0.7f) else tokens.surface,
+                    targetValue = if (isSelected) tokens.accent else tokens.surface,
                     animationSpec = androidx.compose.animation.core.tween(220),
                     label = "presetBorder_${preset.name}"
                 )
@@ -174,7 +175,7 @@ fun TrayScreen(
                         .clip(RoundedCornerShape(6.dp))
                         .background(pillBg)
                         .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(6.dp))
-                        .clickable { selectedPreset = preset },
+                        .clickable { onThemePresetChange(preset) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -182,7 +183,7 @@ fun TrayScreen(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(preset.colors[2])
+                            .background(preset.dotColor)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(

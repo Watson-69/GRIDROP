@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,10 +33,11 @@ import kotlin.math.floor
 import kotlin.math.pow
 
 /**
- * Overcut-Inspired Unified Preloader:
- * - Adapts live to Graphite / Bone Ink / Signal Blue tokens
- * - Exact Registration-Cut GripDropAppLogo inside framed centerpiece
- * - Top-left architectural GRIPDROP® mark + 3dp rule + bottom-right rolling odometer (000% -> 100%)
+ * Theme-Aware Geometric LAN P2P Preloader:
+ * - Zero purple elements: strictly pulls background, surface, border & accent from active theme
+ *   (Aurora / Ember / Glacier / Verdant)
+ * - Concentric dashed LAN radar pulse + directional packet sweep across the Interlocking Drop-Link mark
+ * - Rolling monospace link odometer (000% -> 100%)
  */
 @Composable
 fun LiquidGlassPreloader(
@@ -44,10 +46,10 @@ fun LiquidGlassPreloader(
 ) {
     val tokens = LocalGripDropTokens.current
     val dropProgress = remember { Animatable(0f) }
-    val spreadProgress = remember { Animatable(0f) }
+    val radarExpand = remember { Animatable(0f) }
     val sheenProgress = remember { Animatable(-1f) }
     val countAnim = remember { Animatable(0f) }
-    val skyGlow = remember { Animatable(0f) }
+    val ambientGlow = remember { Animatable(0f) }
     val fadeOut = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
@@ -57,22 +59,22 @@ fun LiquidGlassPreloader(
                 animationSpec = tween(durationMillis = 1200, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
             )
         }
+        launch { ambientGlow.animateTo(1f, animationSpec = tween(durationMillis = 600)) }
         dropProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing)
         )
-        spreadProgress.animateTo(
+        radarExpand.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
+            animationSpec = tween(durationMillis = 720, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
         )
-        launch { skyGlow.animateTo(1f, animationSpec = tween(durationMillis = 480)) }
         sheenProgress.animateTo(
-            targetValue = 2f,
+            targetValue = 1.6f,
             animationSpec = tween(durationMillis = 520, easing = LinearOutSlowInEasing)
         )
         countJob.join()
-        delay(240)
-        fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 280))
+        delay(220)
+        fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 260))
         onComplete()
     }
 
@@ -87,53 +89,56 @@ fun LiquidGlassPreloader(
         modifier = modifier
             .fillMaxSize()
             .background(tokens.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .alpha(fadeOut.value)
             .clickable { onComplete() }
             .semantics { contentDescription = "GripDrop startup intro, tap anywhere to skip" }
     ) {
-        // Subtle Signal Blue radial field
+        // Active-Theme Radial LAN Field Glow
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(skyGlow.value * 0.45f)
+                .alpha(ambientGlow.value * 0.55f)
         ) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        tokens.accent.copy(alpha = 0.28f),
+                        tokens.accent.copy(alpha = 0.24f),
+                        tokens.accentSecondary.copy(alpha = 0.08f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.5f, size.height * 0.44f),
-                    radius = size.maxDimension * 0.6f
+                    center = Offset(size.width * 0.5f, size.height * 0.45f),
+                    radius = size.maxDimension * 0.58f
                 )
             )
         }
 
-        // Top-Left Swiss Wordmark + 3dp Rule
+        // Top-Left Theme-Matched Brand Wordmark + Accent Rule
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 24.dp, top = (48 - spreadProgress.value * 16).dp)
+                .padding(start = 24.dp, top = (36 - radarExpand.value * 10).dp)
         ) {
             Text(
                 text = "GRIPDROP®",
                 color = tokens.fg.copy(alpha = dropProgress.value.coerceIn(0f, 1f)),
-                fontSize = (34 - spreadProgress.value * 8).sp,
+                fontSize = (32 - radarExpand.value * 6).sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-1.2).sp
+                letterSpacing = (-1.1).sp
             )
             Spacer(modifier = Modifier.height(6.dp))
             Box(
                 modifier = Modifier
-                    .width((120 * spreadProgress.value).dp)
+                    .width((124 * (0.2f + 0.8f * dropProgress.value)).dp)
                     .height(3.dp)
                     .background(tokens.accent)
             )
-            if (spreadProgress.value > 0.45f) {
-                Spacer(modifier = Modifier.height(6.dp))
+            if (dropProgress.value > 0.35f) {
+                Spacer(modifier = Modifier.height(7.dp))
                 Text(
-                    text = "DIRECT LAN • ZERO CLOUD",
-                    color = tokens.fgSecondary.copy(alpha = ((spreadProgress.value - 0.45f) * 2f).coerceIn(0f, 1f)),
+                    text = "${tokens.preset.displayName.uppercase()} EDITION • E2E LAN",
+                    color = tokens.fgSecondary.copy(alpha = ((dropProgress.value - 0.35f) * 1.6f).coerceIn(0f, 1f)),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = 1.sp
@@ -141,26 +146,32 @@ fun LiquidGlassPreloader(
             }
         }
 
-        // Centerpiece: Exact Registration-Cut GripDropAppLogo
+        // Centerpiece: Concentric Peer-to-Peer Radar Rings + Interlocking Drop-Link Mark
         Box(modifier = Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) {
-            if (spreadProgress.value > 0.08f) {
+            if (radarExpand.value > 0.04f) {
                 Canvas(
                     modifier = Modifier
-                        .size(250.dp)
-                        .scale(0.85f + spreadProgress.value * 0.45f)
-                        .alpha(1f - spreadProgress.value * 0.8f)
+                        .size(276.dp)
+                        .scale(0.62f + radarExpand.value * 0.52f)
+                        .alpha((1f - radarExpand.value * 0.82f).coerceAtLeast(0.06f))
                 ) {
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
                     drawCircle(
-                        color = tokens.accent.copy(alpha = 0.35f),
-                        style = Stroke(width = 2.dp.toPx())
+                        color = tokens.accent.copy(alpha = 0.55f),
+                        style = Stroke(width = 1.8.dp.toPx(), pathEffect = dash)
+                    )
+                    drawCircle(
+                        color = tokens.accentSecondary.copy(alpha = 0.30f),
+                        radius = size.minDimension * 0.37f,
+                        style = Stroke(width = 1.2.dp.toPx())
                     )
                 }
             }
 
             Box(
                 modifier = Modifier
-                    .offset(y = (-100 * (1f - dropProgress.value)).dp)
-                    .scale(0.45f + spreadProgress.value * 0.55f)
+                    .offset(y = (-64 * (1f - dropProgress.value)).dp)
+                    .scale(0.55f + dropProgress.value * 0.45f)
                     .size(144.dp)
                     .clip(RoundedCornerShape(32.dp))
                     .background(tokens.surface)
@@ -168,21 +179,34 @@ fun LiquidGlassPreloader(
                 contentAlignment = Alignment.Center
             ) {
                 GripDropAppLogo(
-                    modifier = Modifier.size(116.dp),
+                    modifier = Modifier.size(114.dp),
                     sheenOffset = sheenProgress.value
                 )
             }
         }
 
-        // Bottom-Right Rolling Odometer Counter
+        // Bottom-Left Skip Hint
+        Text(
+            text = "TAP TO SKIP",
+            color = tokens.fgTertiary,
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.3.sp,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 24.dp, bottom = 36.dp)
+        )
+
+        // Bottom-Right Monospace Link Counter
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 24.dp, bottom = 36.dp),
+                .padding(end = 24.dp, bottom = 30.dp),
             horizontalAlignment = Alignment.End
         ) {
             Text(
-                text = "LINK READY",
+                text = "MESH LINK",
                 color = tokens.fgTertiary,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
@@ -193,7 +217,7 @@ fun LiquidGlassPreloader(
                     Text(
                         text = odometerDigit(place).toString(),
                         color = tokens.fg,
-                        fontSize = 38.sp,
+                        fontSize = 36.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-1).sp
@@ -202,23 +226,12 @@ fun LiquidGlassPreloader(
                 Text(
                     text = "%",
                     color = tokens.accent,
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 3.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(start = 3.dp, bottom = 7.dp)
                 )
             }
         }
-
-        Text(
-            text = "TAP TO SKIP",
-            color = tokens.fgTertiary.copy(alpha = 0.8f),
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
-            letterSpacing = 1.4.sp,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 24.dp, bottom = 42.dp)
-        )
     }
 }
