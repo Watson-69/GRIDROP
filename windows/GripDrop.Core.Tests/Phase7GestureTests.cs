@@ -479,4 +479,21 @@ public sealed class Phase7GestureTests
             .ToList();
         Assert.True(FingerLogic.IsClosedFist(new LandmarkFrame(0, "Right", closeUpFist)));
     }
+
+    [Fact]
+    public void CrossDeviceCatchTrackerLocksFistThenTriggersOnPalmRelease()
+    {
+        var tracker = new CrossDeviceCatchTracker();
+        Assert.Equal(CatchPhase.INACTIVE, tracker.ProcessPose(RecognizedPose.FIST, 1000L));
+
+        tracker.OnRemoteGrabHold("demo.pdf", 4096L, 1000L);
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, tracker.Phase);
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, tracker.ProcessPose(RecognizedPose.OPEN_PALM, 1033L));
+
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, tracker.ProcessPose(RecognizedPose.FIST, 1066L));
+        Assert.Equal(CatchPhase.FIST_DETECTED, tracker.ProcessPose(RecognizedPose.FIST, 1100L));
+
+        Assert.Equal(CatchPhase.FIST_DETECTED, tracker.ProcessPose(RecognizedPose.OPEN_PALM, 1133L));
+        Assert.Equal(CatchPhase.TRIGGERED, tracker.ProcessPose(RecognizedPose.OPEN_PALM, 1166L));
+    }
 }

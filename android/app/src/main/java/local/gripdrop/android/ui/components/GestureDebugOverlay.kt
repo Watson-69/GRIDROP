@@ -47,9 +47,9 @@ fun GestureDebugOverlay(
     val tokens = LocalGripDropTokens.current
 
     val nextStepCue = when (currentState) {
-        GestureState.IDLE -> "Step 1: Hold OPEN PALM toward front camera (~0.4s) to fan open tray"
+        GestureState.IDLE -> "Step 1: Hold OPEN PALM toward camera (~0.4s) to grab from Desk"
         GestureState.TRAY_OPEN -> "Step 2: Close hand into a FIST to grab the front file card"
-        GestureState.HOLDING -> "Step 3: Lift closed FIST into top half of frame to arm drop"
+        GestureState.HOLDING -> "Step 3: Move FIST to peer's camera & open palm (or lift high here) to send!"
         GestureState.ARMED -> "Step 4: ARMED — OPEN PALM now to drop & send!"
         GestureState.SENDING -> "Hand drop triggered — sending file to paired peer..."
         GestureState.DONE -> "Transfer complete!"

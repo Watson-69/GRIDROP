@@ -420,4 +420,24 @@ class Phase6GestureTest {
         }
         assertTrue(FingerLogic.isClosedFist(LandmarkFrame(0L, "Right", closeUpFist)))
     }
+
+    @Test
+    fun crossDeviceCatchTrackerLocksFistThenTriggersOnPalmRelease() {
+        val tracker = CrossDeviceCatchTracker()
+        assertEquals(CatchPhase.INACTIVE, tracker.processPose(RecognizedPose.FIST, 1000L))
+
+        tracker.onRemoteGrabHold("demo.pdf", 4096L, 1000L)
+        assertEquals(CatchPhase.WAITING_FOR_FIST, tracker.phase)
+
+        // Open palm alone before bringing fist does not fire prematurely
+        assertEquals(CatchPhase.WAITING_FOR_FIST, tracker.processPose(RecognizedPose.OPEN_PALM, 1033L))
+
+        // Bring fist to receiver camera (2 frames) -> FIST_DETECTED
+        assertEquals(CatchPhase.WAITING_FOR_FIST, tracker.processPose(RecognizedPose.FIST, 1066L))
+        assertEquals(CatchPhase.FIST_DETECTED, tracker.processPose(RecognizedPose.FIST, 1100L))
+
+        // Release fist into open palm (2 frames) -> TRIGGERED
+        assertEquals(CatchPhase.FIST_DETECTED, tracker.processPose(RecognizedPose.OPEN_PALM, 1133L))
+        assertEquals(CatchPhase.TRIGGERED, tracker.processPose(RecognizedPose.OPEN_PALM, 1166L))
+    }
 }

@@ -226,10 +226,16 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        // Gesture Engine State (Phase 6)
+        // Gesture Engine State (Phase 6 + Cross-Device Fist Drop)
         val gestureMachine = remember { GestureStateMachine() }
+        val crossCatchTracker = remember { CrossDeviceCatchTracker() }
         var gestureState by remember { mutableStateOf(GestureState.IDLE) }
         var gesturePose by remember { mutableStateOf(RecognizedPose.NO_HAND) }
+        var catchPhase by remember { mutableStateOf(CatchPhase.INACTIVE) }
+        var remoteGrabOffer by remember { mutableStateOf<RemoteGrabOffer?>(null) }
+        var heldFileForCrossDrop by remember { mutableStateOf<TrayFile?>(null) }
+        var heldExpiresAtMs by remember { mutableLongStateOf(0L) }
+        var prevTransitionCount by remember { mutableIntStateOf(0) }
         var lastDispatchedGestureState by remember { mutableStateOf(GestureState.IDLE) }
         var smoothedAnchor by remember { mutableStateOf(LandmarkPoint(0.5f, 0.7f, 0f)) }
         var gestureTransitions by remember { mutableStateOf<List<TransitionLog>>(emptyList()) }
@@ -268,6 +274,8 @@ class MainActivity : ComponentActivity() {
 
         val triggerSendFile: (TrayFile, SocketConnection) -> Unit = { file, conn ->
             if (!isTransferActive) {
+                heldFileForCrossDrop = null
+                heldExpiresAtMs = 0L
                 currentTab = AppTab.TRANSFER
                 isTransferActive = true
                 lastCompletedTransfer = null
@@ -324,6 +332,46 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val attachGrabControl: (SocketConnection) -> Unit = { conn ->
+            conn.onGrabControl = { type, fileName, fileSize ->
+                runOnUiThread {
+                    val now = System.currentTimeMillis()
+                    when (type) {
+                        "grab_hold" -> {
+                            crossCatchTracker.onRemoteGrabHold(fileName, fileSize, now)
+                            remoteGrabOffer = crossCatchTracker.activeOffer
+                            catchPhase = crossCatchTracker.phase
+                        }
+                        "grab_cancel" -> {
+                            crossCatchTracker.clear()
+                            remoteGrabOffer = null
+                            catchPhase = CatchPhase.INACTIVE
+                        }
+                        "grab_drop" -> {
+                            val validHeld = heldFileForCrossDrop?.takeIf { now <= heldExpiresAtMs }
+                            val fileToSend = validHeld ?: if (
+                                gestureState == GestureState.HOLDING || gestureState == GestureState.ARMED
+                            ) {
+                                selectedTrayFile ?: trayFiles.firstOrNull()
+                            } else {
+                                null
+                            }
+                            if (fileToSend != null) {
+                                heldFileForCrossDrop = null
+                                heldExpiresAtMs = 0L
+                                selectedTrayFile = fileToSend
+                                gestureMachine.reset()
+                                prevTransitionCount = 0
+                                gestureState = GestureState.SENDING
+                                gesturePipelineNotice = null
+                                triggerSendFile(fileToSend, conn)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         val startGesturePipelineNow: () -> Unit = {
             if (cameraPipeline == null) {
                 gesturePipelineNotice = null
@@ -332,15 +380,85 @@ class MainActivity : ComponentActivity() {
                     stateMachine = gestureMachine,
                     onStateUpdated = { newState, anchor, pose ->
                         runOnUiThread {
+                            val nowMs = System.currentTimeMillis()
+                            if (remoteGrabOffer != null) {
+                                val nextCatch = crossCatchTracker.processPose(pose, nowMs)
+                                catchPhase = nextCatch
+                                remoteGrabOffer = crossCatchTracker.activeOffer
+                                if (nextCatch == CatchPhase.TRIGGERED) {
+                                    window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                                    val conn = activeConn
+                                    remoteGrabOffer = null
+                                    catchPhase = CatchPhase.INACTIVE
+                                    currentTab = AppTab.TRANSFER
+                                    if (conn != null && conn.isConnected) {
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            try { conn.sendGrabDrop() } catch (_: Exception) {}
+                                        }
+                                    }
+                                }
+                            }
+
                             gestureState = newState
                             gesturePose = pose
                             smoothedAnchor = anchor
-                            gestureTransitions = gestureMachine.getTransitions()
+                            val updatedTransitions = gestureMachine.getTransitions()
+                            gestureTransitions = updatedTransitions
                             gestureMisTriggers = gestureMachine.getMisTriggers()
-                            if (newState == GestureState.TRAY_OPEN) isTrayOpen = true
+
+                            if (newState == GestureState.TRAY_OPEN) {
+                                isTrayOpen = true
+                                if (selectedTrayFile == null && trayFiles.isNotEmpty()) {
+                                    selectedTrayFile = trayFiles.first()
+                                }
+                            }
                             if (newState == GestureState.HOLDING && selectedTrayFile == null && trayFiles.isNotEmpty()) {
                                 selectedTrayFile = trayFiles.first()
                             }
+
+                            if (updatedTransitions.size > prevTransitionCount) {
+                                val lastTr = updatedTransitions.last()
+                                prevTransitionCount = updatedTransitions.size
+                                if (lastTr.to == GestureState.HOLDING) {
+                                    val grabFile = selectedTrayFile ?: trayFiles.firstOrNull()
+                                    if (grabFile != null) {
+                                        selectedTrayFile = grabFile
+                                        window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                        val conn = activeConn
+                                        if (conn != null && conn.isConnected) {
+                                            heldFileForCrossDrop = grabFile
+                                            heldExpiresAtMs = nowMs + 20_000L
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                try { conn.sendGrabHold(grabFile.name, grabFile.sizeBytes) } catch (_: Exception) {}
+                                            }
+                                        }
+                                    }
+                                } else if (lastTr.from == GestureState.HOLDING && lastTr.to == GestureState.IDLE && lastTr.frames > 0) {
+                                    // Local open-palm release in tray explicitly cancels cross-device hold
+                                    if (heldFileForCrossDrop != null) {
+                                        heldFileForCrossDrop = null
+                                        heldExpiresAtMs = 0L
+                                        val conn = activeConn
+                                        if (conn != null && conn.isConnected) {
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                try { conn.sendGrabCancel() } catch (_: Exception) {}
+                                            }
+                                        }
+                                    }
+                                } else if (lastTr.to == GestureState.SENDING && heldFileForCrossDrop != null) {
+                                    heldFileForCrossDrop = null
+                                    heldExpiresAtMs = 0L
+                                    val conn = activeConn
+                                    if (conn != null && conn.isConnected) {
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            try { conn.sendGrabCancel() } catch (_: Exception) {}
+                                        }
+                                    }
+                                }
+                            } else if (updatedTransitions.isEmpty()) {
+                                prevTransitionCount = 0
+                            }
+
                             if (newState == GestureState.SENDING && lastDispatchedGestureState != GestureState.SENDING) {
                                 lastDispatchedGestureState = GestureState.SENDING
                                 val file = selectedTrayFile ?: trayFiles.firstOrNull()
@@ -632,18 +750,137 @@ class MainActivity : ComponentActivity() {
             }
         ) { innerPadding ->
             val smoothEase = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
-            AnimatedContent(
-                targetState = currentTab,
-                transitionSpec = {
-                    (fadeIn(tween(180, easing = smoothEase)) + slideInVertically(tween(200, easing = smoothEase)) { it / 28 })
-                        .togetherWith(fadeOut(tween(120)))
-                },
-                label = "tabTransition",
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .background(tokens.bg)
-            ) { tab ->
+            ) {
+                val activeOffer = remoteGrabOffer
+                val localHeld = heldFileForCrossDrop?.takeIf { System.currentTimeMillis() <= heldExpiresAtMs }
+                if (activeOffer != null) {
+                    val locked = catchPhase == CatchPhase.FIST_DETECTED
+                    Surface(
+                        color = tokens.surfaceElevated,
+                        border = BorderStroke(1.dp, if (locked) tokens.accent else tokens.border),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (locked) "FIST LOCKED • OPEN PALM TO CATCH" else "PEER HOLDING ${activeOffer.fileName}",
+                                    color = if (locked) tokens.accent else tokens.fg,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (locked) "Release your fist now to start encrypted transfer" else "Hold FIST to selfie cam, then open palm to drop",
+                                    color = tokens.fgSecondary,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            TextButton(
+                                onClick = {
+                                    val conn = activeConn
+                                    crossCatchTracker.clear()
+                                    remoteGrabOffer = null
+                                    catchPhase = CatchPhase.INACTIVE
+                                    if (conn != null && conn.isConnected) {
+                                        currentTab = AppTab.TRANSFER
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            try { conn.sendGrabDrop() } catch (_: Exception) {}
+                                        }
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text("Catch", color = tokens.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                onClick = {
+                                    crossCatchTracker.clear()
+                                    remoteGrabOffer = null
+                                    catchPhase = CatchPhase.INACTIVE
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Text("✕", color = tokens.fgTertiary, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                } else if (localHeld != null) {
+                    Surface(
+                        color = tokens.surfaceElevated,
+                        border = BorderStroke(1.dp, tokens.accent.copy(alpha = 0.65f)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "IN FIST: ${localHeld.name}",
+                                    color = tokens.accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Carry fist to peer's camera & open palm to drop",
+                                    color = tokens.fgSecondary,
+                                    fontSize = 10.5.sp
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    heldFileForCrossDrop = null
+                                    heldExpiresAtMs = 0L
+                                    val conn = activeConn
+                                    if (conn != null && conn.isConnected) {
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            try { conn.sendGrabCancel() } catch (_: Exception) {}
+                                        }
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text("Cancel", color = tokens.fgTertiary, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
+                AnimatedContent(
+                    targetState = currentTab,
+                    transitionSpec = {
+                        (fadeIn(tween(180, easing = smoothEase)) + slideInVertically(tween(200, easing = smoothEase)) { it / 28 })
+                            .togetherWith(fadeOut(tween(120)))
+                    },
+                    label = "tabTransition",
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { tab ->
                 when (tab) {
                     AppTab.TRAY -> {
                         TrayScreen(
@@ -718,6 +955,7 @@ class MainActivity : ComponentActivity() {
 
                                 host.onPairedCallback = { conn ->
                                     conn.startSessionDemux(lifecycleScope)
+                                    attachGrabControl(conn)
                                     activeConn = conn
                                     isHostPaired = true
                                     pairedPeerName = "Joined Peer"
@@ -869,6 +1107,7 @@ class MainActivity : ComponentActivity() {
 
                                         withContext(Dispatchers.Main) {
                                             conn.startSessionDemux(lifecycleScope)
+                                            attachGrabControl(conn)
                                             isJoinerConnecting = false
                                             isJoinerPaired = true
                                             activeConn = conn
@@ -1046,6 +1285,10 @@ class MainActivity : ComponentActivity() {
                                     cameraPipeline?.stop()
                                     cameraPipeline = null
                                     gestureMachine.reset()
+                                    crossCatchTracker.clear()
+                                    heldFileForCrossDrop = null
+                                    heldExpiresAtMs = 0L
+                                    prevTransitionCount = 0
                                     gestureState = GestureState.IDLE
                                     gesturePose = RecognizedPose.NO_HAND
                                     gesturePipelineNotice = null
@@ -1067,6 +1310,7 @@ class MainActivity : ComponentActivity() {
                             onThemePresetChange = onThemePresetChange
                         )
                     }
+                }
                 }
             }
         }

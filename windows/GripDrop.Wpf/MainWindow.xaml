@@ -265,6 +265,28 @@
                     </StackPanel>
                 </Grid>
                 <Border Height="3" Background="{DynamicResource GlassRuleBrush}" />
+                <Border x:Name="CrossDeviceGrabBanner" Visibility="Collapsed"
+                        Background="{DynamicResource GlassSurfaceElevatedBrush}"
+                        BorderBrush="{DynamicResource GlassAccentCyanBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,10,0,0">
+                    <Grid>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,170,0">
+                            <TextBlock x:Name="CrossDeviceGrabTitle" Text="FIST TRANSFER READY"
+                                       Foreground="{DynamicResource GlassAccentTextBrush}"
+                                       FontFamily="Consolas" FontSize="11" FontWeight="Bold" />
+                            <TextBlock x:Name="CrossDeviceGrabSubtitle" Text="Hold FIST to webcam, then open palm to catch"
+                                       Foreground="{DynamicResource GlassTextSecondaryBrush}"
+                                       FontSize="12" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <Button x:Name="CrossDeviceCatchBtn" Content="Catch Now"
+                                    Click="OnManualCatchNowClicked"
+                                    Style="{StaticResource GlassSecondaryButton}" Padding="10,5" FontSize="11" Margin="0,0,8,0" />
+                            <Button Content="Dismiss" Click="OnDismissCrossGrabClicked"
+                                    Style="{StaticResource GlassSecondaryButton}" Padding="10,5" FontSize="11" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
             </StackPanel>
 
             <!-- Workspace Content Container -->

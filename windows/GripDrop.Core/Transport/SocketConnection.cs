@@ -33,6 +33,20 @@ public sealed class SocketConnection : IDisposable
     public bool IsEncrypted => _sessionKey != null;
     public bool IsConnected => !_disposed && _client.Connected;
 
+    public event Action<string, string, long>? GrabControlReceived;
+
+    public Task SendGrabHoldAsync(string fileName, long fileSize, CancellationToken ct = default)
+    {
+        string json = JsonSerializer.Serialize(new { type = "grab_hold", fileName, fileSize });
+        return SendEncryptedJsonAsync(json, ct);
+    }
+
+    public Task SendGrabCancelAsync(CancellationToken ct = default)
+        => SendEncryptedJsonAsync("""{"type":"grab_cancel"}""", ct);
+
+    public Task SendGrabDropAsync(CancellationToken ct = default)
+        => SendEncryptedJsonAsync("""{"type":"grab_drop"}""", ct);
+
     public SocketConnection(TcpClient client, int role = CryptoService.RoleJoiner)
     {
         _client = client;
@@ -164,7 +178,11 @@ public sealed class SocketConnection : IDisposable
             {
                 while (!ct.IsCancellationRequested && IsConnected)
                 {
-                    var msg = await ReceiveMessageAsync(ct).ConfigureAwait(false);
+                    string json = await ReceiveRawJsonAsync(ct).ConfigureAwait(false);
+                    if (TryDispatchGrabControl(json))
+                        continue;
+
+                    var msg = DecodeMessageSafe(json);
                     if (msg == null) continue;
 
                     switch (msg)
@@ -246,6 +264,34 @@ public sealed class SocketConnection : IDisposable
                 "heartbeat_ack" => new HeartbeatAckMessage(),
                 _ => null
             };
+        }
+    }
+
+    private bool TryDispatchGrabControl(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("type", out var typeProp))
+                return false;
+
+            string? typeVal = typeProp.GetString();
+            if (typeVal is not ("grab_hold" or "grab_cancel" or "grab_drop"))
+                return false;
+
+            string fileName = doc.RootElement.TryGetProperty("fileName", out var fnProp)
+                ? (fnProp.GetString() ?? "")
+                : "";
+            long fileSize = doc.RootElement.TryGetProperty("fileSize", out var fsProp) && fsProp.TryGetInt64(out long sz)
+                ? sz
+                : 0L;
+
+            GrabControlReceived?.Invoke(typeVal, fileName, fileSize);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 

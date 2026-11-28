@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.Socket
@@ -41,6 +42,26 @@ class SocketConnection(
     private var demuxJob: Job? = null
     private val senderChannel = Channel<String>(Channel.UNLIMITED)
     private val receiverChannel = Channel<String>(Channel.UNLIMITED)
+
+    @Volatile
+    var onGrabControl: ((type: String, fileName: String, fileSize: Long) -> Unit)? = null
+
+    suspend fun sendGrabHold(fileName: String, fileSize: Long) {
+        val payload = JSONObject().apply {
+            put("type", "grab_hold")
+            put("fileName", fileName)
+            put("fileSize", fileSize)
+        }.toString()
+        sendEncrypted(payload)
+    }
+
+    suspend fun sendGrabCancel() {
+        sendEncrypted("""{"type":"grab_cancel"}""")
+    }
+
+    suspend fun sendGrabDrop() {
+        sendEncrypted("""{"type":"grab_drop"}""")
+    }
 
     fun setSessionKey(key: ByteArray) {
         this.sessionKey = key
@@ -126,6 +147,14 @@ class SocketConnection(
                             try { sendEncrypted("""{"type":"heartbeat_ack"}""") } catch (_: Exception) {}
                         }
                         "heartbeat_ack" -> {}
+                        "grab_hold", "grab_cancel", "grab_drop" -> {
+                            try {
+                                val obj = Json.parseToJsonElement(raw).jsonObject
+                                val fName = obj["fileName"]?.jsonPrimitive?.content ?: ""
+                                val fSize = obj["fileSize"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                                onGrabControl?.invoke(type, fName, fSize)
+                            } catch (_: Exception) {}
+                        }
                         "error" -> {
                             senderChannel.trySend(raw)
                             receiverChannel.trySend(raw)
