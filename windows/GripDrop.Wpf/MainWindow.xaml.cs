@@ -82,7 +82,7 @@ public partial class MainWindow : Window
         _discovery = new DiscoveryService(DeviceNameBox.Text, port, DiscoveryService.DefaultDiscoveryPort, App.LoopbackMode);
         _discovery.PeerDiscovered += peer =>
         {
-            Dispatcher.Invoke(() =>
+            SafeUiInvoke(() =>
             {
                 if (_discoveredPeers.All(p => p.Fingerprint != peer.Fingerprint))
                 {
@@ -411,7 +411,7 @@ public partial class MainWindow : Window
 
         _hostServer.OnPaired += (conn, peerName) =>
         {
-            Dispatcher.Invoke(() =>
+            SafeUiInvoke(() =>
             {
                 SetPairedState(conn, peerName);
                 HostStatusText.Text = $"Paired with {peerName}! Listening for incoming files...";
@@ -421,7 +421,7 @@ public partial class MainWindow : Window
 
         _hostServer.OnError += (errCode, detail) =>
         {
-            Dispatcher.Invoke(() => ShowProtocolError(errCode, detail));
+            SafeUiInvoke(() => ShowProtocolError(errCode, detail));
         };
 
         _hostServer.Start();
@@ -799,7 +799,7 @@ public partial class MainWindow : Window
         };
         await _historyRepo.UpsertAsync(record);
 
-        senderEngine.ProgressChanged += info => Dispatcher.Invoke(() => UpdateTransferUi(info));
+        senderEngine.ProgressChanged += info => SafeUiInvoke(() => UpdateTransferUi(info));
 
         try
         {
@@ -831,7 +831,7 @@ public partial class MainWindow : Window
     private async Task ListenForIncomingFilesAsync(SocketConnection conn, string peerName)
     {
         var receiver = new ChunkReceiver(conn);
-        receiver.OfferReceived += offer => Dispatcher.Invoke(() =>
+        receiver.OfferReceived += offer => SafeUiInvoke(() =>
         {
             SwitchToView("Transfer");
             TransferHeaderText.Text = "Receiving File";
@@ -845,7 +845,7 @@ public partial class MainWindow : Window
             TransferSizeProgressText.Text = $"0 KB / {FormatBytes(offer.Size)}";
         });
 
-        receiver.ProgressChanged += info => Dispatcher.Invoke(() => UpdateTransferUi(info));
+        receiver.ProgressChanged += info => SafeUiInvoke(() => UpdateTransferUi(info));
 
         try
         {
@@ -866,16 +866,16 @@ public partial class MainWindow : Window
                     Path = result.FinalPath
                 };
                 await _historyRepo.UpsertAsync(record);
-                await Dispatcher.InvokeAsync(async () =>
+                await (await Dispatcher.InvokeAsync(async () =>
                 {
                     ShowTransferCompletedState(isSend: false, result.FileName, result.Size, result.FinalPath);
                     await RefreshHistoryAsync();
-                });
+                })).ConfigureAwait(false);
             }
         }
         catch (ProtocolException pex)
         {
-            Dispatcher.Invoke(() => ShowProtocolError(pex.ErrorCode, pex.Message));
+            SafeUiInvoke(() => ShowProtocolError(pex.ErrorCode, pex.Message));
         }
         catch (Exception)
         {
@@ -1105,8 +1105,8 @@ public partial class MainWindow : Window
             _sidecarClient?.Dispose();
             _gestureMachine.Reset();
             _sidecarClient = new SidecarWebSocketClient(_gestureMachine);
-            _sidecarClient.StateUpdated += (state, anchor) => Dispatcher.Invoke(() => UpdateGestureDebugUi(state, anchor));
-            _sidecarClient.SidecarCrashed += notice => Dispatcher.Invoke(() =>
+            _sidecarClient.StateUpdated += (state, anchor) => SafeUiInvoke(() => UpdateGestureDebugUi(state, anchor));
+            _sidecarClient.SidecarCrashed += notice => SafeUiInvoke(() =>
             {
                 SidecarNoticeText.Text = notice;
                 SidecarNoticeBanner.Visibility = Visibility.Visible;
@@ -1174,6 +1174,12 @@ public partial class MainWindow : Window
             dir = dir.Parent;
         }
         return null;
+    }
+
+    private void SafeUiInvoke(Action action)
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        Dispatcher.BeginInvoke(action);
     }
 
     private static string FormatBytes(long bytes) => bytes switch

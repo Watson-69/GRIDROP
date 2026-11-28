@@ -726,7 +726,7 @@
                                     • Runs purely as standard user (asInvoker) with zero administrator privileges.
                                     &#x0a;• Receive folder: OS Downloads folder (%UserProfile%\Downloads), verified via SHA-256 before atomic move.
                                     &#x0a;• Required LAN Ports: UDP 52820 (Discovery) and TCP 52821 (Direct P2P Transfer).
-                                    &#x0a;• Theme Switcher: Click any of the 3 dots in the left sidebar for Graphite, Bone Ink, or Signal Blue mode.
+                                    &#x0a;• Theme Engine: Switch anytime between Aurora, Ember, Glacier, or Verdant in Sidebar or Desk bar.
                                 </TextBlock>
                             </StackPanel>
                         </Border>
