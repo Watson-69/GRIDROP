@@ -131,23 +131,36 @@ object PairingQrUtils {
         )
     }
 
+    private val qrCache = object : LinkedHashMap<String, ImageBitmap>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 4
+    }
+
     fun generateQrImageBitmap(payload: String, sizePx: Int = 512): ImageBitmap? {
         if (payload.isBlank()) return null
+        val cacheKey = "$sizePx:$payload"
+        synchronized(qrCache) {
+            qrCache[cacheKey]?.let { return it }
+        }
         return try {
             val hints = mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
                 EncodeHintType.MARGIN to 1
             )
             val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
-            val bmp = Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
+            val w = matrix.width
+            val h = matrix.height
+            val pixels = IntArray(w * h)
             val dark = AndroidColor.rgb(7, 11, 18)
             val light = AndroidColor.rgb(248, 250, 252)
-            for (y in 0 until matrix.height) {
-                for (x in 0 until matrix.width) {
-                    bmp.setPixel(x, y, if (matrix[x, y]) dark else light)
+            for (y in 0 until h) {
+                val offset = y * w
+                for (x in 0 until w) {
+                    pixels[offset + x] = if (matrix[x, y]) dark else light
                 }
             }
-            bmp.asImageBitmap()
+            val bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+            synchronized(qrCache) { qrCache[cacheKey] = bmp }
+            bmp
         } catch (_: Exception) {
             null
         }

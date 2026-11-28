@@ -481,19 +481,95 @@ public sealed class Phase7GestureTests
     }
 
     [Fact]
-    public void CrossDeviceCatchTrackerLocksFistThenTriggersOnPalmRelease()
+    public void CrossDeviceEdge01_MirroredSelfieBackOfHandAndThumbOutFistRejected()
     {
-        var tracker = new CrossDeviceCatchTracker();
-        Assert.Equal(CatchPhase.INACTIVE, tracker.ProcessPose(RecognizedPose.FIST, 1000L));
+        var mirroredRightPalm = MakeOpenPalm(handedness: "Right", flippedAway: false).Select(p => p with { X = 1f - p.X }).ToList();
+        var mirroredRightBack = MakeOpenPalm(handedness: "Right", flippedAway: true).Select(p => p with { X = 1f - p.X }).ToList();
+        var mirroredLeftPalm = MakeOpenPalm(handedness: "Left", flippedAway: false).Select(p => p with { X = 1f - p.X }).ToList();
+        var mirroredLeftBack = MakeOpenPalm(handedness: "Left", flippedAway: true).Select(p => p with { X = 1f - p.X }).ToList();
 
-        tracker.OnRemoteGrabHold("demo.pdf", 4096L, 1000L);
-        Assert.Equal(CatchPhase.WAITING_FOR_FIST, tracker.Phase);
-        Assert.Equal(CatchPhase.WAITING_FOR_FIST, tracker.ProcessPose(RecognizedPose.OPEN_PALM, 1033L));
+        Assert.True(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Right", mirroredRightPalm, IsMirroredSelfie: true)));
+        Assert.False(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Right", mirroredRightBack, IsMirroredSelfie: true)));
+        Assert.True(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Left", mirroredLeftPalm, IsMirroredSelfie: true)));
+        Assert.False(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Left", mirroredLeftBack, IsMirroredSelfie: true)));
 
-        Assert.Equal(CatchPhase.WAITING_FOR_FIST, tracker.ProcessPose(RecognizedPose.FIST, 1066L));
-        Assert.Equal(CatchPhase.FIST_DETECTED, tracker.ProcessPose(RecognizedPose.FIST, 1100L));
+        var thumbOutScaledFist = MakeClosedFist(thumbOut: true)
+            .Select(p => new LandmarkPoint(0.5f + (p.X - 0.5f) * 2.2f, 0.65f + (p.Y - 0.72f) * 2.2f, p.Z * 2.2f))
+            .ToList();
+        Assert.False(FingerLogic.IsClosedFist(new LandmarkFrame(0, "Right", thumbOutScaledFist)));
+    }
 
-        Assert.Equal(CatchPhase.FIST_DETECTED, tracker.ProcessPose(RecognizedPose.OPEN_PALM, 1133L));
-        Assert.Equal(CatchPhase.TRIGGERED, tracker.ProcessPose(RecognizedPose.OPEN_PALM, 1166L));
+    [Fact]
+    public void CrossDeviceEdge02_ReceiverSuppressesPingPongAndExpiresStaleOffers()
+    {
+        var receiver = new CrossDeviceCatchTracker();
+        Assert.False(receiver.IsCatchSuppressionActive(1000L));
+
+        receiver.OnRemoteGrabHold("clip.mp4", 1_048_576L, 1000L);
+        Assert.True(receiver.IsCatchSuppressionActive(1050L));
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, receiver.ProcessPose(RecognizedPose.OPEN_PALM, 1100L));
+
+        receiver.ProcessPose(RecognizedPose.FIST, 1200L);
+        Assert.Equal(CatchPhase.FIST_DETECTED, receiver.ProcessPose(RecognizedPose.FIST, 1233L));
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, receiver.ProcessPose(RecognizedPose.NO_HAND, 8000L));
+
+        Assert.Equal(CatchPhase.INACTIVE, receiver.ProcessPose(RecognizedPose.FIST, 27_000L));
+        Assert.False(receiver.IsCatchSuppressionActive(27_000L));
+    }
+
+    [Fact]
+    public void CrossDeviceEdge03_QuickPalmThenFistCarrySurvivesCameraGapUntil30s()
+    {
+        var senderHold = new CrossDeviceHoldTracker();
+        Assert.False(senderHold.ProcessPose(RecognizedPose.FIST, null, 0L, canGrab: true, nowMs: 100L));
+
+        Assert.False(senderHold.ProcessPose(RecognizedPose.OPEN_PALM, "notes.pdf", 2048L, canGrab: true, nowMs: 1000L));
+        Assert.False(senderHold.ProcessPose(RecognizedPose.FIST, "notes.pdf", 2048L, canGrab: true, nowMs: 1100L));
+        Assert.True(senderHold.ProcessPose(RecognizedPose.FIST, "notes.pdf", 2048L, canGrab: true, nowMs: 1133L));
+
+        senderHold.ProcessPose(RecognizedPose.NO_HAND, "notes.pdf", 2048L, canGrab: true, nowMs: 5000L);
+        senderHold.ProcessPose(RecognizedPose.NEUTRAL, "notes.pdf", 2048L, canGrab: true, nowMs: 9000L);
+        Assert.True(senderHold.IsHeldActive(13_000L));
+        Assert.Equal("notes.pdf", senderHold.HeldFileName);
+
+        Assert.False(senderHold.IsHeldActive(32_000L));
+    }
+
+    [Fact]
+    public void CrossDeviceEdge04_CatchTriggersOnceWithCooldownSuppressionAndCleanReset()
+    {
+        var receiver = new CrossDeviceCatchTracker();
+        receiver.OnRemoteGrabHold("photo.png", 5120L, 10_000L);
+
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, receiver.ProcessPose(RecognizedPose.FIST, 10_033L));
+        Assert.Equal(CatchPhase.FIST_DETECTED, receiver.ProcessPose(RecognizedPose.FIST, 10_066L));
+        Assert.Equal(CatchPhase.FIST_DETECTED, receiver.ProcessPose(RecognizedPose.OPEN_PALM, 10_100L));
+        Assert.Equal(CatchPhase.TRIGGERED, receiver.ProcessPose(RecognizedPose.OPEN_PALM, 10_133L));
+
+        Assert.True(receiver.IsCatchSuppressionActive(11_000L));
+        Assert.False(receiver.IsCatchSuppressionActive(13_000L));
+        Assert.Equal(CatchPhase.INACTIVE, receiver.ProcessPose(RecognizedPose.OPEN_PALM, 13_033L));
+    }
+
+    [Fact]
+    public void CrossDeviceEdge05_FullAndroidWindowsRoundTripConsumePreventsZeroPercentStall()
+    {
+        var senderHold = new CrossDeviceHoldTracker();
+        var receiverCatch = new CrossDeviceCatchTracker();
+
+        for (int i = 0; i < 3; i++)
+            Assert.False(senderHold.ProcessPose(RecognizedPose.FIST, "bundle.zip", 10_240_000L, true, 100L + i * 33L));
+        Assert.True(senderHold.ProcessPose(RecognizedPose.FIST, "bundle.zip", 10_240_000L, true, 200L));
+
+        receiverCatch.OnRemoteGrabHold(senderHold.HeldFileName!, senderHold.HeldFileSize, 250L);
+        senderHold.ProcessPose(RecognizedPose.NO_HAND, "bundle.zip", 10_240_000L, true, 3200L);
+
+        receiverCatch.ProcessPose(RecognizedPose.FIST, 3500L);
+        receiverCatch.ProcessPose(RecognizedPose.FIST, 3533L);
+        receiverCatch.ProcessPose(RecognizedPose.OPEN_PALM, 3600L);
+        Assert.Equal(CatchPhase.TRIGGERED, receiverCatch.ProcessPose(RecognizedPose.OPEN_PALM, 3633L));
+
+        Assert.True(senderHold.ConsumeHeld(3660L));
+        Assert.False(senderHold.ConsumeHeld(3700L));
     }
 }

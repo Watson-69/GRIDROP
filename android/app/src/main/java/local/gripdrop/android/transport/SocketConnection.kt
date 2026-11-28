@@ -63,6 +63,14 @@ class SocketConnection(
         sendEncrypted("""{"type":"grab_drop"}""")
     }
 
+    suspend fun sendGrabDeclined(reason: String = "No staged file on sender") {
+        val payload = JSONObject().apply {
+            put("type", "grab_declined")
+            put("fileName", reason)
+        }.toString()
+        sendEncrypted(payload)
+    }
+
     fun setSessionKey(key: ByteArray) {
         this.sessionKey = key
     }
@@ -147,7 +155,7 @@ class SocketConnection(
                             try { sendEncrypted("""{"type":"heartbeat_ack"}""") } catch (_: Exception) {}
                         }
                         "heartbeat_ack" -> {}
-                        "grab_hold", "grab_cancel", "grab_drop" -> {
+                        "grab_hold", "grab_cancel", "grab_drop", "grab_declined" -> {
                             try {
                                 val obj = Json.parseToJsonElement(raw).jsonObject
                                 val fName = obj["fileName"]?.jsonPrimitive?.content ?: ""

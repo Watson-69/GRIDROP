@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<DiscoveredPeer> _discoveredPeers = new();
     private readonly GestureStateMachine _gestureMachine = new();
     private readonly CrossDeviceCatchTracker _crossCatchTracker = new();
+    private readonly CrossDeviceHoldTracker _crossHoldTracker = new();
+    private CancellationTokenSource? _catchWatchdogCts;
     private List<TransferRecord> _allHistory = new();
     private string _historyDirFilter = "all";
 
@@ -869,6 +871,9 @@ public partial class MainWindow : Window
         switch (type)
         {
             case "grab_hold":
+                _crossHoldTracker.Clear();
+                _heldFileForCrossDrop = null;
+                _heldCrossDropExpiresAtMs = 0L;
                 _crossCatchTracker.OnRemoteGrabHold(fileName, fileSize, now);
                 RefreshCrossGrabBanner();
                 break;
@@ -878,13 +883,27 @@ public partial class MainWindow : Window
                 RefreshCrossGrabBanner();
                 break;
 
-            case "grab_drop":
-                DeskFileItem? fileToSend = (_heldFileForCrossDrop != null && now <= _heldCrossDropExpiresAtMs)
-                    ? _heldFileForCrossDrop
-                    : (_gestureMachine.State is GestureState.HOLDING or GestureState.ARMED ? _selectedDeskFile : null);
+            case "grab_declined":
+                _catchWatchdogCts?.Cancel();
+                ShowProtocolError("NO_STAGED_FILE", string.IsNullOrWhiteSpace(fileName)
+                    ? "Sender has no file locked/staged for fist drop."
+                    : fileName);
+                break;
 
-                if (fileToSend != null)
+            case "grab_drop":
+                bool hadHeld = _crossHoldTracker.ConsumeHeld(now);
+                DeskFileItem? fileToSend = (_heldFileForCrossDrop != null && (hadHeld || now <= _heldCrossDropExpiresAtMs))
+                    ? _heldFileForCrossDrop
+                    : null;
+                if (fileToSend == null)
                 {
+                    DeskTray.SelectFirstIfNone(_selectedDeskFile);
+                    fileToSend = _selectedDeskFile;
+                }
+
+                if (fileToSend != null && _activeSender == null)
+                {
+                    _crossHoldTracker.Clear();
                     _heldFileForCrossDrop = null;
                     _heldCrossDropExpiresAtMs = 0L;
                     _selectedDeskFile = fileToSend;
@@ -894,8 +913,51 @@ public partial class MainWindow : Window
                     RefreshCrossGrabBanner();
                     _ = SendSelectedFileAsync(fromGesture: true);
                 }
+                else
+                {
+                    string reason = _activeSender != null
+                        ? "Sender is busy with an active transfer."
+                        : "No file staged on sender Desk.";
+                    _ = conn.SendGrabDeclinedAsync(reason);
+                }
                 break;
         }
+    }
+
+    private void TriggerRemoteCatchDrop(RemoteGrabOffer? offer)
+    {
+        _crossCatchTracker.Clear();
+        RefreshCrossGrabBanner();
+        if (_activeConnection is not { IsConnected: true }) return;
+
+        SwitchToView("Transfer");
+        TransferHeaderText.Text = "Receiving File";
+        TransferErrorBanner.Visibility = Visibility.Collapsed;
+        TransferCompletedActions.Visibility = Visibility.Collapsed;
+        TransferActiveActions.Visibility = Visibility.Visible;
+        _lastCompletedTransferPath = null;
+        TransferFileNameText.Text = offer?.FileName ?? "Waiting for peer...";
+        TransferPctText.Text = "0%";
+        TransferProgressBar.Value = 0;
+        TransferSpeedText.Text = "0 KB/s";
+        TransferEtaText.Text = "Starting peer stream...";
+        TransferSizeProgressText.Text = offer != null ? $"0 KB / {FormatBytes(offer.FileSize)}" : "0 KB / --";
+
+        _catchWatchdogCts?.Cancel();
+        _catchWatchdogCts = new CancellationTokenSource();
+        var watchdogToken = _catchWatchdogCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(6000, watchdogToken).ConfigureAwait(false);
+                SafeUiInvoke(() => ShowProtocolError("CATCH_TIMEOUT",
+                    "Sender did not start transfer after fist release. Make a fist over a staged file on the sender and retry."));
+            }
+            catch (OperationCanceledException) { }
+        }, watchdogToken);
+
+        _ = _activeConnection.SendGrabDropAsync();
     }
 
     private void RefreshCrossGrabBanner()
@@ -928,20 +990,13 @@ public partial class MainWindow : Window
         CrossDeviceGrabBanner.Visibility = Visibility.Collapsed;
     }
 
-    private async void OnManualCatchNowClicked(object sender, RoutedEventArgs e)
-    {
-        _crossCatchTracker.Clear();
-        RefreshCrossGrabBanner();
-        if (_activeConnection is { IsConnected: true })
-        {
-            SwitchToView("Transfer");
-            try { await _activeConnection.SendGrabDropAsync(); } catch { }
-        }
-    }
+    private void OnManualCatchNowClicked(object sender, RoutedEventArgs e)
+        => TriggerRemoteCatchDrop(_crossCatchTracker.ActiveOffer);
 
     private async void OnDismissCrossGrabClicked(object sender, RoutedEventArgs e)
     {
         _crossCatchTracker.Clear();
+        _crossHoldTracker.Clear();
         if (_heldFileForCrossDrop != null)
         {
             _heldFileForCrossDrop = null;
@@ -1050,6 +1105,7 @@ public partial class MainWindow : Window
         var receiver = new ChunkReceiver(conn);
         receiver.OfferReceived += offer => SafeUiInvoke(() =>
         {
+            _catchWatchdogCts?.Cancel();
             SwitchToView("Transfer");
         _heldFileForCrossDrop = null;
         _heldCrossDropExpiresAtMs = 0L;
@@ -1425,17 +1481,13 @@ public partial class MainWindow : Window
         };
 
         long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (_crossCatchTracker.ActiveOffer != null)
+        var pendingOffer = _crossCatchTracker.ActiveOffer;
+        if (pendingOffer != null)
         {
             var catchPhase = _crossCatchTracker.ProcessPose(pose, nowMs);
             if (catchPhase == CatchPhase.TRIGGERED)
             {
-                RefreshCrossGrabBanner();
-                if (_activeConnection is { IsConnected: true })
-                {
-                    SwitchToView("Transfer");
-                    _ = _activeConnection.SendGrabDropAsync();
-                }
+                TriggerRemoteCatchDrop(pendingOffer);
             }
             else
             {
@@ -1453,30 +1505,39 @@ public partial class MainWindow : Window
             DeskTray.SelectFirstIfNone(_selectedDeskFile);
         }
 
+        bool canSenderGrab = _activeSender == null &&
+                             _activeConnection is { IsConnected: true } &&
+                             !_crossCatchTracker.IsCatchSuppressionActive(nowMs);
+        if (canSenderGrab && _selectedDeskFile == null)
+        {
+            DeskTray.SelectFirstIfNone(_selectedDeskFile);
+        }
+
+        if (canSenderGrab && _selectedDeskFile != null &&
+            _crossHoldTracker.ProcessPose(pose, _selectedDeskFile.FileName, _selectedDeskFile.SizeBytes, true, nowMs))
+        {
+            _heldFileForCrossDrop = _selectedDeskFile;
+            _heldCrossDropExpiresAtMs = nowMs + CrossDeviceHoldTracker.HoldTtlMs;
+            RefreshCrossGrabBanner();
+            _ = _activeConnection!.SendGrabHoldAsync(_selectedDeskFile.FileName, _selectedDeskFile.SizeBytes);
+        }
+
         var transitions = _gestureMachine.GetTransitions();
         if (transitions.Count > _prevTransitionCount)
         {
             var lastTr = transitions[^1];
             _prevTransitionCount = transitions.Count;
-            if (lastTr.To == GestureState.HOLDING && _selectedDeskFile != null && _activeConnection is { IsConnected: true })
+            if (lastTr.To == GestureState.HOLDING && canSenderGrab && _selectedDeskFile != null && _heldFileForCrossDrop == null)
             {
+                _crossHoldTracker.Lock(_selectedDeskFile.FileName, _selectedDeskFile.SizeBytes, nowMs);
                 _heldFileForCrossDrop = _selectedDeskFile;
-                _heldCrossDropExpiresAtMs = nowMs + 20_000L;
+                _heldCrossDropExpiresAtMs = nowMs + CrossDeviceHoldTracker.HoldTtlMs;
                 RefreshCrossGrabBanner();
-                _ = _activeConnection.SendGrabHoldAsync(_selectedDeskFile.FileName, _selectedDeskFile.SizeBytes);
-            }
-            else if (lastTr.From == GestureState.HOLDING && lastTr.To == GestureState.IDLE && lastTr.Frames > 0)
-            {
-                if (_heldFileForCrossDrop != null)
-                {
-                    _heldFileForCrossDrop = null;
-                    _heldCrossDropExpiresAtMs = 0L;
-                    RefreshCrossGrabBanner();
-                    if (_activeConnection is { IsConnected: true }) _ = _activeConnection.SendGrabCancelAsync();
-                }
+                _ = _activeConnection!.SendGrabHoldAsync(_selectedDeskFile.FileName, _selectedDeskFile.SizeBytes);
             }
             else if (lastTr.To == GestureState.SENDING && _heldFileForCrossDrop != null)
             {
+                _crossHoldTracker.Clear();
                 _heldFileForCrossDrop = null;
                 _heldCrossDropExpiresAtMs = 0L;
                 RefreshCrossGrabBanner();

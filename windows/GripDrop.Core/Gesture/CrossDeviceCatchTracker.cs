@@ -20,15 +20,23 @@ public sealed class CrossDeviceCatchTracker
 {
     public const long OfferTtlMs = 25_000L;
     public const long FistLockTimeoutMs = 6_000L;
+    public const long PostTriggerSuppressionMs = 2_500L;
     public const int RequiredFistFrames = 2;
     public const int RequiredOpenFrames = 2;
 
     private int _fistFrames;
     private int _openFrames;
     private long _fistLockedAtMs = -1L;
+    private long _lastTriggeredAtMs = -PostTriggerSuppressionMs - 1L;
 
     public CatchPhase Phase { get; private set; } = CatchPhase.INACTIVE;
     public RemoteGrabOffer? ActiveOffer { get; private set; }
+
+    public bool IsCatchSuppressionActive(long nowMs)
+    {
+        if (ActiveOffer != null) return true;
+        return _lastTriggeredAtMs >= 0L && (nowMs - _lastTriggeredAtMs) <= PostTriggerSuppressionMs;
+    }
 
     public void OnRemoteGrabHold(string fileName, long fileSize, long nowMs)
     {
@@ -104,6 +112,7 @@ public sealed class CrossDeviceCatchTracker
                         _fistFrames = 0;
                         _openFrames = 0;
                         _fistLockedAtMs = -1L;
+                        _lastTriggeredAtMs = nowMs;
                     }
                 }
                 else if (pose == RecognizedPose.FIST)
@@ -115,5 +124,104 @@ public sealed class CrossDeviceCatchTracker
         }
 
         return Phase;
+    }
+}
+
+/// <summary>
+/// Sender-side cross-device fist lock tracker:
+/// Locks a staged file cleanly on palm -> fist (2 fist frames) or direct fist (4 frames)
+/// and holds across hand movement between devices for up to 30 seconds.
+/// </summary>
+public sealed class CrossDeviceHoldTracker
+{
+    public const long HoldTtlMs = 30_000L;
+    public const long PalmPrimeWindowMs = 3_000L;
+    public const int RequiredPrimedFistFrames = 2;
+    public const int RequiredDirectFistFrames = 4;
+
+    private long _heldAtMs = -1L;
+    private long _palmPrimedAtMs = -1L;
+    private int _fistFrames;
+
+    public string? HeldFileName { get; private set; }
+    public long HeldFileSize { get; private set; }
+
+    public bool IsHeldActive(long nowMs)
+    {
+        if (string.IsNullOrWhiteSpace(HeldFileName) || _heldAtMs < 0L || (nowMs - _heldAtMs) > HoldTtlMs)
+        {
+            ClearHoldOnly();
+            return false;
+        }
+        return true;
+    }
+
+    public bool ProcessPose(RecognizedPose pose, string? fileName, long fileSize, bool canGrab, long nowMs)
+    {
+        if (!canGrab || string.IsNullOrWhiteSpace(fileName))
+        {
+            _fistFrames = 0;
+            _palmPrimedAtMs = -1L;
+            return false;
+        }
+
+        if (HeldFileName != null && _heldAtMs >= 0L && (nowMs - _heldAtMs) > HoldTtlMs)
+            ClearHoldOnly();
+
+        switch (pose)
+        {
+            case RecognizedPose.OPEN_PALM:
+                _palmPrimedAtMs = nowMs;
+                _fistFrames = 0;
+                break;
+
+            case RecognizedPose.FIST:
+                if (IsHeldActive(nowMs)) return false;
+                _fistFrames++;
+                bool primed = _palmPrimedAtMs >= 0L && (nowMs - _palmPrimedAtMs) <= PalmPrimeWindowMs;
+                int threshold = primed ? RequiredPrimedFistFrames : RequiredDirectFistFrames;
+                if (_fistFrames >= threshold)
+                {
+                    Lock(fileName, fileSize, nowMs);
+                    return true;
+                }
+                break;
+
+            case RecognizedPose.NO_HAND:
+                _fistFrames = 0;
+                break;
+        }
+
+        return false;
+    }
+
+    public void Lock(string fileName, long fileSize, long nowMs)
+    {
+        HeldFileName = fileName;
+        HeldFileSize = fileSize;
+        _heldAtMs = nowMs;
+        _fistFrames = 0;
+        _palmPrimedAtMs = -1L;
+    }
+
+    public bool ConsumeHeld(long nowMs)
+    {
+        if (!IsHeldActive(nowMs)) return false;
+        Clear();
+        return true;
+    }
+
+    public void Clear()
+    {
+        ClearHoldOnly();
+        _fistFrames = 0;
+        _palmPrimedAtMs = -1L;
+    }
+
+    private void ClearHoldOnly()
+    {
+        HeldFileName = null;
+        HeldFileSize = 0L;
+        _heldAtMs = -1L;
     }
 }

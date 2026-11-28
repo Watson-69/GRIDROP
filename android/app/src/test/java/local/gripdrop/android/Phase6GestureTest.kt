@@ -440,4 +440,107 @@ class Phase6GestureTest {
         assertEquals(CatchPhase.FIST_DETECTED, tracker.processPose(RecognizedPose.OPEN_PALM, 1133L))
         assertEquals(CatchPhase.TRIGGERED, tracker.processPose(RecognizedPose.OPEN_PALM, 1166L))
     }
+
+    @Test
+    fun crossDeviceEdge01_mirroredSelfieBackOfHandAndThumbOutFistRejected() {
+        val mirroredRightPalm = makeOpenPalm(handedness = "Right", flippedAway = false).map { it.copy(x = 1f - it.x) }
+        val mirroredRightBack = makeOpenPalm(handedness = "Right", flippedAway = true).map { it.copy(x = 1f - it.x) }
+        val mirroredLeftPalm = makeOpenPalm(handedness = "Left", flippedAway = false).map { it.copy(x = 1f - it.x) }
+        val mirroredLeftBack = makeOpenPalm(handedness = "Left", flippedAway = true).map { it.copy(x = 1f - it.x) }
+
+        assertTrue(FingerLogic.isOpenPalmFacingCamera(LandmarkFrame(0L, "Right", mirroredRightPalm), isMirroredSelfie = true))
+        assertFalse(FingerLogic.isOpenPalmFacingCamera(LandmarkFrame(0L, "Right", mirroredRightBack), isMirroredSelfie = true))
+        assertTrue(FingerLogic.isOpenPalmFacingCamera(LandmarkFrame(0L, "Left", mirroredLeftPalm), isMirroredSelfie = true))
+        assertFalse(FingerLogic.isOpenPalmFacingCamera(LandmarkFrame(0L, "Left", mirroredLeftBack), isMirroredSelfie = true))
+
+        val thumbOutScaledFist = makeClosedFist(thumbOut = true).map { pt ->
+            LandmarkPoint(0.5f + (pt.x - 0.5f) * 2.2f, 0.65f + (pt.y - 0.72f) * 2.2f, pt.z * 2.2f)
+        }
+        assertFalse(FingerLogic.isClosedFist(LandmarkFrame(0L, "Right", thumbOutScaledFist)))
+    }
+
+    @Test
+    fun crossDeviceEdge02_receiverSuppressesPingPongAndExpiresStaleOffers() {
+        val receiver = CrossDeviceCatchTracker()
+        assertFalse(receiver.isCatchSuppressionActive(1000L))
+
+        receiver.onRemoteGrabHold("clip.mp4", 1_048_576L, 1000L)
+        assertTrue(receiver.isCatchSuppressionActive(1050L))
+        // Premature open palm without fist first must NOT fire
+        assertEquals(CatchPhase.WAITING_FOR_FIST, receiver.processPose(RecognizedPose.OPEN_PALM, 1100L))
+
+        // Locking fist then timing out after 6s reverts cleanly to WAITING_FOR_FIST
+        receiver.processPose(RecognizedPose.FIST, 1200L)
+        assertEquals(CatchPhase.FIST_DETECTED, receiver.processPose(RecognizedPose.FIST, 1233L))
+        assertEquals(CatchPhase.WAITING_FOR_FIST, receiver.processPose(RecognizedPose.NO_HAND, 8000L))
+
+        // After 25s offer TTL expires -> INACTIVE
+        assertEquals(CatchPhase.INACTIVE, receiver.processPose(RecognizedPose.FIST, 27_000L))
+        assertFalse(receiver.isCatchSuppressionActive(27_000L))
+    }
+
+    @Test
+    fun crossDeviceEdge03_quickPalmThenFistCarrySurvivesCameraGapUntil30s() {
+        val senderHold = CrossDeviceHoldTracker()
+        // Without file staged, cannot lock
+        assertFalse(senderHold.processPose(RecognizedPose.FIST, null, 0L, canGrab = true, nowMs = 100L))
+
+        // Quick open palm prime -> 2 fist frames lock immediately
+        assertFalse(senderHold.processPose(RecognizedPose.OPEN_PALM, "notes.pdf", 2048L, canGrab = true, nowMs = 1000L))
+        assertFalse(senderHold.processPose(RecognizedPose.FIST, "notes.pdf", 2048L, canGrab = true, nowMs = 1100L))
+        assertTrue(senderHold.processPose(RecognizedPose.FIST, "notes.pdf", 2048L, canGrab = true, nowMs = 1133L))
+
+        // Pulling hand away from camera for 12s (NO_HAND / NEUTRAL) keeps lock alive!
+        senderHold.processPose(RecognizedPose.NO_HAND, "notes.pdf", 2048L, canGrab = true, nowMs = 5000L)
+        senderHold.processPose(RecognizedPose.NEUTRAL, "notes.pdf", 2048L, canGrab = true, nowMs = 9000L)
+        assertTrue(senderHold.isHeldActive(13_000L))
+        assertEquals("notes.pdf", senderHold.heldFileName)
+
+        // Past 30s TTL -> expires cleanly
+        assertFalse(senderHold.isHeldActive(32_000L))
+    }
+
+    @Test
+    fun crossDeviceEdge04_catchTriggersOnceWithCooldownSuppressionAndCleanReset() {
+        val receiver = CrossDeviceCatchTracker()
+        receiver.onRemoteGrabHold("photo.png", 5120L, 10_000L)
+
+        assertEquals(CatchPhase.WAITING_FOR_FIST, receiver.processPose(RecognizedPose.FIST, 10_033L))
+        assertEquals(CatchPhase.FIST_DETECTED, receiver.processPose(RecognizedPose.FIST, 10_066L))
+        assertEquals(CatchPhase.FIST_DETECTED, receiver.processPose(RecognizedPose.OPEN_PALM, 10_100L))
+        assertEquals(CatchPhase.TRIGGERED, receiver.processPose(RecognizedPose.OPEN_PALM, 10_133L))
+
+        // Suppression stays active for 2.5s post-trigger so receiver doesn't re-grab back, then lifts
+        assertTrue(receiver.isCatchSuppressionActive(11_000L))
+        assertFalse(receiver.isCatchSuppressionActive(13_000L))
+
+        // Subsequent frames stay INACTIVE without double-firing
+        assertEquals(CatchPhase.INACTIVE, receiver.processPose(RecognizedPose.OPEN_PALM, 13_033L))
+    }
+
+    @Test
+    fun crossDeviceEdge05_fullAndroidWindowsRoundTripConsumePreventsZeroPercentStall() {
+        val senderHold = CrossDeviceHoldTracker()
+        val receiverCatch = CrossDeviceCatchTracker()
+
+        // Direct 4-frame fist hold on sender -> sends grab_hold
+        for (i in 0 until 3) {
+            assertFalse(senderHold.processPose(RecognizedPose.FIST, "bundle.zip", 10_240_000L, true, 100L + i * 33L))
+        }
+        assertTrue(senderHold.processPose(RecognizedPose.FIST, "bundle.zip", 10_240_000L, true, 200L))
+
+        // Peer receives grab_hold while user walks fist over (3s gap)
+        receiverCatch.onRemoteGrabHold(senderHold.heldFileName!!, senderHold.heldFileSize, 250L)
+        senderHold.processPose(RecognizedPose.NO_HAND, "bundle.zip", 10_240_000L, true, 3200L)
+
+        // Receiver sees fist -> open palm -> TRIGGERED -> sends grab_drop back to sender
+        receiverCatch.processPose(RecognizedPose.FIST, 3500L)
+        receiverCatch.processPose(RecognizedPose.FIST, 3533L)
+        receiverCatch.processPose(RecognizedPose.OPEN_PALM, 3600L)
+        assertEquals(CatchPhase.TRIGGERED, receiverCatch.processPose(RecognizedPose.OPEN_PALM, 3633L))
+
+        // Sender consumes held file and clears lock; duplicate grab_drop does not double-send
+        assertTrue(senderHold.consumeHeld(3660L))
+        assertFalse(senderHold.consumeHeld(3700L))
+    }
 }

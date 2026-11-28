@@ -47,6 +47,12 @@ public sealed class SocketConnection : IDisposable
     public Task SendGrabDropAsync(CancellationToken ct = default)
         => SendEncryptedJsonAsync("""{"type":"grab_drop"}""", ct);
 
+    public Task SendGrabDeclinedAsync(string reason = "No staged file on sender", CancellationToken ct = default)
+    {
+        string json = JsonSerializer.Serialize(new { type = "grab_declined", fileName = reason, fileSize = 0L });
+        return SendEncryptedJsonAsync(json, ct);
+    }
+
     public SocketConnection(TcpClient client, int role = CryptoService.RoleJoiner)
     {
         _client = client;
@@ -276,7 +282,7 @@ public sealed class SocketConnection : IDisposable
                 return false;
 
             string? typeVal = typeProp.GetString();
-            if (typeVal is not ("grab_hold" or "grab_cancel" or "grab_drop"))
+            if (typeVal is not ("grab_hold" or "grab_cancel" or "grab_drop" or "grab_declined"))
                 return false;
 
             string fileName = doc.RootElement.TryGetProperty("fileName", out var fnProp)

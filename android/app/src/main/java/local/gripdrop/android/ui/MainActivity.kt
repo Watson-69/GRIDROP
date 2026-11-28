@@ -30,6 +30,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -229,13 +232,16 @@ class MainActivity : ComponentActivity() {
         // Gesture Engine State (Phase 6 + Cross-Device Fist Drop)
         val gestureMachine = remember { GestureStateMachine() }
         val crossCatchTracker = remember { CrossDeviceCatchTracker() }
+        val crossHoldTracker = remember { CrossDeviceHoldTracker() }
         var gestureState by remember { mutableStateOf(GestureState.IDLE) }
         var gesturePose by remember { mutableStateOf(RecognizedPose.NO_HAND) }
         var catchPhase by remember { mutableStateOf(CatchPhase.INACTIVE) }
         var remoteGrabOffer by remember { mutableStateOf<RemoteGrabOffer?>(null) }
         var heldFileForCrossDrop by remember { mutableStateOf<TrayFile?>(null) }
         var heldExpiresAtMs by remember { mutableLongStateOf(0L) }
+        var awaitingCatchJob by remember { mutableStateOf<Job?>(null) }
         var prevTransitionCount by remember { mutableIntStateOf(0) }
+        var prevMisTriggerCount by remember { mutableIntStateOf(0) }
         var lastDispatchedGestureState by remember { mutableStateOf(GestureState.IDLE) }
         var smoothedAnchor by remember { mutableStateOf(LandmarkPoint(0.5f, 0.7f, 0f)) }
         var gestureTransitions by remember { mutableStateOf<List<TransitionLog>>(emptyList()) }
@@ -274,6 +280,7 @@ class MainActivity : ComponentActivity() {
 
         val triggerSendFile: (TrayFile, SocketConnection) -> Unit = { file, conn ->
             if (!isTransferActive) {
+                crossHoldTracker.clear()
                 heldFileForCrossDrop = null
                 heldExpiresAtMs = 0L
                 currentTab = AppTab.TRANSFER
@@ -332,12 +339,48 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val triggerRemoteCatchDrop: (RemoteGrabOffer?, SocketConnection?) -> Unit = { offer, conn ->
+            crossCatchTracker.clear()
+            remoteGrabOffer = null
+            catchPhase = CatchPhase.INACTIVE
+            if (conn != null && conn.isConnected) {
+                isTransferActive = true
+                lastCompletedTransfer = null
+                activeErrorCode = null
+                activeErrorDetail = null
+                transferDirection = "Receiving"
+                transferFileName = offer?.fileName ?: "Incoming File"
+                transferBytesTotal = offer?.fileSize ?: 0L
+                transferBytesDone = 0L
+                transferPercent = 0.0
+                transferBytesPerSec = 0L
+                currentTab = AppTab.TRANSFER
+                awaitingCatchJob?.cancel()
+                awaitingCatchJob = lifecycleScope.launch {
+                    delay(6000L)
+                    if (isTransferActive && transferDirection == "Receiving" && transferBytesDone == 0L && transferPercent == 0.0) {
+                        isTransferActive = false
+                        gesturePipelineNotice = "Sender did not start transfer — re-grab the file in fist on sender"
+                        activeErrorCode = "CATCH_TIMEOUT"
+                        activeErrorDetail = "No file offer arrived after fist release. Make a fist on sender Desk and retry."
+                    }
+                }
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try { conn.sendGrabDrop() } catch (_: Exception) {}
+                }
+            }
+        }
+
         val attachGrabControl: (SocketConnection) -> Unit = { conn ->
             conn.onGrabControl = { type, fileName, fileSize ->
                 runOnUiThread {
                     val now = System.currentTimeMillis()
                     when (type) {
                         "grab_hold" -> {
+                            // Suppress overlapping sender hold on receiver while catching
+                            crossHoldTracker.clear()
+                            heldFileForCrossDrop = null
+                            heldExpiresAtMs = 0L
                             crossCatchTracker.onRemoteGrabHold(fileName, fileSize, now)
                             remoteGrabOffer = crossCatchTracker.activeOffer
                             catchPhase = crossCatchTracker.phase
@@ -347,24 +390,36 @@ class MainActivity : ComponentActivity() {
                             remoteGrabOffer = null
                             catchPhase = CatchPhase.INACTIVE
                         }
-                        "grab_drop" -> {
-                            val validHeld = heldFileForCrossDrop?.takeIf { now <= heldExpiresAtMs }
-                            val fileToSend = validHeld ?: if (
-                                gestureState == GestureState.HOLDING || gestureState == GestureState.ARMED
-                            ) {
-                                selectedTrayFile ?: trayFiles.firstOrNull()
-                            } else {
-                                null
+                        "grab_declined" -> {
+                            awaitingCatchJob?.cancel()
+                            awaitingCatchJob = null
+                            if (isTransferActive && transferDirection == "Receiving" && transferBytesDone == 0L) {
+                                isTransferActive = false
+                                gesturePipelineNotice = fileName.ifBlank { "Sender has no staged file to transfer" }
+                                activeErrorCode = "NO_STAGED_FILE"
+                                activeErrorDetail = fileName.ifBlank { "Add/select a file on the sender Desk before making a fist." }
                             }
-                            if (fileToSend != null) {
+                        }
+                        "grab_drop" -> {
+                            val hadHeld = crossHoldTracker.consumeHeld(now)
+                            val validHeld = heldFileForCrossDrop?.takeIf { hadHeld || now <= heldExpiresAtMs }
+                            val fileToSend = validHeld ?: selectedTrayFile ?: trayFiles.firstOrNull()
+                            if (fileToSend != null && !isTransferActive) {
+                                crossHoldTracker.clear()
                                 heldFileForCrossDrop = null
                                 heldExpiresAtMs = 0L
                                 selectedTrayFile = fileToSend
                                 gestureMachine.reset()
                                 prevTransitionCount = 0
+                                prevMisTriggerCount = 0
                                 gestureState = GestureState.SENDING
                                 gesturePipelineNotice = null
                                 triggerSendFile(fileToSend, conn)
+                            } else {
+                                val reason = if (isTransferActive) "Sender is busy with another transfer" else "No file staged on sender Desk"
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    try { conn.sendGrabDeclined(reason) } catch (_: Exception) {}
+                                }
                             }
                         }
                     }
@@ -381,30 +436,33 @@ class MainActivity : ComponentActivity() {
                     onStateUpdated = { newState, anchor, pose ->
                         runOnUiThread {
                             val nowMs = System.currentTimeMillis()
-                            if (remoteGrabOffer != null) {
+                            val currentOffer = remoteGrabOffer
+                            if (currentOffer != null) {
                                 val nextCatch = crossCatchTracker.processPose(pose, nowMs)
-                                catchPhase = nextCatch
+                                if (catchPhase != nextCatch) catchPhase = nextCatch
                                 remoteGrabOffer = crossCatchTracker.activeOffer
                                 if (nextCatch == CatchPhase.TRIGGERED) {
                                     window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
-                                    val conn = activeConn
-                                    remoteGrabOffer = null
-                                    catchPhase = CatchPhase.INACTIVE
-                                    currentTab = AppTab.TRANSFER
-                                    if (conn != null && conn.isConnected) {
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            try { conn.sendGrabDrop() } catch (_: Exception) {}
-                                        }
-                                    }
+                                    triggerRemoteCatchDrop(currentOffer, activeConn)
                                 }
                             }
 
-                            gestureState = newState
-                            gesturePose = pose
-                            smoothedAnchor = anchor
+                            if (gestureState != newState) gestureState = newState
+                            if (gesturePose != pose) gesturePose = pose
+                            if (newState == GestureState.HOLDING || newState == GestureState.ARMED) {
+                                if (kotlin.math.abs(anchor.x - smoothedAnchor.x) > 0.01f ||
+                                    kotlin.math.abs(anchor.y - smoothedAnchor.y) > 0.01f
+                                ) {
+                                    smoothedAnchor = anchor
+                                }
+                            }
+
                             val updatedTransitions = gestureMachine.getTransitions()
-                            gestureTransitions = updatedTransitions
-                            gestureMisTriggers = gestureMachine.getMisTriggers()
+                            val updatedMisTriggers = gestureMachine.getMisTriggers()
+                            if (updatedMisTriggers.size != prevMisTriggerCount) {
+                                prevMisTriggerCount = updatedMisTriggers.size
+                                gestureMisTriggers = updatedMisTriggers
+                            }
 
                             if (newState == GestureState.TRAY_OPEN) {
                                 isTrayOpen = true
@@ -416,53 +474,57 @@ class MainActivity : ComponentActivity() {
                                 selectedTrayFile = trayFiles.first()
                             }
 
+                            // Sender-side quick fist lock (suppressed on receiver during & 2.5s after catch)
+                            val conn = activeConn
+                            val stagedForGrab = selectedTrayFile ?: trayFiles.firstOrNull()
+                            val canSenderGrab = !isTransferActive &&
+                                conn != null &&
+                                conn.isConnected &&
+                                !crossCatchTracker.isCatchSuppressionActive(nowMs)
+
+                            if (canSenderGrab && stagedForGrab != null &&
+                                crossHoldTracker.processPose(pose, stagedForGrab.name, stagedForGrab.sizeBytes, true, nowMs)
+                            ) {
+                                selectedTrayFile = stagedForGrab
+                                heldFileForCrossDrop = stagedForGrab
+                                heldExpiresAtMs = nowMs + CrossDeviceHoldTracker.HOLD_TTL_MS
+                                window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                lifecycleScope.launch(Dispatchers.IO) {
+                                    try { conn!!.sendGrabHold(stagedForGrab.name, stagedForGrab.sizeBytes) } catch (_: Exception) {}
+                                }
+                            }
+
                             if (updatedTransitions.size > prevTransitionCount) {
+                                gestureTransitions = updatedTransitions
                                 val lastTr = updatedTransitions.last()
                                 prevTransitionCount = updatedTransitions.size
-                                if (lastTr.to == GestureState.HOLDING) {
-                                    val grabFile = selectedTrayFile ?: trayFiles.firstOrNull()
-                                    if (grabFile != null) {
-                                        selectedTrayFile = grabFile
-                                        window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                                        val conn = activeConn
-                                        if (conn != null && conn.isConnected) {
-                                            heldFileForCrossDrop = grabFile
-                                            heldExpiresAtMs = nowMs + 20_000L
-                                            lifecycleScope.launch(Dispatchers.IO) {
-                                                try { conn.sendGrabHold(grabFile.name, grabFile.sizeBytes) } catch (_: Exception) {}
-                                            }
-                                        }
-                                    }
-                                } else if (lastTr.from == GestureState.HOLDING && lastTr.to == GestureState.IDLE && lastTr.frames > 0) {
-                                    // Local open-palm release in tray explicitly cancels cross-device hold
-                                    if (heldFileForCrossDrop != null) {
-                                        heldFileForCrossDrop = null
-                                        heldExpiresAtMs = 0L
-                                        val conn = activeConn
-                                        if (conn != null && conn.isConnected) {
-                                            lifecycleScope.launch(Dispatchers.IO) {
-                                                try { conn.sendGrabCancel() } catch (_: Exception) {}
-                                            }
-                                        }
+                                if (lastTr.to == GestureState.HOLDING && canSenderGrab && stagedForGrab != null && heldFileForCrossDrop == null) {
+                                    selectedTrayFile = stagedForGrab
+                                    crossHoldTracker.lock(stagedForGrab.name, stagedForGrab.sizeBytes, nowMs)
+                                    heldFileForCrossDrop = stagedForGrab
+                                    heldExpiresAtMs = nowMs + CrossDeviceHoldTracker.HOLD_TTL_MS
+                                    window?.decorView?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        try { conn!!.sendGrabHold(stagedForGrab.name, stagedForGrab.sizeBytes) } catch (_: Exception) {}
                                     }
                                 } else if (lastTr.to == GestureState.SENDING && heldFileForCrossDrop != null) {
+                                    crossHoldTracker.clear()
                                     heldFileForCrossDrop = null
                                     heldExpiresAtMs = 0L
-                                    val conn = activeConn
                                     if (conn != null && conn.isConnected) {
                                         lifecycleScope.launch(Dispatchers.IO) {
                                             try { conn.sendGrabCancel() } catch (_: Exception) {}
                                         }
                                     }
                                 }
-                            } else if (updatedTransitions.isEmpty()) {
+                            } else if (updatedTransitions.isEmpty() && prevTransitionCount > 0) {
                                 prevTransitionCount = 0
+                                gestureTransitions = emptyList()
                             }
 
                             if (newState == GestureState.SENDING && lastDispatchedGestureState != GestureState.SENDING) {
                                 lastDispatchedGestureState = GestureState.SENDING
                                 val file = selectedTrayFile ?: trayFiles.firstOrNull()
-                                val conn = activeConn
                                 when {
                                     file == null -> gesturePipelineNotice = "Add a file on Desk first before gesture drop"
                                     conn == null -> gesturePipelineNotice = "Pair with a peer in Host or Join tab first"
@@ -749,7 +811,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         ) { innerPadding ->
-            val smoothEase = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
+            val saveableStateHolder = rememberSaveableStateHolder()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -795,16 +857,7 @@ class MainActivity : ComponentActivity() {
                             Spacer(modifier = Modifier.width(6.dp))
                             TextButton(
                                 onClick = {
-                                    val conn = activeConn
-                                    crossCatchTracker.clear()
-                                    remoteGrabOffer = null
-                                    catchPhase = CatchPhase.INACTIVE
-                                    if (conn != null && conn.isConnected) {
-                                        currentTab = AppTab.TRANSFER
-                                        lifecycleScope.launch(Dispatchers.IO) {
-                                            try { conn.sendGrabDrop() } catch (_: Exception) {}
-                                        }
-                                    }
+                                    triggerRemoteCatchDrop(activeOffer, activeConn)
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) {
@@ -855,6 +908,7 @@ class MainActivity : ComponentActivity() {
                             }
                             TextButton(
                                 onClick = {
+                                    crossHoldTracker.clear()
                                     heldFileForCrossDrop = null
                                     heldExpiresAtMs = 0L
                                     val conn = activeConn
@@ -872,16 +926,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                AnimatedContent(
-                    targetState = currentTab,
-                    transitionSpec = {
-                        (fadeIn(tween(180, easing = smoothEase)) + slideInVertically(tween(200, easing = smoothEase)) { it / 28 })
-                            .togetherWith(fadeOut(tween(120)))
-                    },
-                    label = "tabTransition",
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) { tab ->
-                when (tab) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    saveableStateHolder.SaveableStateProvider(currentTab) {
+                        when (currentTab) {
                     AppTab.TRAY -> {
                         TrayScreen(
                             files = trayFiles,
@@ -976,6 +1023,8 @@ class MainActivity : ComponentActivity() {
                                                         startedAtMs = System.currentTimeMillis()
                                                         try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
                                                         runOnUiThread {
+                                                            awaitingCatchJob?.cancel()
+                                                            awaitingCatchJob = null
                                                             currentTab = AppTab.TRANSFER
                                                             isTransferActive = true
                                                             lastCompletedTransfer = null
@@ -1131,6 +1180,8 @@ class MainActivity : ComponentActivity() {
                                                         startedAtMs = System.currentTimeMillis()
                                                         try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
                                                         runOnUiThread {
+                                                            awaitingCatchJob?.cancel()
+                                                            awaitingCatchJob = null
                                                             currentTab = AppTab.TRANSFER
                                                             isTransferActive = true
                                                             lastCompletedTransfer = null
@@ -1286,9 +1337,13 @@ class MainActivity : ComponentActivity() {
                                     cameraPipeline = null
                                     gestureMachine.reset()
                                     crossCatchTracker.clear()
+                                    crossHoldTracker.clear()
+                                    awaitingCatchJob?.cancel()
+                                    awaitingCatchJob = null
                                     heldFileForCrossDrop = null
                                     heldExpiresAtMs = 0L
                                     prevTransitionCount = 0
+                                    prevMisTriggerCount = 0
                                     gestureState = GestureState.IDLE
                                     gesturePose = RecognizedPose.NO_HAND
                                     gesturePipelineNotice = null
@@ -1310,6 +1365,7 @@ class MainActivity : ComponentActivity() {
                             onThemePresetChange = onThemePresetChange
                         )
                     }
+                }
                 }
                 }
             }

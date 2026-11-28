@@ -31,7 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
 /**
@@ -42,7 +44,7 @@ import local.gripdrop.android.ui.theme.LocalGripDropTokens
 fun CodeDisplay4x4(
     modifier: Modifier = Modifier,
     code: String,
-    hostIp: String? = PairingQrUtils.getLocalIpv4Address(),
+    hostIp: String? = null,
     hostPort: Int = 52821,
     initialTtlSeconds: Long = 600L,
     onExpired: () -> Unit = {}
@@ -50,6 +52,11 @@ fun CodeDisplay4x4(
     val tokens = LocalGripDropTokens.current
     val context = LocalContext.current
     var remainingSeconds by remember { mutableStateOf(initialTtlSeconds) }
+    val resolvedHostIp by produceState(initialValue = hostIp, key1 = hostIp) {
+        if (hostIp == null) {
+            value = withContext(Dispatchers.IO) { PairingQrUtils.getLocalIpv4Address() }
+        }
+    }
 
     LaunchedEffect(code) {
         remainingSeconds = initialTtlSeconds
@@ -74,11 +81,13 @@ fun CodeDisplay4x4(
         )
     }
 
-    val pairingUri = remember(code, hostIp, hostPort) {
-        PairingQrUtils.buildPairingUri(code, hostIp, hostPort)
+    val pairingUri = remember(code, resolvedHostIp, hostPort) {
+        PairingQrUtils.buildPairingUri(code, resolvedHostIp, hostPort)
     }
-    val qrBitmap = remember(pairingUri) {
-        PairingQrUtils.generateQrImageBitmap(pairingUri, sizePx = 480)
+    val qrBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(initialValue = null, key1 = pairingUri) {
+        value = withContext(Dispatchers.Default) {
+            PairingQrUtils.generateQrImageBitmap(pairingUri, sizePx = 480)
+        }
     }
 
     Column(
@@ -235,7 +244,8 @@ fun CodeDisplay4x4(
             }
         }
 
-        if (qrBitmap != null) {
+        val currentQr = qrBitmap
+        if (currentQr != null) {
             Spacer(modifier = Modifier.height(16.dp))
             HorizontalDivider(color = tokens.border, thickness = 1.dp)
             Spacer(modifier = Modifier.height(16.dp))
@@ -254,7 +264,7 @@ fun CodeDisplay4x4(
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
-                        bitmap = qrBitmap,
+                        bitmap = currentQr,
                         contentDescription = "QR code for 16-digit pairing key",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
@@ -294,7 +304,7 @@ fun CodeDisplay4x4(
                         color = tokens.surfaceElevated
                     ) {
                         Text(
-                            text = if (hostIp != null) "$hostIp:$hostPort" else "Port $hostPort",
+                            text = if (resolvedHostIp != null) "$resolvedHostIp:$hostPort" else "Port $hostPort",
                             color = tokens.fg,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,

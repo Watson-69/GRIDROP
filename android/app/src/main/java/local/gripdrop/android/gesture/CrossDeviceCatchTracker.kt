@@ -23,6 +23,7 @@ class CrossDeviceCatchTracker {
     companion object {
         const val OFFER_TTL_MS = 25_000L
         const val FIST_LOCK_TIMEOUT_MS = 6_000L
+        const val POST_TRIGGER_SUPPRESSION_MS = 2_500L
         const val REQUIRED_FIST_FRAMES = 2
         const val REQUIRED_OPEN_FRAMES = 2
     }
@@ -36,6 +37,12 @@ class CrossDeviceCatchTracker {
     private var fistFrames = 0
     private var openFrames = 0
     private var fistLockedAtMs = -1L
+    private var lastTriggeredAtMs = -POST_TRIGGER_SUPPRESSION_MS - 1L
+
+    fun isCatchSuppressionActive(nowMs: Long): Boolean {
+        if (activeOffer != null) return true
+        return lastTriggeredAtMs >= 0L && (nowMs - lastTriggeredAtMs) <= POST_TRIGGER_SUPPRESSION_MS
+    }
 
     fun onRemoteGrabHold(fileName: String, fileSize: Long, nowMs: Long) {
         activeOffer = RemoteGrabOffer(fileName, fileSize, nowMs)
@@ -80,7 +87,6 @@ class CrossDeviceCatchTracker {
                         fistFrames = 0
                     }
                     else -> {
-                        // Brief transition frame does not immediately wipe partial fist count
                     }
                 }
             }
@@ -102,6 +108,7 @@ class CrossDeviceCatchTracker {
                             fistFrames = 0
                             openFrames = 0
                             fistLockedAtMs = -1L
+                            lastTriggeredAtMs = nowMs
                         }
                     }
                     RecognizedPose.FIST -> {
@@ -113,5 +120,108 @@ class CrossDeviceCatchTracker {
             }
         }
         return phase
+    }
+}
+
+/**
+ * Sender-side cross-device fist lock tracker:
+ * Locks a staged file into the user's fist cleanly on natural palm -> fist (2 fist frames)
+ * or direct steady fist (4 frames) without canceling during hand carry across cameras.
+ */
+class CrossDeviceHoldTracker {
+    companion object {
+        const val HOLD_TTL_MS = 30_000L
+        const val PALM_PRIME_WINDOW_MS = 3_000L
+        const val REQUIRED_PRIMED_FIST_FRAMES = 2
+        const val REQUIRED_DIRECT_FIST_FRAMES = 4
+    }
+
+    var heldFileName: String? = null
+        private set
+    var heldFileSize: Long = 0L
+        private set
+    private var heldAtMs: Long = -1L
+    private var palmPrimedAtMs: Long = -1L
+    private var fistFrames: Int = 0
+
+    fun isHeldActive(nowMs: Long): Boolean {
+        val name = heldFileName ?: return false
+        if (name.isBlank() || heldAtMs < 0L || (nowMs - heldAtMs) > HOLD_TTL_MS) {
+            clearHoldOnly()
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Feeds sender pose when paired & a file is available on Desk.
+     * Returns true on the edge where a file becomes newly locked in the user's fist.
+     */
+    fun processPose(
+        pose: RecognizedPose,
+        fileName: String?,
+        fileSize: Long,
+        canGrab: Boolean,
+        nowMs: Long
+    ): Boolean {
+        if (!canGrab || fileName.isNullOrBlank()) {
+            fistFrames = 0
+            palmPrimedAtMs = -1L
+            return false
+        }
+
+        // Expire stale hold after TTL
+        if (heldFileName != null && heldAtMs >= 0L && (nowMs - heldAtMs) > HOLD_TTL_MS) {
+            clearHoldOnly()
+        }
+
+        when (pose) {
+            RecognizedPose.OPEN_PALM -> {
+                palmPrimedAtMs = nowMs
+                fistFrames = 0
+            }
+            RecognizedPose.FIST -> {
+                if (isHeldActive(nowMs)) return false
+                fistFrames++
+                val isPrimed = palmPrimedAtMs >= 0L && (nowMs - palmPrimedAtMs) <= PALM_PRIME_WINDOW_MS
+                val threshold = if (isPrimed) REQUIRED_PRIMED_FIST_FRAMES else REQUIRED_DIRECT_FIST_FRAMES
+                if (fistFrames >= threshold) {
+                    lock(fileName, fileSize, nowMs)
+                    return true
+                }
+            }
+            RecognizedPose.NO_HAND -> {
+                fistFrames = 0
+            }
+            RecognizedPose.NEUTRAL -> {
+            }
+        }
+        return false
+    }
+
+    fun lock(fileName: String, fileSize: Long, nowMs: Long) {
+        heldFileName = fileName
+        heldFileSize = fileSize
+        heldAtMs = nowMs
+        fistFrames = 0
+        palmPrimedAtMs = -1L
+    }
+
+    fun consumeHeld(nowMs: Long): Boolean {
+        if (!isHeldActive(nowMs)) return false
+        clear()
+        return true
+    }
+
+    fun clear() {
+        clearHoldOnly()
+        fistFrames = 0
+        palmPrimedAtMs = -1L
+    }
+
+    private fun clearHoldOnly() {
+        heldFileName = null
+        heldFileSize = 0L
+        heldAtMs = -1L
     }
 }
