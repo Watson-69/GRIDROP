@@ -60,6 +60,7 @@ public sealed class GestureStateMachine : IGestureStateSink
     private RecognizedPose _prevPoseForMisTrigger = RecognizedPose.NEUTRAL;
 
     public GestureState State { get; private set; } = GestureState.IDLE;
+    public RecognizedPose CurrentPose { get; private set; } = RecognizedPose.NO_HAND;
     public LandmarkPoint SmoothedAnchor { get; private set; } = new(0.5f, 0.7f, 0f);
 
     public GestureStateMachine(
@@ -76,6 +77,7 @@ public sealed class GestureStateMachine : IGestureStateSink
     public void Reset()
     {
         State = GestureState.IDLE;
+        CurrentPose = RecognizedPose.NO_HAND;
         SmoothedAnchor = new LandmarkPoint(0.5f, 0.7f, 0f);
         _poseWindow.Clear();
         _transitionLogs.Clear();
@@ -111,6 +113,7 @@ public sealed class GestureStateMachine : IGestureStateSink
         }
 
         var pose = ClassifyPose(frame);
+        CurrentPose = pose;
 
         LandmarkPoint? currentAnchor = null;
         if (frame.HasValidHand && frame.Landmarks != null)

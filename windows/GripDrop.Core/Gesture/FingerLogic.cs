@@ -54,7 +54,10 @@ public static class FingerLogic
         return Distance(landmarks[ThumbTip], pinkyMcp) > Distance(landmarks[ThumbIp], pinkyMcp);
     }
 
-    public static float ComputePalmNormalZ(IReadOnlyList<LandmarkPoint> landmarks, string handedness = "Right")
+    public static float ComputePalmNormalZ(
+        IReadOnlyList<LandmarkPoint> landmarks,
+        string handedness = "Right",
+        bool isMirroredSelfie = false)
     {
         if (landmarks.Count != 21) return 0f;
         var wrist = landmarks[Wrist];
@@ -69,7 +72,7 @@ public static class FingerLogic
         float vy = pinkyMcp.Y - wrist.Y;
         float vz = pinkyMcp.Z - wrist.Z;
 
-        bool isLeft = string.Equals(handedness, "Left", StringComparison.OrdinalIgnoreCase);
+        bool isLeft = string.Equals(handedness, "Left", StringComparison.OrdinalIgnoreCase) ^ isMirroredSelfie;
         float ax = isLeft ? vx : ux, ay = isLeft ? vy : uy, az = isLeft ? vz : uz;
         float bx = isLeft ? ux : vx, by = isLeft ? uy : vy, bz = isLeft ? uz : vz;
 
@@ -103,7 +106,7 @@ public static class FingerLogic
         var lm = frame.Landmarks;
         if (!LongFingerPairs.All(p => IsFingerExtended(lm, p.Tip, p.Pip))) return false;
         if (!IsThumbExtended(lm)) return false;
-        if (ComputePalmNormalZ(lm, frame.Handedness) >= -0.2f) return false;
+        if (ComputePalmNormalZ(lm, frame.Handedness, frame.IsMirroredSelfie) >= -0.2f) return false;
         return ComputeMcpZStdDev(lm) < 0.08f;
     }
 
@@ -113,9 +116,11 @@ public static class FingerLogic
         var lm = frame.Landmarks;
         if (LongFingerPairs.Any(p => IsFingerExtended(lm, p.Tip, p.Pip))) return false;
 
+        float palmScale = Distance(lm[Wrist], lm[MiddleMcp]);
+        float maxThumbDist = MathF.Max(0.12f, palmScale * 0.95f);
         float thumbToIndexPip = Distance(lm[ThumbTip], lm[IndexPip]);
         float thumbToMiddlePip = Distance(lm[ThumbTip], lm[MiddlePip]);
-        return thumbToIndexPip < 0.12f || thumbToMiddlePip < 0.12f;
+        return thumbToIndexPip < maxThumbDist || thumbToMiddlePip < maxThumbDist;
     }
 
     public static LandmarkPoint ComputeAnchorCentroid(IReadOnlyList<LandmarkPoint> landmarks)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PanTool
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import local.gripdrop.android.gesture.GestureState
 import local.gripdrop.android.gesture.LandmarkPoint
 import local.gripdrop.android.gesture.MisTriggerLog
+import local.gripdrop.android.gesture.RecognizedPose
 import local.gripdrop.android.gesture.TransitionLog
 import local.gripdrop.android.ui.theme.LocalGripDropTokens
 
@@ -39,6 +41,7 @@ fun GestureDebugOverlay(
     misTriggers: List<MisTriggerLog>,
     pipelineNotice: String?,
     onReplay30sLog: () -> Unit,
+    currentPose: RecognizedPose = RecognizedPose.NO_HAND,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalGripDropTokens.current
@@ -52,14 +55,36 @@ fun GestureDebugOverlay(
         GestureState.DONE -> "Transfer complete!"
     }
 
+    val poseDetected = currentPose != RecognizedPose.NO_HAND
+    val poseBadgeColor = when (currentPose) {
+        RecognizedPose.OPEN_PALM, RecognizedPose.FIST -> tokens.accent
+        RecognizedPose.NEUTRAL -> tokens.fgSecondary
+        RecognizedPose.NO_HAND -> tokens.fgTertiary
+    }
+    val poseLabel = when (currentPose) {
+        RecognizedPose.OPEN_PALM -> "OPEN PALM"
+        RecognizedPose.FIST -> "FIST"
+        RecognizedPose.NEUTRAL -> "HAND"
+        RecognizedPose.NO_HAND -> "LISTENING"
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(tokens.cardRadius))
             .background(tokens.surface)
-            .border(BorderStroke(1.dp, if (currentState == GestureState.ARMED) tokens.accent else tokens.border), RoundedCornerShape(tokens.cardRadius))
+            .border(
+                BorderStroke(
+                    1.dp,
+                    if (currentState == GestureState.ARMED || currentPose == RecognizedPose.OPEN_PALM || currentPose == RecognizedPose.FIST)
+                        tokens.accent
+                    else
+                        tokens.border
+                ),
+                RoundedCornerShape(tokens.cardRadius)
+            )
             .padding(14.dp)
-            .semantics { contentDescription = "Gesture engine panel, state is $currentState" }
+            .semantics { contentDescription = "Gesture engine panel, state is $currentState, pose $poseLabel" }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -76,9 +101,23 @@ fun GestureDebugOverlay(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "HAND GESTURE • ${currentState.name}",
+                        text = "${currentState.name} • ",
                         color = tokens.accent,
                         fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(poseBadgeColor)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = poseLabel,
+                        color = if (poseDetected) tokens.fg else tokens.fgTertiary,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
                     )

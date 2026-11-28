@@ -62,8 +62,15 @@ object FingerLogic {
     /**
      * Computes the normalized z-component of the palm normal vector.
      * Negative values (< -0.2) indicate the palm faces the camera.
+     * When [isMirroredSelfie] is true (horizontally flipped front-camera stream
+     * paired with MediaPipe selfie-mode handedness), the image X axis is inverted
+     * so the cross-product winding swaps to match anatomical palm orientation.
      */
-    fun computePalmNormalZ(landmarks: List<LandmarkPoint>, handedness: String = "Right"): Float {
+    fun computePalmNormalZ(
+        landmarks: List<LandmarkPoint>,
+        handedness: String = "Right",
+        isMirroredSelfie: Boolean = false
+    ): Float {
         if (landmarks.size != 21) return 0f
         val wrist = landmarks[WRIST]
         val indexMcp = landmarks[INDEX_MCP]
@@ -77,8 +84,8 @@ object FingerLogic {
         val vy = pinkyMcp.y - wrist.y
         val vz = pinkyMcp.z - wrist.z
 
-        // Right hand: u x v; Left hand: v x u
-        val isLeft = handedness.equals("Left", ignoreCase = true)
+        // Right hand: u x v; Left hand: v x u (inverted on mirrored selfie frames)
+        val isLeft = handedness.equals("Left", ignoreCase = true) xor isMirroredSelfie
         val ax = if (isLeft) vx else ux
         val ay = if (isLeft) vy else uy
         val az = if (isLeft) vz else uz
@@ -112,14 +119,14 @@ object FingerLogic {
         return sqrt(sqSum / MCP_INDICES.size)
     }
 
-    fun isOpenPalmFacingCamera(frame: LandmarkFrame): Boolean {
+    fun isOpenPalmFacingCamera(frame: LandmarkFrame, isMirroredSelfie: Boolean = false): Boolean {
         if (!frame.hasValidHand) return false
         val lm = frame.landmarks
         val allLongExtended = LONG_FINGER_PAIRS.all { (tip, pip) -> isFingerExtended(lm, tip, pip) }
         if (!allLongExtended) return false
         if (!isThumbExtended(lm)) return false
 
-        val normalZ = computePalmNormalZ(lm, frame.handedness)
+        val normalZ = computePalmNormalZ(lm, frame.handedness, isMirroredSelfie)
         if (normalZ >= -0.2f) return false
 
         val zStdDev = computeMcpZStdDev(lm)
@@ -132,9 +139,12 @@ object FingerLogic {
         val allCurled = LONG_FINGER_PAIRS.none { (tip, pip) -> isFingerExtended(lm, tip, pip) }
         if (!allCurled) return false
 
+        // Normalize thumb tuck threshold to palm scale so close-up selfie hands still match
+        val palmScale = distance(lm[WRIST], lm[MIDDLE_MCP])
+        val maxThumbDist = maxOf(0.12f, palmScale * 0.95f)
         val thumbToIndexPip = distance(lm[THUMB_TIP], lm[INDEX_PIP])
         val thumbToMiddlePip = distance(lm[THUMB_TIP], lm[MIDDLE_PIP])
-        return thumbToIndexPip < 0.12f || thumbToMiddlePip < 0.12f
+        return thumbToIndexPip < maxThumbDist || thumbToMiddlePip < maxThumbDist
     }
 
     /**

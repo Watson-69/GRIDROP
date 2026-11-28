@@ -456,4 +456,27 @@ public sealed class Phase7GestureTests
         for (int i = 0; i <= 12; i++) sm.ProcessFrame(new LandmarkFrame(1200L + i * 33L, "Right", MakeClosedFist(0.5f, 0.35f)));
         Assert.Equal(GestureState.TRAY_OPEN, sm.State);
     }
+
+    [Fact]
+    public void SelfieMirroredWebcamPalmAndCloseUpFistAreClassifiedAccurately()
+    {
+        var mirroredRightPalm = MakeOpenPalm(handedness: "Right", flippedAway: false)
+            .Select(p => p with { X = 1f - p.X })
+            .ToList();
+        var mirroredRightBack = MakeOpenPalm(handedness: "Right", flippedAway: true)
+            .Select(p => p with { X = 1f - p.X })
+            .ToList();
+        var mirroredLeftPalm = MakeOpenPalm(handedness: "Left", flippedAway: false)
+            .Select(p => p with { X = 1f - p.X })
+            .ToList();
+
+        Assert.True(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Right", mirroredRightPalm, IsMirroredSelfie: true)));
+        Assert.False(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Right", mirroredRightBack, IsMirroredSelfie: true)));
+        Assert.True(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Left", mirroredLeftPalm, IsMirroredSelfie: true)));
+
+        var closeUpFist = MakeClosedFist(thumbOut: false)
+            .Select(p => new LandmarkPoint(0.5f + (p.X - 0.5f) * 2.5f, 0.65f + (p.Y - 0.72f) * 2.5f, p.Z * 2.5f))
+            .ToList();
+        Assert.True(FingerLogic.IsClosedFist(new LandmarkFrame(0, "Right", closeUpFist)));
+    }
 }

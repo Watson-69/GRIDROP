@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import local.gripdrop.android.gesture.GestureState
 import local.gripdrop.android.gesture.LandmarkPoint
 import local.gripdrop.android.gesture.MisTriggerLog
+import local.gripdrop.android.gesture.RecognizedPose
 import local.gripdrop.android.gesture.TransitionLog
 import local.gripdrop.android.ui.components.FrostedGlassBox
 import local.gripdrop.android.ui.components.GestureDebugOverlay
@@ -60,6 +61,7 @@ fun TrayScreen(
     onSendSelectedFile: () -> Unit,
     gestureEnabled: Boolean = false,
     gestureState: GestureState = GestureState.IDLE,
+    gesturePose: RecognizedPose = RecognizedPose.NO_HAND,
     smoothedAnchor: LandmarkPoint = LandmarkPoint(0.5f, 0.7f, 0f),
     gestureTransitions: List<TransitionLog> = emptyList(),
     gestureMisTriggers: List<MisTriggerLog> = emptyList(),
@@ -320,6 +322,7 @@ fun TrayScreen(
 
             GestureDebugOverlay(
                 currentState = gestureState,
+                currentPose = gesturePose,
                 smoothedAnchor = smoothedAnchor,
                 transitions = gestureTransitions,
                 misTriggers = gestureMisTriggers,

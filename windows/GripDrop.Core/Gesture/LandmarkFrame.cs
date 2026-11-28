@@ -15,7 +15,8 @@ public sealed record LandmarkPoint(
 public sealed record LandmarkFrame(
     [property: JsonPropertyName("timestampMs")] long TimestampMs,
     [property: JsonPropertyName("handedness")] string Handedness = "Right",
-    [property: JsonPropertyName("landmarks")] IReadOnlyList<LandmarkPoint>? Landmarks = null
+    [property: JsonPropertyName("landmarks")] IReadOnlyList<LandmarkPoint>? Landmarks = null,
+    [property: JsonPropertyName("mirrored")] bool IsMirroredSelfie = false
 )
 {
     [JsonIgnore]

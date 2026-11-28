@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -79,6 +81,10 @@ class MainActivity : ComponentActivity() {
     private var joinerClient: JoinerClient? = null
     private var cameraPipeline: CameraGesturePipeline? = null
     private var pendingCameraStart: (() -> Unit)? = null
+    private var pendingCameraDenied: (() -> Unit)? = null
+    private var hasPromptedCameraThisSession = false
+
+    private val prefs by lazy { getSharedPreferences("gripdrop_prefs", MODE_PRIVATE) }
 
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -86,9 +92,11 @@ class MainActivity : ComponentActivity() {
         if (granted) {
             pendingCameraStart?.invoke()
         } else {
+            pendingCameraDenied?.invoke()
             Toast.makeText(this, "Camera permission denied; buttons & replay remain active", Toast.LENGTH_SHORT).show()
         }
         pendingCameraStart = null
+        pendingCameraDenied = null
     }
 
     // Tray files state
@@ -111,17 +119,29 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         transferManager = TransferManager(this)
 
-        // Start UDP / mDNS discovery
-        val disc = Discovery(this, "Android-${android.os.Build.MODEL}")
+        // Start UDP / mDNS discovery with persisted device name
+        val savedDeviceName = prefs.getString("device_name", null)
+            ?.takeIf { it.isNotBlank() }
+            ?: "Android-${android.os.Build.MODEL}"
+        val disc = Discovery(this, savedDeviceName)
         discovery = disc
         disc.start(lifecycleScope)
 
         setContent {
-            var themePreset by remember { mutableStateOf(GripDropThemePreset.GRAPHITE) }
+            val savedThemeName = prefs.getString("theme_preset", GripDropThemePreset.GRAPHITE.name)
+            var themePreset by remember {
+                mutableStateOf(
+                    GripDropThemePreset.values().firstOrNull { it.name == savedThemeName }
+                        ?: GripDropThemePreset.GRAPHITE
+                )
+            }
             GripDropTheme(themePreset = themePreset) {
                 MainAppRoot(
                     themePreset = themePreset,
-                    onThemePresetChange = { themePreset = it }
+                    onThemePresetChange = { preset ->
+                        themePreset = preset
+                        prefs.edit().putString("theme_preset", preset.name).apply()
+                    }
                 )
             }
         }
@@ -197,13 +217,19 @@ class MainActivity : ComponentActivity() {
         var activeErrorDetail by remember { mutableStateOf<String?>(null) }
         var lastCompletedTransfer by remember { mutableStateOf<local.gripdrop.android.model.TransferEntity?>(null) }
 
-        // Settings State
-        var gestureEnabled by remember { mutableStateOf(false) } // OFF by default
-        var deviceName by remember { mutableStateOf("Android-${android.os.Build.MODEL}") }
+        // Settings State (persisted across launches & reboots)
+        var gestureEnabled by remember { mutableStateOf(prefs.getBoolean("gesture_enabled", false)) }
+        var deviceName by remember {
+            mutableStateOf(
+                prefs.getString("device_name", null)?.takeIf { it.isNotBlank() }
+                    ?: "Android-${android.os.Build.MODEL}"
+            )
+        }
 
         // Gesture Engine State (Phase 6)
         val gestureMachine = remember { GestureStateMachine() }
         var gestureState by remember { mutableStateOf(GestureState.IDLE) }
+        var gesturePose by remember { mutableStateOf(RecognizedPose.NO_HAND) }
         var lastDispatchedGestureState by remember { mutableStateOf(GestureState.IDLE) }
         var smoothedAnchor by remember { mutableStateOf(LandmarkPoint(0.5f, 0.7f, 0f)) }
         var gestureTransitions by remember { mutableStateOf<List<TransitionLog>>(emptyList()) }
@@ -283,6 +309,7 @@ class MainActivity : ComponentActivity() {
                             transferBytesDone = completed.size
                             transferBytesTotal = completed.size
                             gestureState = gestureMachine.state
+                            gesturePose = gestureMachine.currentPose
                         }
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
@@ -294,6 +321,95 @@ class MainActivity : ComponentActivity() {
                         try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
                     }
                 }
+            }
+        }
+
+        val startGesturePipelineNow: () -> Unit = {
+            if (cameraPipeline == null) {
+                gesturePipelineNotice = null
+                val pipe = CameraGesturePipeline(
+                    context = this@MainActivity,
+                    stateMachine = gestureMachine,
+                    onStateUpdated = { newState, anchor, pose ->
+                        runOnUiThread {
+                            gestureState = newState
+                            gesturePose = pose
+                            smoothedAnchor = anchor
+                            gestureTransitions = gestureMachine.getTransitions()
+                            gestureMisTriggers = gestureMachine.getMisTriggers()
+                            if (newState == GestureState.TRAY_OPEN) isTrayOpen = true
+                            if (newState == GestureState.HOLDING && selectedTrayFile == null && trayFiles.isNotEmpty()) {
+                                selectedTrayFile = trayFiles.first()
+                            }
+                            if (newState == GestureState.SENDING && lastDispatchedGestureState != GestureState.SENDING) {
+                                lastDispatchedGestureState = GestureState.SENDING
+                                val file = selectedTrayFile ?: trayFiles.firstOrNull()
+                                val conn = activeConn
+                                when {
+                                    file == null -> gesturePipelineNotice = "Add a file on Desk first before gesture drop"
+                                    conn == null -> gesturePipelineNotice = "Pair with a peer in Host or Join tab first"
+                                    else -> {
+                                        selectedTrayFile = file
+                                        gesturePipelineNotice = null
+                                        triggerSendFile(file, conn)
+                                    }
+                                }
+                            } else if (newState != GestureState.SENDING) {
+                                lastDispatchedGestureState = newState
+                            }
+                        }
+                    },
+                    onPipelineError = { msg ->
+                        runOnUiThread { gesturePipelineNotice = msg }
+                    }
+                )
+                cameraPipeline = pipe
+                pipe.start(this@MainActivity)
+            }
+        }
+
+        val ensureCameraAndStartPipeline: (Boolean) -> Unit = { promptIfMissing ->
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                startGesturePipelineNow()
+            } else if (promptIfMissing && !hasPromptedCameraThisSession) {
+                hasPromptedCameraThisSession = true
+                pendingCameraStart = startGesturePipelineNow
+                pendingCameraDenied = {
+                    gesturePipelineNotice = "Camera permission required for selfie gestures — grant access in Settings."
+                }
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            } else {
+                gesturePipelineNotice = "Camera permission missing — grant CAMERA access or use manual controls."
+            }
+        }
+
+        DisposableEffect(gestureEnabled) {
+            val lifecycle = this@MainActivity.lifecycle
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (gestureEnabled) {
+                            ensureCameraAndStartPipeline(true)
+                        }
+                    }
+                    Lifecycle.Event.ON_PAUSE -> {
+                        cameraPipeline?.stop()
+                        cameraPipeline = null
+                        gesturePose = RecognizedPose.NO_HAND
+                    }
+                    else -> {}
+                }
+            }
+            lifecycle.addObserver(observer)
+            if (gestureEnabled && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                ensureCameraAndStartPipeline(true)
+            } else if (!gestureEnabled) {
+                cameraPipeline?.stop()
+                cameraPipeline = null
+                gesturePose = RecognizedPose.NO_HAND
+            }
+            onDispose {
+                lifecycle.removeObserver(observer)
             }
         }
 
@@ -331,7 +447,59 @@ class MainActivity : ComponentActivity() {
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                // Unified 4-Theme Dot Capsule (Aurora / Ember / Glacier / Verdant)
+                                if (gestureEnabled) {
+                                    val handActive = gesturePose != RecognizedPose.NO_HAND
+                                    val badgeColor = when {
+                                        gestureState == GestureState.SENDING || gestureState == GestureState.DONE -> tokens.success
+                                        gestureState == GestureState.ARMED || gestureState == GestureState.HOLDING -> tokens.accent
+                                        handActive -> tokens.accent
+                                        else -> tokens.fgTertiary
+                                    }
+                                    val badgeLabel = when {
+                                        gestureState == GestureState.ARMED -> "ARMED"
+                                        gestureState == GestureState.HOLDING -> "HOLD"
+                                        gestureState == GestureState.SENDING -> "DROP"
+                                        gesturePose == RecognizedPose.OPEN_PALM -> "PALM"
+                                        gesturePose == RecognizedPose.FIST -> "FIST"
+                                        handActive -> "HAND"
+                                        else -> "CAM"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(100.dp),
+                                        color = tokens.surfaceElevated,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (handActive || gestureState != GestureState.IDLE) badgeColor.copy(alpha = 0.65f) else tokens.border
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .clickable { currentTab = AppTab.TRAY }
+                                            .semantics { contentDescription = "Selfie gesture tracking status $badgeLabel" }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(badgeColor)
+                                            )
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = badgeLabel,
+                                                color = if (handActive) tokens.fg else tokens.fgSecondary,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                }
+
+                                // Unified 4-Theme Dot Capsule (Graphite / Mist / Sandstone / Sage)
                                 Surface(
                                     shape = RoundedCornerShape(100.dp),
                                     color = tokens.surfaceElevated,
@@ -496,6 +664,7 @@ class MainActivity : ComponentActivity() {
                             },
                             gestureEnabled = gestureEnabled,
                             gestureState = gestureState,
+                            gesturePose = gesturePose,
                             smoothedAnchor = smoothedAnchor,
                             gestureTransitions = gestureTransitions,
                             gestureMisTriggers = gestureMisTriggers,
@@ -869,68 +1038,30 @@ class MainActivity : ComponentActivity() {
                             gestureEnabled = gestureEnabled,
                             onGestureToggle = { enabled ->
                                 gestureEnabled = enabled
+                                prefs.edit().putBoolean("gesture_enabled", enabled).apply()
                                 if (enabled) {
-                                    val startPipeline: () -> Unit = {
-                                        cameraPipeline?.stop()
-                                        gesturePipelineNotice = null
-                                        val pipe = CameraGesturePipeline(
-                                            context = this@MainActivity,
-                                            stateMachine = gestureMachine,
-                                            onStateUpdated = { newState, anchor ->
-                                                runOnUiThread {
-                                                    gestureState = newState
-                                                    smoothedAnchor = anchor
-                                                    gestureTransitions = gestureMachine.getTransitions()
-                                                    gestureMisTriggers = gestureMachine.getMisTriggers()
-                                                    if (newState == GestureState.TRAY_OPEN) isTrayOpen = true
-                                                    if (newState == GestureState.HOLDING && selectedTrayFile == null && trayFiles.isNotEmpty()) {
-                                                        selectedTrayFile = trayFiles.first()
-                                                    }
-                                                    if (newState == GestureState.SENDING && lastDispatchedGestureState != GestureState.SENDING) {
-                                                        lastDispatchedGestureState = GestureState.SENDING
-                                                        val file = selectedTrayFile ?: trayFiles.firstOrNull()
-                                                        val conn = activeConn
-                                                        when {
-                                                            file == null -> gesturePipelineNotice = "Add a file on Desk first before gesture drop"
-                                                            conn == null -> gesturePipelineNotice = "Pair with a peer in Host or Join tab first"
-                                                            else -> {
-                                                                selectedTrayFile = file
-                                                                gesturePipelineNotice = null
-                                                                triggerSendFile(file, conn)
-                                                            }
-                                                        }
-                                                    } else if (newState != GestureState.SENDING) {
-                                                        lastDispatchedGestureState = newState
-                                                    }
-                                                }
-                                            },
-                                            onPipelineError = { msg ->
-                                                runOnUiThread { gesturePipelineNotice = msg }
-                                            }
-                                        )
-                                        cameraPipeline = pipe
-                                        pipe.start(this@MainActivity)
-                                    }
-                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                                        startPipeline()
-                                    } else {
-                                        pendingCameraStart = startPipeline
-                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    }
+                                    hasPromptedCameraThisSession = false
+                                    ensureCameraAndStartPipeline(true)
                                 } else {
                                     cameraPipeline?.stop()
                                     cameraPipeline = null
                                     gestureMachine.reset()
                                     gestureState = GestureState.IDLE
+                                    gesturePose = RecognizedPose.NO_HAND
+                                    gesturePipelineNotice = null
                                 }
                                 Toast.makeText(
                                     this@MainActivity,
-                                    if (enabled) "Gesture engine enabled (Beta)" else "Gesture engine disabled",
+                                    if (enabled) "Gesture engine enabled" else "Gesture engine disabled",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
                             deviceName = deviceName,
-                            onDeviceNameChange = { deviceName = it },
+                            onDeviceNameChange = { name ->
+                                deviceName = name
+                                prefs.edit().putString("device_name", name).apply()
+                                discovery?.deviceName = name
+                            },
                             localIp = PairingQrUtils.getLocalIpv4Address() ?: "127.0.0.1",
                             currentThemePreset = themePreset,
                             onThemePresetChange = onThemePresetChange

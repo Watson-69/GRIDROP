@@ -24,7 +24,7 @@ data class DiscoveredPeer(
 
 class Discovery(
     val context: Context,
-    val deviceName: String,
+    @Volatile var deviceName: String,
     val tcpPort: Int = 52821,
     val discoveryPort: Int = 52820
 ) {

@@ -184,9 +184,9 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (gestureEnabled) {
-                        "Status: Active. On-device MediaPipe landmarks only; never recorded or uploaded."
+                        "Status: Active & auto-resuming. On-device MediaPipe landmarks only; never recorded or uploaded."
                     } else {
-                        "Status: OFF (default). Tactile buttons and drag-and-drop remain active."
+                        "Status: OFF (default). Enable once to auto-start on launch; tactile controls remain active."
                     },
                     color = if (gestureEnabled) tokens.accent else tokens.fgTertiary,
                     fontSize = 11.sp,

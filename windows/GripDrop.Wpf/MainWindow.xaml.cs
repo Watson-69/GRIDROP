@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -41,12 +42,29 @@ public partial class MainWindow : Window
 
     private TaskCompletionSource<bool>? _confirmTapTcs;
     private DispatcherTimer? _ttlTimer;
+    private bool _isLoadingSettings = true;
+    private string _currentThemeKey = "Graphite";
+
+    private sealed class AppSettings
+    {
+        public string Theme { get; set; } = "Graphite";
+        public bool GestureEnabled { get; set; }
+        public string? DeviceName { get; set; }
+    }
+
+    private static string SettingsFilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "GripDrop",
+        "settings.json"
+    );
 
     public MainWindow()
     {
         InitializeComponent();
 
-        DeviceNameBox.Text = Environment.MachineName;
+        var saved = LoadSettings();
+        DeviceNameBox.Text = string.IsNullOrWhiteSpace(saved.DeviceName) ? Environment.MachineName : saved.DeviceName;
+        GestureToggleCheckBox.IsChecked = saved.GestureEnabled;
         if (App.LoopbackMode)
         {
             LoopbackBadge.Visibility = Visibility.Visible;
@@ -67,8 +85,17 @@ public partial class MainWindow : Window
         StartDiscovery();
         _ = RefreshHistoryAsync();
         UpdateActiveNavHighlight("Desk");
-        ApplyTheme("Graphite");
+        ApplyTheme(saved.Theme);
+        _isLoadingSettings = false;
+
         SourceInitialized += (_, _) => ApplyWindowTitleBarColor(_activeThemeSurfaceHex, _activeThemeFgHex);
+        Loaded += async (_, _) =>
+        {
+            if (GestureToggleCheckBox.IsChecked == true && _sidecarClient == null)
+            {
+                await StartGestureSidecarAsync();
+            }
+        };
 
         Closing += (_, _) =>
         {
@@ -78,6 +105,38 @@ public partial class MainWindow : Window
             _hostServer?.Dispose();
             _joinerClient?.Dispose();
         };
+    }
+
+    private static AppSettings LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(SettingsFilePath))
+            {
+                var json = File.ReadAllText(SettingsFilePath);
+                return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+            }
+        }
+        catch { }
+        return new AppSettings();
+    }
+
+    private void SaveSettings()
+    {
+        if (_isLoadingSettings) return;
+        try
+        {
+            string? dir = Path.GetDirectoryName(SettingsFilePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var settings = new AppSettings
+            {
+                Theme = _currentThemeKey,
+                GestureEnabled = GestureToggleCheckBox.IsChecked == true,
+                DeviceName = DeviceNameBox.Text
+            };
+            File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(settings));
+        }
+        catch { }
     }
 
     private void StartDiscovery()
@@ -346,6 +405,8 @@ public partial class MainWindow : Window
                 res["GlassSuccessBrush"] = BrushOf("#FF7BC49D");
                 break;
         }
+        _currentThemeKey = themeKey;
+        SaveSettings();
         ApplyWindowTitleBarColor(_activeThemeSurfaceHex, _activeThemeFgHex);
         DeskTray.SetPreset(themeKey);
         UpdateActiveNavHighlight(_currentView);
@@ -1146,42 +1207,61 @@ public partial class MainWindow : Window
     private void OnDeviceNameChanged(object sender, TextChangedEventArgs e)
     {
         if (_discovery != null) _discovery.DeviceName = DeviceNameBox.Text;
+        SaveSettings();
     }
 
     private async void OnGestureToggleChanged(object sender, RoutedEventArgs e)
     {
+        if (_isLoadingSettings || !IsLoaded) return;
         bool enabled = GestureToggleCheckBox.IsChecked == true;
-        if (!IsLoaded) return;
-
-        GestureDebugPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        SidecarNoticeBanner.Visibility = Visibility.Collapsed;
+        SaveSettings();
 
         if (enabled)
         {
-            _sidecarClient?.Dispose();
-            _gestureMachine.Reset();
-            _sidecarClient = new SidecarWebSocketClient(_gestureMachine);
-            _sidecarClient.StateUpdated += (state, anchor) => SafeUiInvoke(() => UpdateGestureDebugUi(state, anchor));
-            _sidecarClient.SidecarCrashed += notice => SafeUiInvoke(() =>
-            {
-                SidecarNoticeText.Text = notice;
-                SidecarNoticeBanner.Visibility = Visibility.Visible;
-                GestureToggleCheckBox.IsChecked = false;
-            });
-
-            string scriptPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GestureSidecar", "sidecar.py"));
-            if (!File.Exists(scriptPath))
-                scriptPath = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "windows", "GestureSidecar", "sidecar.py"));
-
-            await _sidecarClient.StartWithProcessAsync(scriptPath);
+            await StartGestureSidecarAsync();
         }
         else
         {
-            _sidecarClient?.Dispose();
-            _sidecarClient = null;
-            _gestureMachine.Reset();
-            UpdateGestureDebugUi(GestureState.IDLE, _gestureMachine.SmoothedAnchor);
+            StopGestureSidecar();
         }
+    }
+
+    private async Task StartGestureSidecarAsync()
+    {
+        GestureDebugPanel.Visibility = Visibility.Visible;
+        GestureHeaderPill.Visibility = Visibility.Visible;
+        SidecarNoticeBanner.Visibility = Visibility.Collapsed;
+
+        _sidecarClient?.Dispose();
+        _gestureMachine.Reset();
+        UpdateGestureDebugUi(GestureState.IDLE, _gestureMachine.SmoothedAnchor);
+
+        _sidecarClient = new SidecarWebSocketClient(_gestureMachine);
+        _sidecarClient.StateUpdated += (state, anchor) => SafeUiInvoke(() => UpdateGestureDebugUi(state, anchor));
+        _sidecarClient.SidecarCrashed += notice => SafeUiInvoke(() =>
+        {
+            SidecarNoticeText.Text = notice;
+            SidecarNoticeBanner.Visibility = Visibility.Visible;
+            GestureHeaderText.Text = "CAM • OFFLINE";
+            GestureHeaderDot.Fill = (Brush)FindResource("GlassTextTertiaryBrush");
+        });
+
+        string scriptPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GestureSidecar", "sidecar.py"));
+        if (!File.Exists(scriptPath))
+            scriptPath = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "windows", "GestureSidecar", "sidecar.py"));
+
+        await _sidecarClient.StartWithProcessAsync(scriptPath);
+    }
+
+    private void StopGestureSidecar()
+    {
+        GestureDebugPanel.Visibility = Visibility.Collapsed;
+        GestureHeaderPill.Visibility = Visibility.Collapsed;
+        SidecarNoticeBanner.Visibility = Visibility.Collapsed;
+        _sidecarClient?.Dispose();
+        _sidecarClient = null;
+        _gestureMachine.Reset();
+        UpdateGestureDebugUi(GestureState.IDLE, _gestureMachine.SmoothedAnchor);
     }
 
     private void OnReplay30sGestureLogClicked(object sender, RoutedEventArgs e)
@@ -1210,8 +1290,26 @@ public partial class MainWindow : Window
 
     private void UpdateGestureDebugUi(GestureState state, LandmarkPoint anchor)
     {
-        GestureStateText.Text = $"GESTURE: {state}";
+        var pose = _gestureMachine.CurrentPose;
+        string poseTag = pose switch
+        {
+            RecognizedPose.OPEN_PALM => "PALM",
+            RecognizedPose.FIST => "FIST",
+            RecognizedPose.NEUTRAL => "HAND",
+            _ => "LISTENING"
+        };
+        GestureStateText.Text = $"GESTURE: {state} • {poseTag}";
         GestureAnchorText.Text = $"Anchor (LERP 0.25): x={anchor.X:F2}, y={anchor.Y:F2}";
+        GestureHeaderText.Text = $"{state} • {poseTag}";
+        bool activePose = pose != RecognizedPose.NO_HAND || state != GestureState.IDLE;
+        GestureHeaderDot.Fill = (Brush)FindResource(
+            state is GestureState.SENDING or GestureState.DONE
+                ? "GlassSuccessBrush"
+                : activePose ? "GlassAccentCyanBrush" : "GlassTextTertiaryBrush"
+        );
+        GestureHeaderPill.BorderBrush = (Brush)FindResource(
+            activePose ? "GlassAccentCyanBrush" : "GlassBorderBrush"
+        );
         GestureGuideHintText.Text = state switch
         {
             GestureState.IDLE => "Step 1: Hold OPEN PALM facing webcam (0.4s) to fan out Desk pocket",

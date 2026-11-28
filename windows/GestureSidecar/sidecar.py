@@ -23,12 +23,15 @@ except ImportError as exc:
     sys.exit(2)
 
 
-def make_landmark_frame(timestamp_ms: int, handedness: str, landmarks: list[dict]) -> str:
-    return json.dumps({
+def make_landmark_frame(timestamp_ms: int, handedness: str, landmarks: list[dict], mirrored: bool = False) -> str:
+    payload = {
         "timestampMs": timestamp_ms,
         "handedness": handedness,
         "landmarks": landmarks,
-    })
+    }
+    if mirrored:
+        payload["mirrored"] = True
+    return json.dumps(payload)
 
 
 def find_task_model() -> Path:
@@ -184,7 +187,7 @@ async def stream_webcam(websocket, fps: int, crash_after: int | None):
             last_ts = ts
 
             handedness, landmarks = adapter.detect(rgb, ts)
-            await websocket.send(make_landmark_frame(ts, handedness, landmarks))
+            await websocket.send(make_landmark_frame(ts, handedness, landmarks, mirrored=True))
             count += 1
             await asyncio.sleep(frame_delay)
     finally:

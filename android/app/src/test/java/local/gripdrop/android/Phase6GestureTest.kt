@@ -394,4 +394,30 @@ class Phase6GestureTest {
         machine.onTransferComplete(900L)
         assertEquals(GestureState.TRAY_OPEN, machine.state)
     }
+
+    @Test
+    fun selfieMirroredPalmAndCloseUpFistAreClassifiedAccurately() {
+        // Horizontally mirror makeOpenPalm like MediaPipe selfie camera (postScale -1f, 1f)
+        // while keeping MediaPipe selfie handedness ("Right" / "Left")
+        val mirroredRightPalm = makeOpenPalm(handedness = "Right", flippedAway = false)
+            .map { it.copy(x = 1f - it.x) }
+        val mirroredRightBack = makeOpenPalm(handedness = "Right", flippedAway = true)
+            .map { it.copy(x = 1f - it.x) }
+        val mirroredLeftPalm = makeOpenPalm(handedness = "Left", flippedAway = false)
+            .map { it.copy(x = 1f - it.x) }
+
+        assertTrue(FingerLogic.isOpenPalmFacingCamera(LandmarkFrame(0L, "Right", mirroredRightPalm), isMirroredSelfie = true))
+        assertFalse(FingerLogic.isOpenPalmFacingCamera(LandmarkFrame(0L, "Right", mirroredRightBack), isMirroredSelfie = true))
+        assertTrue(FingerLogic.isOpenPalmFacingCamera(LandmarkFrame(0L, "Left", mirroredLeftPalm), isMirroredSelfie = true))
+
+        // Close-up fist (2.5x larger than fixture) must still classify as closed fist via palm-scale normalization
+        val closeUpFist = makeClosedFist(thumbOut = false).map { pt ->
+            LandmarkPoint(
+                0.5f + (pt.x - 0.5f) * 2.5f,
+                0.65f + (pt.y - 0.72f) * 2.5f,
+                pt.z * 2.5f
+            )
+        }
+        assertTrue(FingerLogic.isClosedFist(LandmarkFrame(0L, "Right", closeUpFist)))
+    }
 }

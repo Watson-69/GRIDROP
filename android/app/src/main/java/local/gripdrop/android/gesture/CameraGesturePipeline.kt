@@ -3,9 +3,13 @@ package local.gripdrop.android.gesture
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import android.os.SystemClock
+import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -17,121 +21,200 @@ import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * On-device CameraX -> MediaPipe HandLandmarker (GPU) -> 30 fps pipeline.
+ * On-device CameraX -> MediaPipe HandLandmarker (GPU with automatic CPU fallback) pipeline.
  * Outputs pure LandmarkFrame objects into GestureStateMachine; raw frames are
  * immediately recycled/closed and never logged, saved, or transmitted.
  */
 class CameraGesturePipeline(
     private val context: Context,
     private val stateMachine: GestureStateMachine,
-    private val onStateUpdated: (GestureState, LandmarkPoint) -> Unit,
+    private val onStateUpdated: (GestureState, LandmarkPoint, RecognizedPose) -> Unit,
     private val onPipelineError: (String) -> Unit
 ) {
+    @Volatile
     private var handLandmarker: HandLandmarker? = null
+
+    @Volatile
+    private var activeDelegate: Delegate = Delegate.GPU
+
     private var cameraProvider: ProcessCameraProvider? = null
     private var analysisExecutor: ExecutorService? = null
+    private val stopped = AtomicBoolean(false)
+    private val cpuFallbackAttempted = AtomicBoolean(false)
+    private val lastFrameTs = AtomicLong(0L)
 
     fun start(lifecycleOwner: LifecycleOwner) {
-        try {
-            initLandmarker()
-            val executor = Executors.newSingleThreadExecutor()
-            analysisExecutor = executor
+        stopped.set(false)
+        cpuFallbackAttempted.set(false)
+        lastFrameTs.set(0L)
 
-            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-            cameraProviderFuture.addListener({
-                try {
-                    val provider = cameraProviderFuture.get()
-                    cameraProvider = provider
+        val executor = Executors.newSingleThreadExecutor()
+        analysisExecutor = executor
 
-                    val imageAnalysis = ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                        .build()
+        // Initialize HandLandmarker on worker thread so UI startup stays instant
+        executor.execute {
+            if (stopped.get()) return@execute
+            try {
+                initLandmarker()
+            } catch (t: Throwable) {
+                onPipelineError("HandLandmarker init unavailable: ${t.message}. Buttons & Debug Replay remain active.")
+                return@execute
+            }
 
-                    imageAnalysis.setAnalyzer(executor) { imageProxy ->
-                        processImageProxy(imageProxy)
-                    }
-
-                    val cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
-                    provider.unbindAll()
-                    provider.bindToLifecycle(lifecycleOwner, cameraSelector, imageAnalysis)
-                } catch (e: Exception) {
-                    onPipelineError("CameraX bind failed: ${e.message}")
-                }
-            }, ContextCompat.getMainExecutor(context))
-        } catch (e: Exception) {
-            onPipelineError("HandLandmarker init unavailable: ${e.message}. Buttons & Debug Replay remain active.")
+            ContextCompat.getMainExecutor(context).execute {
+                if (stopped.get()) return@execute
+                bindFrontCamera(lifecycleOwner, executor)
+            }
         }
+    }
+
+    private fun bindFrontCamera(lifecycleOwner: LifecycleOwner, executor: ExecutorService) {
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        cameraProviderFuture.addListener({
+            if (stopped.get()) return@addListener
+            try {
+                val provider = cameraProviderFuture.get()
+                cameraProvider = provider
+
+                val cameraSelector = if (provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                } else {
+                    onPipelineError("Front-facing selfie camera unavailable on this device.")
+                    return@addListener
+                }
+
+                val resolutionSelector = ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        ResolutionStrategy(
+                            Size(480, 360),
+                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                        )
+                    )
+                    .build()
+
+                val imageAnalysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(resolutionSelector)
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .build()
+
+                imageAnalysis.setAnalyzer(executor) { imageProxy ->
+                    processImageProxy(imageProxy)
+                }
+
+                provider.unbindAll()
+                provider.bindToLifecycle(lifecycleOwner, cameraSelector, imageAnalysis)
+            } catch (e: Exception) {
+                onPipelineError("CameraX bind failed: ${e.message}")
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun buildOptions(delegate: Delegate): HandLandmarker.HandLandmarkerOptions {
+        val modelAsset = "hand_landmarker.task"
+        context.assets.open(modelAsset).close()
+
+        return HandLandmarker.HandLandmarkerOptions.builder()
+            .setBaseOptions(
+                BaseOptions.builder()
+                    .setModelAssetPath(modelAsset)
+                    .setDelegate(delegate)
+                    .build()
+            )
+            .setRunningMode(RunningMode.LIVE_STREAM)
+            .setNumHands(1)
+            .setMinHandDetectionConfidence(0.45f)
+            .setMinHandPresenceConfidence(0.45f)
+            .setMinTrackingConfidence(0.45f)
+            .setResultListener { result, _ -> handleResult(result) }
+            .setErrorListener { err ->
+                if (activeDelegate == Delegate.GPU && cpuFallbackAttempted.compareAndSet(false, true)) {
+                    fallbackToCpuAsync()
+                } else {
+                    onPipelineError(err.message ?: "MediaPipe hand tracking error")
+                }
+            }
+            .build()
     }
 
     private fun initLandmarker() {
-        val modelAsset = "hand_landmarker.task"
-        // Check if optional model asset is bundled; fallback gracefully if absent
-        val hasModel = try {
-            context.assets.open(modelAsset).close()
-            true
-        } catch (_: Exception) {
-            false
+        try {
+            activeDelegate = Delegate.GPU
+            handLandmarker = HandLandmarker.createFromOptions(context, buildOptions(Delegate.GPU))
+        } catch (_: Throwable) {
+            activeDelegate = Delegate.CPU
+            cpuFallbackAttempted.set(true)
+            handLandmarker = HandLandmarker.createFromOptions(context, buildOptions(Delegate.CPU))
         }
-        if (!hasModel) {
-            throw IllegalStateException("Bundled MediaPipe model $modelAsset not found in assets")
-        }
+    }
 
-        val options = try {
-            // Prefer GPU delegate per specification
-            HandLandmarker.HandLandmarkerOptions.builder()
-                .setBaseOptions(
-                    BaseOptions.builder()
-                        .setModelAssetPath(modelAsset)
-                        .setDelegate(Delegate.GPU)
-                        .build()
-                )
-                .setRunningMode(RunningMode.LIVE_STREAM)
-                .setNumHands(1)
-                .setResultListener { result, _ -> handleResult(result) }
-                .setErrorListener { err -> onPipelineError(err.message ?: "MediaPipe GPU error") }
-                .build()
-        } catch (_: Exception) {
-            HandLandmarker.HandLandmarkerOptions.builder()
-                .setBaseOptions(
-                    BaseOptions.builder()
-                        .setModelAssetPath(modelAsset)
-                        .setDelegate(Delegate.CPU)
-                        .build()
-                )
-                .setRunningMode(RunningMode.LIVE_STREAM)
-                .setNumHands(1)
-                .setResultListener { result, _ -> handleResult(result) }
-                .build()
+    private fun fallbackToCpuAsync() {
+        val executor = analysisExecutor ?: return
+        if (stopped.get()) return
+        executor.execute {
+            if (stopped.get()) return@execute
+            try {
+                handLandmarker?.close()
+                activeDelegate = Delegate.CPU
+                handLandmarker = HandLandmarker.createFromOptions(context, buildOptions(Delegate.CPU))
+            } catch (t: Throwable) {
+                onPipelineError("MediaPipe CPU fallback failed: ${t.message}")
+            }
         }
-
-        handLandmarker = HandLandmarker.createFromOptions(context, options)
     }
 
     private fun processImageProxy(imageProxy: ImageProxy) {
+        if (stopped.get()) {
+            imageProxy.close()
+            return
+        }
+        var bitmap: Bitmap? = null
+        var uprightMirrored: Bitmap? = null
         try {
             val landmarker = handLandmarker ?: return
-            val bitmap = imageProxy.toBitmap()
+            bitmap = imageProxy.toBitmap()
+            val rot = imageProxy.imageInfo.rotationDegrees.toFloat()
             val matrix = Matrix().apply {
-                postRotate(imageProxy.imageInfo.rotationDegrees.toFloat())
-                postScale(-1f, 1f, bitmap.width / 2f, bitmap.height / 2f) // Mirror front cam
+                if (rot != 0f) postRotate(rot)
+                postScale(-1f, 1f)
             }
-            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-            val mpImage = BitmapImageBuilder(rotated).build()
-            landmarker.detectAsync(mpImage, System.currentTimeMillis())
-            if (rotated !== bitmap) rotated.recycle()
-            bitmap.recycle()
-        } catch (_: Exception) {
+            uprightMirrored = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, false)
+            val ts = nextMonotonicTimestampMs()
+            val mpImage = BitmapImageBuilder(uprightMirrored).build()
+            landmarker.detectAsync(mpImage, ts)
+        } catch (t: Throwable) {
+            if (activeDelegate == Delegate.GPU && cpuFallbackAttempted.compareAndSet(false, true)) {
+                fallbackToCpuAsync()
+            } else if (!stopped.get()) {
+                onPipelineError("Frame analysis interrupted: ${t.message}")
+            }
         } finally {
+            if (uprightMirrored != null && uprightMirrored !== bitmap && !uprightMirrored.isRecycled) {
+                uprightMirrored.recycle()
+            }
+            if (bitmap != null && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
             // Non-negotiable Rule 1: Immediately close frame; never persist or transmit
             imageProxy.close()
         }
     }
 
+    private fun nextMonotonicTimestampMs(): Long {
+        while (true) {
+            val prev = lastFrameTs.get()
+            val next = maxOf(SystemClock.uptimeMillis(), prev + 1L)
+            if (lastFrameTs.compareAndSet(prev, next)) return next
+        }
+    }
+
     private fun handleResult(result: HandLandmarkerResult) {
-        val ts = System.currentTimeMillis()
+        if (stopped.get()) return
+        val ts = maxOf(result.timestampMs(), 1L)
         val landmarks = result.landmarks().firstOrNull()?.map { lm ->
             LandmarkPoint(lm.x(), lm.y(), lm.z())
         } ?: emptyList()
@@ -139,16 +222,26 @@ class CameraGesturePipeline(
         val handedness = result.handednesses().firstOrNull()?.firstOrNull()?.categoryName() ?: "Right"
         val frame = LandmarkFrame(timestampMs = ts, handedness = handedness, landmarks = landmarks)
 
-        val newState = stateMachine.processFrame(frame)
-        onStateUpdated(newState, stateMachine.smoothedAnchor)
+        val newState = stateMachine.processFrame(frame, isMirroredSelfie = true)
+        onStateUpdated(newState, stateMachine.smoothedAnchor, stateMachine.currentPose)
     }
 
     fun stop() {
-        try { cameraProvider?.unbindAll() } catch (_: Exception) {}
-        try { handLandmarker?.close() } catch (_: Exception) {}
-        try { analysisExecutor?.shutdownNow() } catch (_: Exception) {}
-        cameraProvider = null
+        stopped.set(true)
+        try {
+            cameraProvider?.unbindAll()
+        } catch (_: Exception) {
+        }
+        try {
+            handLandmarker?.close()
+        } catch (_: Exception) {
+        }
         handLandmarker = null
+        cameraProvider = null
+        try {
+            analysisExecutor?.shutdownNow()
+        } catch (_: Exception) {
+        }
         analysisExecutor = null
     }
 }

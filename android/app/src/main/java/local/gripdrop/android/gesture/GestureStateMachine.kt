@@ -57,6 +57,9 @@ class GestureStateMachine(
     var state: GestureState = GestureState.IDLE
         private set
 
+    var currentPose: RecognizedPose = RecognizedPose.NO_HAND
+        private set
+
     var smoothedAnchor: LandmarkPoint = LandmarkPoint(0.5f, 0.7f, 0f)
         private set
 
@@ -76,6 +79,7 @@ class GestureStateMachine(
 
     fun reset() {
         state = GestureState.IDLE
+        currentPose = RecognizedPose.NO_HAND
         smoothedAnchor = LandmarkPoint(0.5f, 0.7f, 0f)
         poseWindow.clear()
         transitionLogs.clear()
@@ -95,7 +99,7 @@ class GestureStateMachine(
         }
     }
 
-    fun processFrame(frame: LandmarkFrame): GestureState {
+    fun processFrame(frame: LandmarkFrame, isMirroredSelfie: Boolean = false): GestureState {
         val ts = frame.timestampMs
         // Reject out-of-order timestamps gracefully
         if (lastFrameTs >= 0L && ts < lastFrameTs) {
@@ -109,7 +113,8 @@ class GestureStateMachine(
             return state
         }
 
-        val pose = classifyPose(frame)
+        val pose = classifyPose(frame, isMirroredSelfie)
+        currentPose = pose
 
         // Update valid hand tracking & anchor smoothing
         val currentAnchor: LandmarkPoint? = if (frame.hasValidHand) {
@@ -220,9 +225,9 @@ class GestureStateMachine(
         return state
     }
 
-    private fun classifyPose(frame: LandmarkFrame): RecognizedPose {
+    private fun classifyPose(frame: LandmarkFrame, isMirroredSelfie: Boolean): RecognizedPose {
         if (!frame.hasValidHand) return RecognizedPose.NO_HAND
-        if (FingerLogic.isOpenPalmFacingCamera(frame)) return RecognizedPose.OPEN_PALM
+        if (FingerLogic.isOpenPalmFacingCamera(frame, isMirroredSelfie)) return RecognizedPose.OPEN_PALM
         if (FingerLogic.isClosedFist(frame)) return RecognizedPose.FIST
         return RecognizedPose.NEUTRAL
     }
