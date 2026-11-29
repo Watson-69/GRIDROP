@@ -565,4 +565,64 @@ class Phase6GestureTest {
         assertEquals(CatchPhase.FIST_DETECTED, tracker.processFrame(fistFrame.copy(timestampMs = 1133L), isMirroredSelfie = true, nowMs = 1133L))
         assertEquals(CatchPhase.TRIGGERED, tracker.processFrame(tiltedOpenFrame.copy(timestampMs = 1166L), isMirroredSelfie = true, nowMs = 1166L))
     }
+
+    @Test
+    fun crossDeviceEdge07_multiTransferDailyUseRecoversFromClockSkewAbortAndRepeatsHold() {
+        val sm = GestureStateMachine()
+        val openLm = makeOpenPalm(cy = 0.7f)
+        val armOpenLm = makeOpenPalm(cy = 0.25f)
+        val fistLm = makeClosedFist(cy = 0.7f)
+        val armFistLm = makeClosedFist(cy = 0.25f)
+
+        // Cycle 1: drive to SENDING using uptimeMillis-like timestamps (~1,000..4,000ms)
+        var t = 1_000L
+        repeat(10) { sm.processFrame(LandmarkFrame(t, "Right", openLm)); t += 50L }
+        assertEquals(GestureState.TRAY_OPEN, sm.state)
+        t += 550L
+        repeat(10) { sm.processFrame(LandmarkFrame(t, "Right", fistLm)); t += 50L }
+        assertEquals(GestureState.HOLDING, sm.state)
+        t += 550L
+        repeat(10) { sm.processFrame(LandmarkFrame(t, "Right", armFistLm)); t += 50L }
+        assertEquals(GestureState.ARMED, sm.state)
+        t += 550L
+        repeat(10) { sm.processFrame(LandmarkFrame(t, "Right", armOpenLm)); t += 50L }
+        assertEquals(GestureState.SENDING, sm.state)
+
+        // Simulate System.currentTimeMillis() epoch timestamp passed to onTransferComplete (1.79e12ms)
+        sm.onTransferComplete(1_795_900_000_000L)
+        assertEquals(GestureState.DONE, sm.state)
+
+        // Next camera frames in uptimeMillis clock recover to IDLE after 1,000ms and allow Cycle 2 fist capture
+        t += 1_050L
+        sm.processFrame(LandmarkFrame(t, "Right", openLm))
+        assertEquals(GestureState.IDLE, sm.state)
+
+        t += 550L
+        repeat(10) { sm.processFrame(LandmarkFrame(t, "Right", openLm)); t += 50L }
+        assertEquals(GestureState.TRAY_OPEN, sm.state)
+        t += 550L
+        repeat(10) { sm.processFrame(LandmarkFrame(t, "Right", fistLm)); t += 50L }
+        assertEquals(GestureState.HOLDING, sm.state)
+
+        // Also verify abort resets SENDING -> IDLE and repeated CrossDeviceHoldTracker locks cleanly
+        t += 550L
+        repeat(10) { sm.processFrame(LandmarkFrame(t, "Right", armFistLm)); t += 50L }
+        t += 550L
+        repeat(10) { sm.processFrame(LandmarkFrame(t, "Right", armOpenLm)); t += 50L }
+        assertEquals(GestureState.SENDING, sm.state)
+        sm.onTransferAborted()
+        assertEquals(GestureState.IDLE, sm.state)
+
+        val hold = CrossDeviceHoldTracker()
+        val catchTracker = CrossDeviceCatchTracker()
+        repeat(2) { round ->
+            val base = (round + 1) * 10_000L
+            for (f in 0 until 4) hold.processPose(RecognizedPose.FIST, "file_$round.png", 1024L, true, base + f * 33L)
+            assertEquals("file_$round.png", hold.heldFileName)
+            catchTracker.onRemoteGrabHold("file_$round.png", 1024L, base + 200L)
+            catchTracker.clear(resetSuppression = true)
+            assertTrue(hold.consumeHeld(base + 300L))
+            assertNull(hold.heldFileName)
+        }
+    }
 }

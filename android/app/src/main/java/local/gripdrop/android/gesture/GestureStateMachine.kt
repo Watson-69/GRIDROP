@@ -94,8 +94,26 @@ class GestureStateMachine(
 
     fun onTransferComplete(timestampMs: Long) {
         if (state == GestureState.SENDING) {
-            commitTransition(GestureState.DONE, timestampMs, frames = 1)
-            doneEnteredTs = timestampMs
+            val effectiveTs = if (lastFrameTs >= 0L && kotlin.math.abs(timestampMs - lastFrameTs) > 60_000L) {
+                lastFrameTs
+            } else {
+                timestampMs
+            }
+            commitTransition(GestureState.DONE, effectiveTs, frames = 1)
+            doneEnteredTs = effectiveTs
+        }
+    }
+
+    fun onTransferAborted(timestampMs: Long? = null) {
+        if (state == GestureState.SENDING) {
+            val raw = timestampMs ?: lastFrameTs
+            val effectiveTs = if (lastFrameTs >= 0L && (raw < 0L || kotlin.math.abs(raw - lastFrameTs) > 60_000L)) {
+                lastFrameTs
+            } else {
+                raw.coerceAtLeast(0L)
+            }
+            commitTransition(GestureState.IDLE, effectiveTs, frames = 1)
+            doneEnteredTs = -1L
         }
     }
 

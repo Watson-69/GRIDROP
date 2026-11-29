@@ -49,7 +49,7 @@ public sealed class CrossDeviceCatchTracker
         _fistLockedAtMs = -1L;
     }
 
-    public void Clear()
+    public void Clear(bool resetSuppression = false)
     {
         ActiveOffer = null;
         Phase = CatchPhase.INACTIVE;
@@ -57,6 +57,8 @@ public sealed class CrossDeviceCatchTracker
         _openFrames = 0;
         _reclosedFistFrames = 0;
         _fistLockedAtMs = -1L;
+        if (resetSuppression)
+            _lastTriggeredAtMs = -PostTriggerSuppressionMs - 1L;
     }
 
     public CatchPhase ProcessFrame(LandmarkFrame frame, long nowMs)

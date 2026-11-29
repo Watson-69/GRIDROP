@@ -11,6 +11,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using GripDrop.Core.Crypto;
+using GripDrop.Core.Gesture;
 using GripDrop.Core.Models;
 using GripDrop.Core.Storage;
 using GripDrop.Core.Transfer;
@@ -50,6 +51,7 @@ public partial class MainWindow : Window
     private bool _joinWifiMode;
     private string _currentThemeKey = "Graphite";
     private bool _loadingSettings = true;
+    private RemoteGrabOffer? _pendingRemoteGrabOffer;
 
     private sealed class MacSettings
     {
@@ -462,6 +464,8 @@ public partial class MainWindow : Window
     private void SetPairedState(SocketConnection conn, string peerName)
     {
         conn.StartSessionDemux();
+        conn.GrabControlReceived += (type, fileName, fileSize) =>
+            Dispatcher.UIThread.Post(() => HandleRemoteGrabControl(conn, type, fileName, fileSize));
         _activeConnection = conn;
         _pairedPeerName = peerName;
         PeerDot.Fill = SolidColorBrush.Parse("#7BC49D");
@@ -469,8 +473,71 @@ public partial class MainWindow : Window
         DeskQuickPairRow.IsVisible = false;
     }
 
-    private async void OnSendSelectedClicked(object? sender, RoutedEventArgs e)
+    private void HandleRemoteGrabControl(SocketConnection conn, string type, string fileName, long fileSize)
     {
+        switch (type)
+        {
+            case "grab_hold":
+                _pendingRemoteGrabOffer = new RemoteGrabOffer(fileName, fileSize, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                CrossDeviceGrabTitle.Text = $"PEER HOLDING {fileName}";
+                CrossDeviceGrabSubtitle.Text = "Click Catch Now to receive encrypted file on this Mac";
+                CrossDeviceGrabBanner.IsVisible = true;
+                break;
+
+            case "grab_cancel":
+            case "grab_declined":
+                _pendingRemoteGrabOffer = null;
+                CrossDeviceGrabBanner.IsVisible = false;
+                if (type == "grab_declined")
+                {
+                    TransferHeaderText.Text = string.IsNullOrWhiteSpace(fileName) ? "Sender has no staged file." : fileName;
+                }
+                break;
+
+            case "grab_drop":
+                _selectedDeskFile ??= _deskFiles.FirstOrDefault();
+                if (_selectedDeskFile != null && _activeSender == null)
+                {
+                    _ = SendSelectedFileAsync();
+                }
+                else
+                {
+                    string reason = _activeSender != null ? "Mac sender is busy with another transfer." : "No file staged on Mac Desk.";
+                    _ = conn.SendGrabDeclinedAsync(reason);
+                }
+                break;
+        }
+    }
+
+    private void OnManualCatchNowClicked(object? sender, RoutedEventArgs e)
+    {
+        var offer = _pendingRemoteGrabOffer;
+        _pendingRemoteGrabOffer = null;
+        CrossDeviceGrabBanner.IsVisible = false;
+        if (_activeConnection is not { IsConnected: true }) return;
+        SwitchToView("Transfer");
+        TransferHeaderText.Text = "Receiving File";
+        TransferFileNameText.Text = offer?.FileName ?? "Waiting for peer...";
+        TransferPctText.Text = "0%";
+        TransferProgressBar.Value = 0;
+        OpenFolderBtn.IsVisible = false;
+        _ = _activeConnection.SendGrabDropAsync();
+    }
+
+    private void OnDismissCrossGrabClicked(object? sender, RoutedEventArgs e)
+    {
+        _pendingRemoteGrabOffer = null;
+        CrossDeviceGrabBanner.IsVisible = false;
+    }
+
+    private void OnBackToDeskClicked(object? sender, RoutedEventArgs e) => SwitchToView("Desk");
+
+    private void OnSendSelectedClicked(object? sender, RoutedEventArgs e)
+        => _ = SendSelectedFileAsync();
+
+    private async Task SendSelectedFileAsync()
+    {
+        _selectedDeskFile ??= _deskFiles.FirstOrDefault();
         if (_activeSender != null || _selectedDeskFile == null || _activeConnection is not { IsConnected: true }) return;
         SwitchToView("Transfer");
         TransferHeaderText.Text = "Sending File";
@@ -512,6 +579,8 @@ public partial class MainWindow : Window
         var receiver = new ChunkReceiver(conn);
         receiver.OfferReceived += offer => Dispatcher.UIThread.Post(() =>
         {
+            _pendingRemoteGrabOffer = null;
+            CrossDeviceGrabBanner.IsVisible = false;
             SwitchToView("Transfer");
             TransferHeaderText.Text = "Receiving File";
             TransferFileNameText.Text = offer.Name;

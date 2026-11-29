@@ -285,11 +285,17 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        val triggerSendFile: (TrayFile, SocketConnection) -> Unit = { file, conn ->
+        fun triggerSendFile(file: TrayFile, conn: SocketConnection, fromGrabDrop: Boolean = false) {
             if (!isTransferActive) {
+                val hadPendingHold = heldFileForCrossDrop != null || !crossHoldTracker.heldFileName.isNullOrBlank()
                 crossHoldTracker.clear()
                 heldFileForCrossDrop = null
                 heldExpiresAtMs = 0L
+                if (hadPendingHold && !fromGrabDrop && conn.isConnected) {
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try { conn.sendGrabCancel() } catch (_: Exception) {}
+                    }
+                }
                 currentTab = AppTab.TRANSFER
                 isTransferActive = true
                 lastCompletedTransfer = null
@@ -323,7 +329,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         )
-                        gestureMachine.onTransferComplete(System.currentTimeMillis())
+                        val doneTs = cameraPipeline?.lastProcessedFrame?.timestampMs ?: android.os.SystemClock.uptimeMillis()
+                        gestureMachine.onTransferComplete(doneTs)
                         withContext(Dispatchers.Main) {
                             lastCompletedTransfer = completed
                             isTransferActive = false
@@ -331,15 +338,23 @@ class MainActivity : ComponentActivity() {
                             transferBytesDone = completed.size
                             transferBytesTotal = completed.size
                             gestureState = gestureMachine.state
+                            lastDispatchedGestureState = gestureMachine.state
                             gesturePose = gestureMachine.currentPose
                         }
                     } catch (e: Exception) {
+                        gestureMachine.onTransferAborted()
                         withContext(Dispatchers.Main) {
                             isTransferActive = false
+                            gestureState = gestureMachine.state
+                            lastDispatchedGestureState = gestureMachine.state
+                            prevTransitionCount = gestureMachine.getTransitions().size
                             activeErrorCode = "TRANSFER_ERROR"
                             activeErrorDetail = "${e.javaClass.simpleName}: ${e.message ?: "Stream interrupted"}"
                         }
                     } finally {
+                        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                            isTransferActive = false
+                        }
                         try { TransferForegroundService.stopService(this@MainActivity) } catch (_: Exception) {}
                     }
                 }
@@ -367,6 +382,7 @@ class MainActivity : ComponentActivity() {
                     delay(6000L)
                     if (isTransferActive && transferDirection == "Receiving" && transferBytesDone == 0L && transferPercent == 0.0) {
                         isTransferActive = false
+                        crossCatchTracker.clear(resetSuppression = true)
                         gesturePipelineNotice = "Sender did not start transfer — re-grab the file in fist on sender"
                         activeErrorCode = "CATCH_TIMEOUT"
                         activeErrorDetail = "No file offer arrived after fist release. Make a fist on sender Desk and retry."
@@ -393,13 +409,16 @@ class MainActivity : ComponentActivity() {
                             catchPhase = crossCatchTracker.phase
                         }
                         "grab_cancel" -> {
-                            crossCatchTracker.clear()
+                            crossCatchTracker.clear(resetSuppression = true)
                             remoteGrabOffer = null
                             catchPhase = CatchPhase.INACTIVE
                         }
                         "grab_declined" -> {
                             awaitingCatchJob?.cancel()
                             awaitingCatchJob = null
+                            crossCatchTracker.clear(resetSuppression = true)
+                            remoteGrabOffer = null
+                            catchPhase = CatchPhase.INACTIVE
                             if (isTransferActive && transferDirection == "Receiving" && transferBytesDone == 0L) {
                                 isTransferActive = false
                                 gesturePipelineNotice = fileName.ifBlank { "Sender has no staged file to transfer" }
@@ -420,8 +439,9 @@ class MainActivity : ComponentActivity() {
                                 prevTransitionCount = 0
                                 prevMisTriggerCount = 0
                                 gestureState = GestureState.SENDING
+                                lastDispatchedGestureState = GestureState.SENDING
                                 gesturePipelineNotice = null
-                                triggerSendFile(fileToSend, conn)
+                                triggerSendFile(fileToSend, conn, fromGrabDrop = true)
                             } else {
                                 val reason = if (isTransferActive) "Sender is busy with another transfer" else "No file staged on sender Desk"
                                 lifecycleScope.launch(Dispatchers.IO) {
@@ -484,6 +504,12 @@ class MainActivity : ComponentActivity() {
                             }
                             if (newState == GestureState.HOLDING && selectedTrayFile == null && trayFiles.isNotEmpty()) {
                                 selectedTrayFile = trayFiles.first()
+                            }
+
+                            // Clear stale UI hold state when 30s TTL expires
+                            if (heldFileForCrossDrop != null && !crossHoldTracker.isHeldActive(nowMs)) {
+                                heldFileForCrossDrop = null
+                                heldExpiresAtMs = 0L
                             }
 
                             // Sender-side quick fist lock (suppressed on receiver during & 2.5s after catch)
@@ -877,7 +903,7 @@ class MainActivity : ComponentActivity() {
                             }
                             TextButton(
                                 onClick = {
-                                    crossCatchTracker.clear()
+                                    crossCatchTracker.clear(resetSuppression = true)
                                     remoteGrabOffer = null
                                     catchPhase = CatchPhase.INACTIVE
                                 },
@@ -948,7 +974,20 @@ class MainActivity : ComponentActivity() {
                             isTrayOpen = isTrayOpen,
                             onToggleTray = { isTrayOpen = !isTrayOpen },
                             onAddFile = { openDocumentLauncher.launch(arrayOf("*/*")) },
-                            onSelectFile = { selectedTrayFile = it },
+                            onSelectFile = { picked ->
+                                if (heldFileForCrossDrop != null && heldFileForCrossDrop?.id != picked.id) {
+                                    crossHoldTracker.clear()
+                                    heldFileForCrossDrop = null
+                                    heldExpiresAtMs = 0L
+                                    val c = activeConn
+                                    if (c != null && c.isConnected) {
+                                        lifecycleScope.launch(Dispatchers.IO) {
+                                            try { c.sendGrabCancel() } catch (_: Exception) {}
+                                        }
+                                    }
+                                }
+                                selectedTrayFile = picked
+                            },
                             isPairedWithPeer = activeConn != null,
                             pairedPeerName = pairedPeerName,
                             onSendSelectedFile = {
@@ -1047,6 +1086,12 @@ class MainActivity : ComponentActivity() {
                                                         runOnUiThread {
                                                             awaitingCatchJob?.cancel()
                                                             awaitingCatchJob = null
+                                                            crossCatchTracker.clear(resetSuppression = true)
+                                                            remoteGrabOffer = null
+                                                            catchPhase = CatchPhase.INACTIVE
+                                                            crossHoldTracker.clear()
+                                                            heldFileForCrossDrop = null
+                                                            heldExpiresAtMs = 0L
                                                             currentTab = AppTab.TRANSFER
                                                             isTransferActive = true
                                                             lastCompletedTransfer = null
@@ -1202,6 +1247,12 @@ class MainActivity : ComponentActivity() {
                                                     runOnUiThread {
                                                         awaitingCatchJob?.cancel()
                                                         awaitingCatchJob = null
+                                                        crossCatchTracker.clear(resetSuppression = true)
+                                                        remoteGrabOffer = null
+                                                        catchPhase = CatchPhase.INACTIVE
+                                                        crossHoldTracker.clear()
+                                                        heldFileForCrossDrop = null
+                                                        heldExpiresAtMs = 0L
                                                         currentTab = AppTab.TRANSFER
                                                         isTransferActive = true
                                                         lastCompletedTransfer = null
@@ -1341,6 +1392,10 @@ class MainActivity : ComponentActivity() {
                             onCancel = {
                                 transferManager.cancel()
                                 isTransferActive = false
+                                gestureMachine.onTransferAborted()
+                                gestureState = gestureMachine.state
+                                lastDispatchedGestureState = gestureMachine.state
+                                prevTransitionCount = gestureMachine.getTransitions().size
                             },
                             onOpenCompleted = lastCompletedTransfer?.let { entity ->
                                 { local.gripdrop.android.ui.screens.openTransferEntity(this@MainActivity, entity) }

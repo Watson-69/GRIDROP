@@ -82,6 +82,14 @@ public partial class MainWindow : Window
 
         DeskTray.FileSelected += item =>
         {
+            if (_heldFileForCrossDrop != null && _heldFileForCrossDrop.FilePath != item.FilePath)
+            {
+                _crossHoldTracker.Clear();
+                _heldFileForCrossDrop = null;
+                _heldCrossDropExpiresAtMs = 0L;
+                RefreshCrossGrabBanner();
+                if (_activeConnection is { IsConnected: true }) _ = _activeConnection.SendGrabCancelAsync();
+            }
             _selectedDeskFile = item;
             SelectedFilePanel.Visibility = Visibility.Visible;
             SelectedFileNameText.Text = item.FileName;
@@ -972,12 +980,14 @@ public partial class MainWindow : Window
                 break;
 
             case "grab_cancel":
-                _crossCatchTracker.Clear();
+                _crossCatchTracker.Clear(resetSuppression: true);
                 RefreshCrossGrabBanner();
                 break;
 
             case "grab_declined":
                 _catchWatchdogCts?.Cancel();
+                _crossCatchTracker.Clear(resetSuppression: true);
+                RefreshCrossGrabBanner();
                 ShowProtocolError("NO_STAGED_FILE", string.IsNullOrWhiteSpace(fileName)
                     ? "Sender has no file locked/staged for fist drop."
                     : fileName);
@@ -1004,7 +1014,7 @@ public partial class MainWindow : Window
                     _prevTransitionCount = 0;
                     _lastUiGestureState = GestureState.SENDING;
                     RefreshCrossGrabBanner();
-                    _ = SendSelectedFileAsync(fromGesture: true);
+                    _ = SendSelectedFileAsync(fromGesture: true, fromGrabDrop: true);
                 }
                 else
                 {
@@ -1088,7 +1098,7 @@ public partial class MainWindow : Window
 
     private async void OnDismissCrossGrabClicked(object sender, RoutedEventArgs e)
     {
-        _crossCatchTracker.Clear();
+        _crossCatchTracker.Clear(resetSuppression: true);
         _crossHoldTracker.Clear();
         if (_heldFileForCrossDrop != null)
         {
@@ -1109,7 +1119,7 @@ public partial class MainWindow : Window
     private void OnSendSelectedClicked(object sender, RoutedEventArgs e)
         => _ = SendSelectedFileAsync(fromGesture: false);
 
-    private async Task SendSelectedFileAsync(bool fromGesture = false)
+    private async Task SendSelectedFileAsync(bool fromGesture = false, bool fromGrabDrop = false)
     {
         if (_activeSender != null) return;
         if (_selectedDeskFile == null)
@@ -1131,10 +1141,16 @@ public partial class MainWindow : Window
             return;
         }
 
-        SwitchToView("Transfer");
+        bool hadPendingCrossHold = _heldFileForCrossDrop != null || !string.IsNullOrEmpty(_crossHoldTracker.HeldFileName);
+        _crossHoldTracker.Clear();
         _heldFileForCrossDrop = null;
         _heldCrossDropExpiresAtMs = 0L;
         RefreshCrossGrabBanner();
+        if (hadPendingCrossHold && !fromGrabDrop)
+        {
+            _ = _activeConnection.SendGrabCancelAsync();
+        }
+        SwitchToView("Transfer");
         TransferHeaderText.Text = "Sending File";
         TransferErrorBanner.Visibility = Visibility.Collapsed;
         TransferCompletedActions.Visibility = Visibility.Collapsed;
@@ -1169,21 +1185,31 @@ public partial class MainWindow : Window
         {
             string sha = await senderEngine.SendAsync(0, _transferCts.Token);
             _gestureMachine.OnTransferComplete(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            _lastUiGestureState = _gestureMachine.State;
             await _historyRepo.UpsertAsync(record with { Status = "done", Pct = 100.0, Sha256 = sha });
             await RefreshHistoryAsync();
             ShowTransferCompletedState(isSend: true, senderEngine.FileName, senderEngine.FileSize, _selectedDeskFile.FilePath);
         }
         catch (ProtocolException pex)
         {
+            _gestureMachine.OnTransferAborted();
+            _lastUiGestureState = _gestureMachine.State;
+            _prevTransitionCount = _gestureMachine.GetTransitions().Count;
             await _historyRepo.UpsertAsync(record with { Status = "failed" });
             ShowProtocolError(pex.ErrorCode, pex.Message);
         }
         catch (OperationCanceledException)
         {
+            _gestureMachine.OnTransferAborted();
+            _lastUiGestureState = _gestureMachine.State;
+            _prevTransitionCount = _gestureMachine.GetTransitions().Count;
             await _historyRepo.UpsertAsync(record with { Status = "paused" });
         }
         catch (Exception ex)
         {
+            _gestureMachine.OnTransferAborted();
+            _lastUiGestureState = _gestureMachine.State;
+            _prevTransitionCount = _gestureMachine.GetTransitions().Count;
             await _historyRepo.UpsertAsync(record with { Status = "failed" });
             ShowProtocolError("PEER_LEFT", ex.Message);
         }
@@ -1199,10 +1225,12 @@ public partial class MainWindow : Window
         receiver.OfferReceived += offer => SafeUiInvoke(() =>
         {
             _catchWatchdogCts?.Cancel();
+            _crossCatchTracker.Clear(resetSuppression: true);
+            _crossHoldTracker.Clear();
             SwitchToView("Transfer");
-        _heldFileForCrossDrop = null;
-        _heldCrossDropExpiresAtMs = 0L;
-        RefreshCrossGrabBanner();
+            _heldFileForCrossDrop = null;
+            _heldCrossDropExpiresAtMs = 0L;
+            RefreshCrossGrabBanner();
             TransferHeaderText.Text = "Receiving File";
             TransferErrorBanner.Visibility = Visibility.Collapsed;
             TransferCompletedActions.Visibility = Visibility.Collapsed;
@@ -1350,6 +1378,9 @@ public partial class MainWindow : Window
     {
         _activeSender?.Cancel();
         _transferCts?.Cancel();
+        _gestureMachine.OnTransferAborted();
+        _lastUiGestureState = _gestureMachine.State;
+        _prevTransitionCount = _gestureMachine.GetTransitions().Count;
     }
 
     private void ShowProtocolError(string code, string detail)
@@ -1604,6 +1635,13 @@ public partial class MainWindow : Window
         if (state == GestureState.HOLDING)
         {
             DeskTray.SelectFirstIfNone(_selectedDeskFile);
+        }
+
+        if (_heldFileForCrossDrop != null && !_crossHoldTracker.IsHeldActive(nowMs))
+        {
+            _heldFileForCrossDrop = null;
+            _heldCrossDropExpiresAtMs = 0L;
+            RefreshCrossGrabBanner();
         }
 
         bool canSenderGrab = _activeSender == null &&

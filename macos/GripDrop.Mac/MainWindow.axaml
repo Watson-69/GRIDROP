@@ -61,6 +61,17 @@
                     <TextBlock Grid.Column="1" Text="UDP 52820 • TCP 52821 • E2E AES-256-GCM" Foreground="#848C9B" FontFamily="Menlo,Consolas,monospace" FontSize="10" VerticalAlignment="Center" />
                 </Grid>
                 <Border x:Name="HeaderRule" Height="3" Background="#3B4150" />
+                <!-- Cross-Device Fist Catch Banner -->
+                <Border x:Name="CrossDeviceGrabBanner" IsVisible="False" Background="#262A33" BorderBrush="#8AB4F8" BorderThickness="1" CornerRadius="10" Padding="14,10" Margin="0,12,0,0">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock x:Name="CrossDeviceGrabTitle" Text="PEER HOLDING FILE" Foreground="#8AB4F8" FontFamily="Menlo,Consolas,monospace" FontSize="12" FontWeight="Bold" />
+                            <TextBlock x:Name="CrossDeviceGrabSubtitle" Text="Click Catch now to start encrypted transfer" Foreground="#9AA1AE" FontSize="11" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Catch Now →" Click="OnManualCatchNowClicked" Background="#D8DEE8" Foreground="#16181D" FontWeight="Bold" Padding="14,7" CornerRadius="8" Margin="8,0" />
+                        <Button Grid.Column="2" Content="✕" Click="OnDismissCrossGrabClicked" Padding="10,7" CornerRadius="8" />
+                    </Grid>
+                </Border>
             </StackPanel>
 
             <Grid Grid.Row="1" Margin="28,18,28,22">
@@ -247,6 +258,7 @@
                                 <Button x:Name="PauseResumeBtn" Content="Pause" Click="OnPauseResumeClicked" />
                                 <Button Content="Cancel" Click="OnCancelTransferClicked" />
                                 <Button x:Name="OpenFolderBtn" Content="Reveal in Finder" Click="OnRevealInFinderClicked" IsVisible="False" />
+                                <Button Content="Back to Desk" Click="OnBackToDeskClicked" />
                             </StackPanel>
                         </StackPanel>
                     </Border>

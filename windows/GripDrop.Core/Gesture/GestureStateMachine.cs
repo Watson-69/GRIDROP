@@ -94,8 +94,24 @@ public sealed class GestureStateMachine : IGestureStateSink
     {
         if (State == GestureState.SENDING)
         {
-            CommitTransition(GestureState.DONE, timestampMs, 1);
-            _doneEnteredTs = timestampMs;
+            long effectiveTs = (_lastFrameTs >= 0L && Math.Abs(timestampMs - _lastFrameTs) > 60_000L)
+                ? _lastFrameTs
+                : timestampMs;
+            CommitTransition(GestureState.DONE, effectiveTs, 1);
+            _doneEnteredTs = effectiveTs;
+        }
+    }
+
+    public void OnTransferAborted(long? timestampMs = null)
+    {
+        if (State == GestureState.SENDING)
+        {
+            long raw = timestampMs ?? _lastFrameTs;
+            long effectiveTs = (_lastFrameTs >= 0L && (raw < 0L || Math.Abs(raw - _lastFrameTs) > 60_000L))
+                ? _lastFrameTs
+                : Math.Max(0L, raw);
+            CommitTransition(GestureState.IDLE, effectiveTs, 1);
+            _doneEnteredTs = -1L;
         }
     }
 

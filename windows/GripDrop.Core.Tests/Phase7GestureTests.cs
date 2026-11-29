@@ -593,4 +593,65 @@ public sealed class Phase7GestureTests
         Assert.Equal(CatchPhase.FIST_DETECTED, tracker.ProcessFrame(fistFrame with { TimestampMs = 1133L }, 1133L));
         Assert.Equal(CatchPhase.TRIGGERED, tracker.ProcessFrame(tiltedFrame with { TimestampMs = 1166L }, 1166L));
     }
+
+    [Fact]
+    public void CrossDeviceEdge07_MultiTransferDailyUseRecoversFromClockSkewAbortAndRepeatsHold()
+    {
+        var sm = new GestureStateMachine();
+        var openLm = MakeOpenPalm(cy: 0.7f);
+        var armOpenLm = MakeOpenPalm(cy: 0.25f);
+        var fistLm = MakeClosedFist(cy: 0.7f);
+        var armFistLm = MakeClosedFist(cy: 0.25f);
+
+        long t = 1_000L;
+        for (int i = 0; i < 10; i++) { sm.ProcessFrame(new LandmarkFrame(t, "Right", openLm)); t += 50L; }
+        Assert.Equal(GestureState.TRAY_OPEN, sm.State);
+        t += 550L;
+        for (int i = 0; i < 10; i++) { sm.ProcessFrame(new LandmarkFrame(t, "Right", fistLm)); t += 50L; }
+        Assert.Equal(GestureState.HOLDING, sm.State);
+        t += 550L;
+        for (int i = 0; i < 10; i++) { sm.ProcessFrame(new LandmarkFrame(t, "Right", armFistLm)); t += 50L; }
+        Assert.Equal(GestureState.ARMED, sm.State);
+        t += 550L;
+        for (int i = 0; i < 10; i++) { sm.ProcessFrame(new LandmarkFrame(t, "Right", armOpenLm)); t += 50L; }
+        Assert.Equal(GestureState.SENDING, sm.State);
+
+        // Foreign epoch timestamp must be normalized to frame clock domain
+        sm.OnTransferComplete(1_795_900_000_000L);
+        Assert.Equal(GestureState.DONE, sm.State);
+
+        t += 1_050L;
+        sm.ProcessFrame(new LandmarkFrame(t, "Right", openLm));
+        Assert.Equal(GestureState.IDLE, sm.State);
+
+        t += 550L;
+        for (int i = 0; i < 10; i++) { sm.ProcessFrame(new LandmarkFrame(t, "Right", openLm)); t += 50L; }
+        Assert.Equal(GestureState.TRAY_OPEN, sm.State);
+        t += 550L;
+        for (int i = 0; i < 10; i++) { sm.ProcessFrame(new LandmarkFrame(t, "Right", fistLm)); t += 50L; }
+        Assert.Equal(GestureState.HOLDING, sm.State);
+
+        // Abort recovers SENDING -> IDLE
+        t += 550L;
+        for (int i = 0; i < 10; i++) { sm.ProcessFrame(new LandmarkFrame(t, "Right", armFistLm)); t += 50L; }
+        t += 550L;
+        for (int i = 0; i < 10; i++) { sm.ProcessFrame(new LandmarkFrame(t, "Right", armOpenLm)); t += 50L; }
+        Assert.Equal(GestureState.SENDING, sm.State);
+        sm.OnTransferAborted();
+        Assert.Equal(GestureState.IDLE, sm.State);
+
+        // Repeated cross-device hold/catch cycles work back-to-back
+        var hold = new CrossDeviceHoldTracker();
+        var catchTracker = new CrossDeviceCatchTracker();
+        for (int round = 0; round < 3; round++)
+        {
+            long baseTs = (round + 1) * 10_000L;
+            for (int f = 0; f < 4; f++) hold.ProcessPose(RecognizedPose.FIST, $"file_{round}.png", 1024L, true, baseTs + f * 33L);
+            Assert.Equal($"file_{round}.png", hold.HeldFileName);
+            catchTracker.OnRemoteGrabHold($"file_{round}.png", 1024L, baseTs + 200L);
+            catchTracker.Clear(resetSuppression: true);
+            Assert.True(hold.ConsumeHeld(baseTs + 300L));
+            Assert.Null(hold.HeldFileName);
+        }
+    }
 }

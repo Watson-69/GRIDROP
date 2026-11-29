@@ -54,13 +54,16 @@ class CrossDeviceCatchTracker {
         fistLockedAtMs = -1L
     }
 
-    fun clear() {
+    fun clear(resetSuppression: Boolean = false) {
         activeOffer = null
         phase = CatchPhase.INACTIVE
         fistFrames = 0
         openFrames = 0
         reclosedFistFrames = 0
         fistLockedAtMs = -1L
+        if (resetSuppression) {
+            lastTriggeredAtMs = -POST_TRIGGER_SUPPRESSION_MS - 1L
+        }
     }
 
     fun processFrame(frame: LandmarkFrame, isMirroredSelfie: Boolean = false, nowMs: Long): CatchPhase {
