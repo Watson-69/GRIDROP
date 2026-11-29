@@ -6,6 +6,7 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -33,6 +34,8 @@ public partial class MainWindow : Window
     private readonly HistoryRepository _historyRepo = new();
     private readonly ObservableCollection<DiscoveredPeer> _discoveredPeers = new();
     private readonly ObservableCollection<MacDeskFileItem> _deskFiles = new();
+    private List<TransferRecord> _allHistory = new();
+    private string _historyDirFilter = "all";
 
     private DiscoveryService? _discovery;
     private HostServer? _hostServer;
@@ -43,6 +46,7 @@ public partial class MainWindow : Window
 
     private ChunkSender? _activeSender;
     private CancellationTokenSource? _transferCts;
+    private CancellationTokenSource? _catchWatchdogCts;
     private bool _isTransferPaused;
     private string? _lastCompletedPath;
 
@@ -50,6 +54,7 @@ public partial class MainWindow : Window
     private DispatcherTimer? _ttlTimer;
     private bool _joinWifiMode;
     private string _currentThemeKey = "Graphite";
+    private string _currentView = "Desk";
     private bool _loadingSettings = true;
     private RemoteGrabOffer? _pendingRemoteGrabOffer;
 
@@ -73,7 +78,11 @@ public partial class MainWindow : Window
         DeskFilesList.ItemsSource = _deskFiles;
         DiscoveredPeersList.ItemsSource = _discoveredPeers;
 
+        AddHandler(DragDrop.DragOverEvent, OnWindowDragOver);
+        AddHandler(DragDrop.DropEvent, OnWindowDrop);
+
         ApplyTheme(saved.Theme);
+        SwitchToView("Desk");
         _loadingSettings = false;
         StartDiscovery();
         _ = RefreshHistoryAsync();
@@ -81,11 +90,21 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             _ttlTimer?.Stop();
+            _catchWatchdogCts?.Cancel();
+            _transferCts?.Cancel();
             _discovery?.Dispose();
             _hostServer?.Dispose();
             _joinerClient?.Dispose();
         };
     }
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
+        < 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024.0):F1} MB",
+        _ => $"{bytes / (1024.0 * 1024.0 * 1024.0):F2} GB"
+    };
 
     private static MacSettings LoadSettings()
     {
@@ -121,22 +140,30 @@ public partial class MainWindow : Window
 
     private void ApplyTheme(string key)
     {
-        static IBrush BrushOf(string hex) => SolidColorBrush.Parse(hex);
-        string bg, surface, elevated, border, accent, rule;
+        static SolidColorBrush BrushOf(string hex) => SolidColorBrush.Parse(hex);
+        string bg, surface, elevated, border, rule, accent, onAccent, ctaBg, ctaFg, success, tertiary;
         switch (key)
         {
             case "Mist":
-                bg = "#171C21"; surface = "#1F262D"; elevated = "#273038"; border = "#333E4A"; accent = "#88C0D0"; rule = "#3E4B59";
+                bg = "#171C21"; surface = "#1F262D"; elevated = "#273038"; border = "#333E4A"; rule = "#3E4B59";
+                accent = "#88C0D0"; onAccent = "#141B20"; ctaBg = "#D7E1E6"; ctaFg = "#171C21";
+                success = "#7EC2A4"; tertiary = "#8592A0";
                 break;
             case "Sandstone":
-                bg = "#1C1917"; surface = "#25211E"; elevated = "#2E2925"; border = "#3D3631"; accent = "#E0A96D"; rule = "#4A413B";
+                bg = "#1C1917"; surface = "#25211E"; elevated = "#2E2925"; border = "#3D3631"; rule = "#4A413B";
+                accent = "#E0A96D"; onAccent = "#1F1711"; ctaBg = "#E0D9D0"; ctaFg = "#1C1917";
+                success = "#88BF96"; tertiary = "#948B82";
                 break;
             case "Sage":
-                bg = "#161B18"; surface = "#1E2521"; elevated = "#262F2A"; border = "#323E37"; accent = "#94BFA7"; rule = "#3D4B43";
+                bg = "#161B18"; surface = "#1E2521"; elevated = "#262F2A"; border = "#323E37"; rule = "#3D4B43";
+                accent = "#94BFA7"; onAccent = "#141C17"; ctaBg = "#D7E2DC"; ctaFg = "#161B18";
+                success = "#94BFA7"; tertiary = "#84938B";
                 break;
             default:
                 key = "Graphite";
-                bg = "#16181D"; surface = "#1E2128"; elevated = "#262A33"; border = "#323744"; accent = "#8AB4F8"; rule = "#3B4150";
+                bg = "#16181D"; surface = "#1E2128"; elevated = "#262A33"; border = "#323744"; rule = "#3B4150";
+                accent = "#8AB4F8"; onAccent = "#141820"; ctaBg = "#D8DEE8"; ctaFg = "#16181D";
+                success = "#7BC49D"; tertiary = "#848C9B";
                 break;
         }
         _currentThemeKey = key;
@@ -146,18 +173,59 @@ public partial class MainWindow : Window
             Application.Current.Resources["MacSurfaceBrush"] = BrushOf(surface);
             Application.Current.Resources["MacElevatedBrush"] = BrushOf(elevated);
             Application.Current.Resources["MacBorderBrush"] = BrushOf(border);
+            Application.Current.Resources["MacRuleBrush"] = BrushOf(rule);
             Application.Current.Resources["MacAccentBrush"] = BrushOf(accent);
+            Application.Current.Resources["MacOnAccentBrush"] = BrushOf(onAccent);
+            Application.Current.Resources["MacPrimaryCtaBrush"] = BrushOf(ctaBg);
+            Application.Current.Resources["MacPrimaryCtaFgBrush"] = BrushOf(ctaFg);
             Application.Current.Resources["MacTextPrimaryBrush"] = BrushOf("#E4E7EC");
             Application.Current.Resources["MacTextSecondaryBrush"] = BrushOf("#9AA1AE");
+            Application.Current.Resources["MacTextTertiaryBrush"] = BrushOf(tertiary);
+            Application.Current.Resources["MacSuccessBrush"] = BrushOf(success);
+            Application.Current.Resources["MacErrorBrush"] = BrushOf("#E08B8B");
         }
-        Background = BrushOf(bg);
-        SidebarBorder.Background = BrushOf(surface);
-        SidebarBorder.BorderBrush = BrushOf(border);
-        ThemeBarBorder.Background = BrushOf(elevated);
-        ThemeBarBorder.BorderBrush = BrushOf(border);
-        HeaderMetaText.Foreground = BrushOf(accent);
-        HeaderRule.Background = BrushOf(rule);
+        UpdateThemeDotStates(key, border);
+        UpdatePresetButtonStates(key, accent, onAccent, surface, border);
+        UpdateActiveNavHighlight(_currentView, elevated, accent);
         SaveSettings();
+    }
+
+    private void UpdateThemeDotStates(string activeKey, string idleBorderHex)
+    {
+        var activeStroke = SolidColorBrush.Parse("#E4E7EC");
+        var idleStroke = SolidColorBrush.Parse(idleBorderHex);
+        (Button? btn, string tag)[] dots =
+        [
+            (ThemeDotGraphite, "Graphite"),
+            (ThemeDotMist, "Mist"),
+            (ThemeDotSandstone, "Sandstone"),
+            (ThemeDotSage, "Sage")
+        ];
+        foreach (var (btn, tag) in dots)
+        {
+            if (btn == null) continue;
+            bool selected = tag == activeKey;
+            btn.BorderBrush = selected ? activeStroke : idleStroke;
+            btn.BorderThickness = new Thickness(selected ? 2 : 1);
+        }
+    }
+
+    private void UpdatePresetButtonStates(string activeKey, string accentHex, string onAccentHex, string surfaceHex, string borderHex)
+    {
+        Button?[] btns = [PresetBtnGraphite, PresetBtnMist, PresetBtnSandstone, PresetBtnSage];
+        var accent = SolidColorBrush.Parse(accentHex);
+        var onAccent = SolidColorBrush.Parse(onAccentHex);
+        var surface = SolidColorBrush.Parse(surfaceHex);
+        var fg = SolidColorBrush.Parse("#9AA1AE");
+        var border = SolidColorBrush.Parse(borderHex);
+        foreach (var b in btns)
+        {
+            if (b == null) continue;
+            bool active = (b.Tag as string) == activeKey;
+            b.Background = active ? accent : surface;
+            b.Foreground = active ? onAccent : fg;
+            b.BorderBrush = active ? accent : border;
+        }
     }
 
     private void StartDiscovery()
@@ -170,8 +238,20 @@ public partial class MainWindow : Window
             {
                 if (_discoveredPeers[i].Fingerprint == peer.Fingerprint) { idx = i; break; }
             }
-            if (idx >= 0) _discoveredPeers[idx] = peer;
-            else _discoveredPeers.Add(peer);
+            if (idx >= 0)
+            {
+                var old = _discoveredPeers[idx];
+                if (old.Name != peer.Name || old.Ip != peer.Ip || old.Port != peer.Port ||
+                    old.IsHosting != peer.IsHosting || old.KeyTag != peer.KeyTag ||
+                    old.AllowsWifiDirect != peer.AllowsWifiDirect)
+                {
+                    _discoveredPeers[idx] = peer;
+                }
+            }
+            else
+            {
+                _discoveredPeers.Add(peer);
+            }
             NoPeersHint.IsVisible = false;
             if (string.IsNullOrWhiteSpace(JoinIpBox.Text) && (peer.IsHosting || _discoveredPeers.Count == 1))
             {
@@ -193,6 +273,7 @@ public partial class MainWindow : Window
 
     private void SwitchToView(string view)
     {
+        _currentView = view;
         DeskView.IsVisible = view == "Desk";
         HostView.IsVisible = view == "Host";
         JoinView.IsVisible = view == "Join";
@@ -200,16 +281,81 @@ public partial class MainWindow : Window
         HistoryView.IsVisible = view == "History";
         SettingsView.IsVisible = view == "Settings";
 
-        HeaderMetaText.Text = view switch
+        (HeaderMetaText.Text, HeaderTitleText.Text) = view switch
         {
-            "Desk" => "01 / DESK STAGE",
-            "Host" => "02 / HOST NODE",
-            "Join" => "03 / JOIN PEER",
-            "Transfer" => "04 / STREAM ENGINE",
-            "History" => "05 / AUDIT LOG",
-            "Settings" => "06 / SETTINGS",
-            _ => "01 / DESK STAGE"
+            "Host" => ("02 / HOST NODE", "SHARE KEY & QR"),
+            "Join" => ("03 / JOIN PEER", "DISCOVER & AUTHENTICATE"),
+            "Transfer" => ("04 / STREAM ENGINE", "ACTIVE TRANSFER"),
+            "History" => ("05 / AUDIT LOG", "TRANSFER HISTORY"),
+            "Settings" => ("06 / PREFERENCES", "SYSTEM & SECURITY"),
+            _ => ("01 / DESK STAGE", "DROP WORKSPACE")
         };
+
+        string elevated = _currentThemeKey switch
+        {
+            "Mist" => "#273038",
+            "Sandstone" => "#2E2925",
+            "Sage" => "#262F2A",
+            _ => "#262A33"
+        };
+        string accent = _currentThemeKey switch
+        {
+            "Mist" => "#88C0D0",
+            "Sandstone" => "#E0A96D",
+            "Sage" => "#94BFA7",
+            _ => "#8AB4F8"
+        };
+        UpdateActiveNavHighlight(view, elevated, accent);
+    }
+
+    private void UpdateActiveNavHighlight(string activeView, string elevatedHex, string accentHex)
+    {
+        Button?[] navButtons = [NavDeskBtn, NavHostBtn, NavJoinBtn, NavTransferBtn, NavHistoryBtn, NavSettingsBtn];
+        var activeBg = SolidColorBrush.Parse(elevatedHex);
+        var activeBorder = SolidColorBrush.Parse(accentHex);
+        var activeFg = SolidColorBrush.Parse("#E4E7EC");
+        var idleFg = SolidColorBrush.Parse("#9AA1AE");
+        foreach (var b in navButtons)
+        {
+            if (b == null) continue;
+            bool selected = (b.Tag as string) == activeView;
+            b.Background = selected ? activeBg : Brushes.Transparent;
+            b.BorderBrush = selected ? activeBorder : Brushes.Transparent;
+            b.Foreground = selected ? activeFg : idleFg;
+        }
+    }
+
+    private void OnWindowDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+    }
+
+    private void OnWindowDrop(object? sender, DragEventArgs e)
+    {
+        var files = e.Data.GetFiles();
+        if (files == null) return;
+        bool addedAny = false;
+        foreach (var f in files)
+        {
+            string? path = f.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+            {
+                AddLocalFilePathToDesk(path);
+                addedAny = true;
+            }
+        }
+        if (addedAny) SwitchToView("Desk");
+    }
+
+    private void AddLocalFilePathToDesk(string localPath)
+    {
+        var fi = new FileInfo(localPath);
+        var item = new MacDeskFileItem(fi.Name, fi.FullName, fi.Length);
+        _deskFiles.Add(item);
+        _selectedDeskFile = item;
+        DeskFileCountText.Text = _deskFiles.Count == 1 ? "1 file staged" : $"{_deskFiles.Count} files staged";
+        SelectedFileNameText.Text = item.FileName;
+        SelectedFileMetaText.Text = $"{item.FormattedSize} • {item.FilePath}";
     }
 
     private async void OnAddFileClicked(object? sender, RoutedEventArgs e)
@@ -225,16 +371,7 @@ public partial class MainWindow : Window
         {
             string? localPath = f.TryGetLocalPath();
             if (string.IsNullOrWhiteSpace(localPath) || !File.Exists(localPath)) continue;
-            var fi = new FileInfo(localPath);
-            var item = new MacDeskFileItem(fi.Name, fi.FullName, fi.Length);
-            _deskFiles.Add(item);
-            _selectedDeskFile = item;
-        }
-        DeskFileCountText.Text = _deskFiles.Count == 1 ? "1 file staged" : $"{_deskFiles.Count} files staged";
-        if (_selectedDeskFile != null)
-        {
-            SelectedFileNameText.Text = _selectedDeskFile.FileName;
-            SelectedFileMetaText.Text = $"{_selectedDeskFile.FormattedSize} • {_selectedDeskFile.FilePath}";
+            AddLocalFilePathToDesk(localPath);
         }
     }
 
@@ -258,7 +395,27 @@ public partial class MainWindow : Window
         _joinWifiMode = wifiMode;
         JoinKeySection.IsVisible = !wifiMode;
         JoinWifiNoticeBox.IsVisible = wifiMode;
+        JoinModeKeyBtn.Classes.Clear();
+        JoinModeWifiBtn.Classes.Clear();
+        JoinModeKeyBtn.Classes.Add(wifiMode ? "MacSecondary" : "MacPrimary");
+        JoinModeWifiBtn.Classes.Add(wifiMode ? "MacPrimary" : "MacSecondary");
         ConnectJoinBtn.Content = wifiMode ? "Connect on Common Wi-Fi →" : "Connect via 16-Digit Key →";
+    }
+
+    private async void OnPasteCodeClicked(object? sender, RoutedEventArgs e)
+    {
+        var clip = GetTopLevel(this)?.Clipboard;
+        if (clip == null) return;
+        string? text = await clip.GetTextAsync();
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var parsed = PairingPayload.Parse(text);
+        if (!string.IsNullOrWhiteSpace(parsed.Ip)) JoinIpBox.Text = parsed.Ip;
+        if (parsed.Port.HasValue) JoinPortBox.Text = parsed.Port.Value.ToString();
+        if (!string.IsNullOrEmpty(parsed.Code))
+        {
+            JoinKeyInputBox.Text = parsed.Code;
+            JoinStatusText.Text = parsed.Code.Length >= 16 ? "16-digit pairing payload applied." : $"Pasted {parsed.Code.Length} digits.";
+        }
     }
 
     private void OnStartHostClicked(object? sender, RoutedEventArgs e)
@@ -434,7 +591,9 @@ public partial class MainWindow : Window
 
             string peerName = _joinerClient.HostName ?? "Host";
             SetPairedState(conn, peerName);
-            JoinStatusText.Text = $"Paired with {peerName}!";
+            JoinStatusText.Text = _joinWifiMode
+                ? $"Paired with {peerName} via Common Wi-Fi!"
+                : $"Paired with {peerName} via 16-Digit Key!";
             _ = ListenForIncomingFilesAsync(conn, peerName);
         }
         catch (Exception ex)
@@ -478,7 +637,11 @@ public partial class MainWindow : Window
             Dispatcher.UIThread.Post(() => HandleRemoteGrabControl(conn, type, fileName, fileSize));
         _activeConnection = conn;
         _pairedPeerName = peerName;
-        PeerDot.Fill = SolidColorBrush.Parse("#7BC49D");
+        if (Application.Current?.Resources["MacSuccessBrush"] is IBrush sb)
+        {
+            PeerDot.Fill = sb;
+            PeerStatusLabel.Foreground = sb;
+        }
         PeerStatusLabel.Text = $"Paired: {peerName}";
         DeskQuickPairRow.IsVisible = false;
     }
@@ -489,19 +652,23 @@ public partial class MainWindow : Window
         {
             case "grab_hold":
                 _pendingRemoteGrabOffer = new RemoteGrabOffer(fileName, fileSize, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                CrossDeviceGrabTitle.Text = $"PEER HOLDING {fileName}";
+                CrossDeviceGrabTitle.Text = $"PEER HOLDING {fileName} ({FormatBytes(fileSize)})";
                 CrossDeviceGrabSubtitle.Text = "Click Catch Now to receive encrypted file on this Mac";
                 CrossDeviceGrabBanner.IsVisible = true;
                 break;
 
             case "grab_cancel":
-            case "grab_declined":
                 _pendingRemoteGrabOffer = null;
                 CrossDeviceGrabBanner.IsVisible = false;
-                if (type == "grab_declined")
-                {
-                    TransferHeaderText.Text = string.IsNullOrWhiteSpace(fileName) ? "Sender has no staged file." : fileName;
-                }
+                break;
+
+            case "grab_declined":
+                _catchWatchdogCts?.Cancel();
+                _pendingRemoteGrabOffer = null;
+                CrossDeviceGrabBanner.IsVisible = false;
+                ShowProtocolError("NO_STAGED_FILE", string.IsNullOrWhiteSpace(fileName)
+                    ? "Sender has no file locked/staged for drop."
+                    : fileName);
                 break;
 
             case "grab_drop":
@@ -525,12 +692,34 @@ public partial class MainWindow : Window
         _pendingRemoteGrabOffer = null;
         CrossDeviceGrabBanner.IsVisible = false;
         if (_activeConnection is not { IsConnected: true }) return;
+
         SwitchToView("Transfer");
         TransferHeaderText.Text = "Receiving File";
+        TransferErrorBanner.IsVisible = false;
+        TransferCompletedActions.IsVisible = false;
+        TransferActiveActions.IsVisible = true;
+        _lastCompletedPath = null;
         TransferFileNameText.Text = offer?.FileName ?? "Waiting for peer...";
         TransferPctText.Text = "0%";
         TransferProgressBar.Value = 0;
-        OpenFolderBtn.IsVisible = false;
+        TransferSpeedText.Text = "0 KB/s";
+        TransferEtaText.Text = "Starting peer stream...";
+        TransferSizeProgressText.Text = offer != null ? $"0 KB / {FormatBytes(offer.FileSize)}" : "0 KB / --";
+
+        _catchWatchdogCts?.Cancel();
+        _catchWatchdogCts = new CancellationTokenSource();
+        var token = _catchWatchdogCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(6000, token).ConfigureAwait(false);
+                Dispatcher.UIThread.Post(() => ShowProtocolError("CATCH_TIMEOUT",
+                    "Sender did not start transfer after Catch Now. Make sure sender still has the file staged."));
+            }
+            catch (OperationCanceledException) { }
+        }, token);
+
         _ = _activeConnection.SendGrabDropAsync();
     }
 
@@ -551,7 +740,10 @@ public partial class MainWindow : Window
         if (_activeSender != null || _selectedDeskFile == null || _activeConnection is not { IsConnected: true }) return;
         SwitchToView("Transfer");
         TransferHeaderText.Text = "Sending File";
-        OpenFolderBtn.IsVisible = false;
+        TransferErrorBanner.IsVisible = false;
+        TransferCompletedActions.IsVisible = false;
+        TransferActiveActions.IsVisible = true;
+        _lastCompletedPath = null;
         _isTransferPaused = false;
         PauseResumeBtn.Content = "Pause";
         _transferCts?.Cancel();
@@ -570,16 +762,16 @@ public partial class MainWindow : Window
                 Size = senderEngine.FileSize, Status = "done", Pct = 100.0, Sha256 = sha, Path = _selectedDeskFile.FilePath
             });
             await RefreshHistoryAsync();
-            Dispatcher.UIThread.Post(() =>
-            {
-                TransferHeaderText.Text = "File Sent";
-                TransferPctText.Text = "100%";
-                TransferProgressBar.Value = 100.0;
-            });
+            Dispatcher.UIThread.Post(() => ShowTransferCompletedState(true, senderEngine.FileName, senderEngine.FileSize, _selectedDeskFile.FilePath));
         }
+        catch (ProtocolException pex)
+        {
+            Dispatcher.UIThread.Post(() => ShowProtocolError(pex.ErrorCode, pex.Message));
+        }
+        catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            Dispatcher.UIThread.Post(() => TransferHeaderText.Text = $"Error: {ex.Message}");
+            Dispatcher.UIThread.Post(() => ShowProtocolError("PEER_LEFT", ex.Message));
         }
         finally { _activeSender = null; }
     }
@@ -589,14 +781,21 @@ public partial class MainWindow : Window
         var receiver = new ChunkReceiver(conn);
         receiver.OfferReceived += offer => Dispatcher.UIThread.Post(() =>
         {
+            _catchWatchdogCts?.Cancel();
             _pendingRemoteGrabOffer = null;
             CrossDeviceGrabBanner.IsVisible = false;
             SwitchToView("Transfer");
             TransferHeaderText.Text = "Receiving File";
+            TransferErrorBanner.IsVisible = false;
+            TransferCompletedActions.IsVisible = false;
+            TransferActiveActions.IsVisible = true;
+            _lastCompletedPath = null;
             TransferFileNameText.Text = offer.Name;
             TransferPctText.Text = "0%";
             TransferProgressBar.Value = 0;
-            OpenFolderBtn.IsVisible = false;
+            TransferSpeedText.Text = "0 KB/s";
+            TransferEtaText.Text = "Receiving...";
+            TransferSizeProgressText.Text = $"0 KB / {FormatBytes(offer.Size)}";
         });
         receiver.ProgressChanged += info => Dispatcher.UIThread.Post(() => UpdateTransferUi(info));
         try
@@ -611,15 +810,12 @@ public partial class MainWindow : Window
                     Status = "done", Pct = 100.0, Path = res.FinalPath
                 });
                 await RefreshHistoryAsync();
-                Dispatcher.UIThread.Post(() =>
-                {
-                    _lastCompletedPath = res.FinalPath;
-                    TransferHeaderText.Text = "File Received";
-                    TransferPctText.Text = "100%";
-                    TransferProgressBar.Value = 100.0;
-                    OpenFolderBtn.IsVisible = true;
-                });
+                Dispatcher.UIThread.Post(() => ShowTransferCompletedState(false, res.FileName, res.Size, res.FinalPath));
             }
+        }
+        catch (ProtocolException pex)
+        {
+            Dispatcher.UIThread.Post(() => ShowProtocolError(pex.ErrorCode, pex.Message));
         }
         catch { }
     }
@@ -629,11 +825,64 @@ public partial class MainWindow : Window
         TransferFileNameText.Text = info.FileName;
         TransferPctText.Text = $"{(int)info.Percent}%";
         TransferProgressBar.Value = info.Percent;
-        TransferSizeProgressText.Text = $"{info.BytesTransferred / 1024.0:F1} KB / {info.TotalBytes / 1024.0:F1} KB";
-        TransferSpeedText.Text = info.BytesPerSecond >= 1024 * 1024
-            ? $"{info.BytesPerSecond / (1024.0 * 1024.0):F1} MB/s"
-            : $"{info.BytesPerSecond / 1024.0:F0} KB/s";
+        TransferSizeProgressText.Text = $"{FormatBytes(info.BytesTransferred)} / {FormatBytes(info.TotalBytes)}";
+
+        bool isDone = string.Equals(info.Status, "done", StringComparison.OrdinalIgnoreCase) || info.Percent >= 100.0;
+        if (info.BytesPerSecond > 0)
+        {
+            double mbps = info.BytesPerSecond / (1024.0 * 1024.0);
+            TransferSpeedText.Text = mbps >= 1.0 ? $"{mbps:F1} MB/s" : $"{info.BytesPerSecond / 1024.0:F0} KB/s";
+        }
+        else if (isDone)
+        {
+            TransferSpeedText.Text = "DONE";
+        }
+        else
+        {
+            TransferSpeedText.Text = "0 KB/s";
+        }
+
+        if (isDone)
+        {
+            TransferEtaText.Text = "Transfer Complete";
+            return;
+        }
+        long remBytes = Math.Max(0, info.TotalBytes - info.BytesTransferred);
+        if (info.BytesPerSecond > 0)
+        {
+            long etaSec = (long)(remBytes / info.BytesPerSecond);
+            TransferEtaText.Text = etaSec < 60 ? $"ETA: {etaSec}s" : $"ETA: {etaSec / 60}m {etaSec % 60}s";
+        }
+        else
+        {
+            TransferEtaText.Text = "ETA: --";
+        }
     }
+
+    private void ShowTransferCompletedState(bool isSend, string fileName, long sizeBytes, string? filePath)
+    {
+        _lastCompletedPath = filePath;
+        TransferHeaderText.Text = isSend ? "File Sent" : "File Received";
+        TransferFileNameText.Text = fileName;
+        TransferPctText.Text = "100%";
+        TransferProgressBar.Value = 100.0;
+        TransferSizeProgressText.Text = $"{FormatBytes(sizeBytes)} / {FormatBytes(sizeBytes)}";
+        if (TransferSpeedText.Text is "0 KB/s" or "0 MB/s") TransferSpeedText.Text = "DONE";
+        TransferEtaText.Text = isSend ? "Delivered" : "Saved to Downloads";
+        TransferActiveActions.IsVisible = false;
+        TransferCompletedActions.IsVisible = true;
+        OpenCompletedFileBtn.IsEnabled = !string.IsNullOrEmpty(filePath) && File.Exists(filePath);
+    }
+
+    private void ShowProtocolError(string code, string detail)
+    {
+        TransferErrorBanner.IsVisible = true;
+        TransferErrorTitle.Text = $"Protocol Error: {code}";
+        TransferErrorDetail.Text = detail;
+    }
+
+    private void OnDismissErrorClicked(object? sender, RoutedEventArgs e)
+        => TransferErrorBanner.IsVisible = false;
 
     private void OnPauseResumeClicked(object? sender, RoutedEventArgs e)
     {
@@ -649,6 +898,12 @@ public partial class MainWindow : Window
         _transferCts?.Cancel();
     }
 
+    private void OnOpenCompletedTransferClick(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_lastCompletedPath) || !File.Exists(_lastCompletedPath)) return;
+        try { Process.Start(new ProcessStartInfo("open", $"\"{_lastCompletedPath}\"") { UseShellExecute = false }); } catch { }
+    }
+
     private void OnRevealInFinderClicked(object? sender, RoutedEventArgs e)
     {
         if (string.IsNullOrEmpty(_lastCompletedPath)) return;
@@ -657,12 +912,67 @@ public partial class MainWindow : Window
 
     private async Task RefreshHistoryAsync()
     {
-        var list = await _historyRepo.GetAllAsync();
+        _allHistory = await _historyRepo.GetAllAsync();
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            CompletedCountText.Text = list.Count.ToString();
-            HistoryListBox.ItemsSource = list;
+            CompletedCountText.Text = _allHistory.Count.ToString();
+            ApplyHistoryFilters();
         });
+    }
+
+    private void ApplyHistoryFilters()
+    {
+        if (HistoryListBox == null) return;
+        string search = HistorySearchBox?.Text?.Trim() ?? "";
+        string mimeTag = (HistoryMimeFilter?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "All";
+
+        var filtered = _allHistory.Where(item =>
+        {
+            if (_historyDirFilter != "all" && !item.Dir.Equals(_historyDirFilter, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.IsNullOrEmpty(search) &&
+                !item.Name.Contains(search, StringComparison.OrdinalIgnoreCase) &&
+                !item.Peer.Contains(search, StringComparison.OrdinalIgnoreCase))
+                return false;
+            return mimeTag switch
+            {
+                "Images" => item.Mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase),
+                "Videos" => item.Mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase),
+                "Documents" => item.Mime.Contains("pdf") || item.Mime.Contains("text") || item.Mime.Contains("doc"),
+                "Archives" => item.Mime.Contains("zip") || item.Mime.Contains("tar"),
+                _ => true
+            };
+        }).ToList();
+
+        HistoryListBox.ItemsSource = filtered;
+    }
+
+    private void OnHistoryDirFilterClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string dir)
+        {
+            _historyDirFilter = dir;
+            ApplyHistoryFilters();
+        }
+    }
+
+    private void OnHistorySearchChanged(object? sender, TextChangedEventArgs e) => ApplyHistoryFilters();
+    private void OnHistoryMimeChanged(object? sender, SelectionChangedEventArgs e) => ApplyHistoryFilters();
+
+    private void OnHistoryOpenFileClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is TransferRecord rec && File.Exists(rec.Path))
+        {
+            try { Process.Start(new ProcessStartInfo("open", $"\"{rec.Path}\"") { UseShellExecute = false }); } catch { }
+        }
+    }
+
+    private void OnHistoryOpenFolderClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is TransferRecord rec && File.Exists(rec.Path))
+        {
+            try { Process.Start(new ProcessStartInfo("open", $"-R \"{rec.Path}\"") { UseShellExecute = false }); } catch { }
+        }
     }
 
     private async void OnHistoryDeleteClick(object? sender, RoutedEventArgs e)
