@@ -46,6 +46,13 @@ class CameraGesturePipeline(
     private val stopped = AtomicBoolean(false)
     private val cpuFallbackAttempted = AtomicBoolean(false)
     private val lastFrameTs = AtomicLong(0L)
+    private var lastAnalyzedUptimeMs: Long = 0L
+    private var lastHandDetectedUptimeMs: Long = 0L
+    private var reusableSrcBitmap: android.graphics.Bitmap? = null
+    private var reusableMirroredBitmap: android.graphics.Bitmap? = null
+    private var reusableCanvas: android.graphics.Canvas? = null
+    private val reusableMatrix = Matrix()
+    private var cachedMatrixKey: Long = -1L
 
     @Volatile
     var lastProcessedFrame: LandmarkFrame? = null
@@ -55,6 +62,8 @@ class CameraGesturePipeline(
         stopped.set(false)
         cpuFallbackAttempted.set(false)
         lastFrameTs.set(0L)
+        lastAnalyzedUptimeMs = 0L
+        lastHandDetectedUptimeMs = 0L
 
         val executor = Executors.newSingleThreadExecutor()
         analysisExecutor = executor
@@ -94,7 +103,7 @@ class CameraGesturePipeline(
                 val resolutionSelector = ResolutionSelector.Builder()
                     .setResolutionStrategy(
                         ResolutionStrategy(
-                            Size(480, 360),
+                            Size(320, 240),
                             ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                         )
                     )
@@ -176,19 +185,66 @@ class CameraGesturePipeline(
             imageProxy.close()
             return
         }
-        var bitmap: Bitmap? = null
-        var uprightMirrored: Bitmap? = null
+        val nowUptime = SystemClock.uptimeMillis()
+        val handRecentlyActive = (nowUptime - lastHandDetectedUptimeMs) < 1500L
+        val minIntervalMs = if (handRecentlyActive) 33L else 80L
+        if (lastAnalyzedUptimeMs > 0L && (nowUptime - lastAnalyzedUptimeMs) < minIntervalMs) {
+            imageProxy.close()
+            return
+        }
+        lastAnalyzedUptimeMs = nowUptime
+
+        var fallbackBitmap: Bitmap? = null
         try {
             val landmarker = handLandmarker ?: return
-            bitmap = imageProxy.toBitmap()
-            val rot = imageProxy.imageInfo.rotationDegrees.toFloat()
-            val matrix = Matrix().apply {
-                if (rot != 0f) postRotate(rot)
-                postScale(-1f, 1f)
+            val w = imageProxy.width
+            val h = imageProxy.height
+            val rot = imageProxy.imageInfo.rotationDegrees
+
+            val plane = imageProxy.planes[0]
+            val srcBmp: Bitmap = if (plane.pixelStride == 4 && plane.rowStride == w * 4) {
+                val cached = reusableSrcBitmap
+                val bmp = if (cached != null && cached.width == w && cached.height == h && !cached.isRecycled) {
+                    cached
+                } else {
+                    cached?.recycle()
+                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { reusableSrcBitmap = it }
+                }
+                val buf = plane.buffer
+                buf.rewind()
+                bmp.copyPixelsFromBuffer(buf)
+                bmp
+            } else {
+                imageProxy.toBitmap().also { fallbackBitmap = it }
             }
-            uprightMirrored = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, false)
+
+            val dstW = if (rot == 90 || rot == 270) h else w
+            val dstH = if (rot == 90 || rot == 270) w else h
+            val cachedDst = reusableMirroredBitmap
+            val dstBmp = if (cachedDst != null && cachedDst.width == dstW && cachedDst.height == dstH && !cachedDst.isRecycled) {
+                cachedDst
+            } else {
+                cachedDst?.recycle()
+                Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888).also {
+                    reusableMirroredBitmap = it
+                    reusableCanvas = android.graphics.Canvas(it)
+                    cachedMatrixKey = -1L
+                }
+            }
+
+            val matrixKey = (w.toLong() shl 32) or (h.toLong() shl 16) or rot.toLong()
+            if (cachedMatrixKey != matrixKey) {
+                reusableMatrix.reset()
+                reusableMatrix.postTranslate(-w / 2f, -h / 2f)
+                if (rot != 0) reusableMatrix.postRotate(rot.toFloat())
+                reusableMatrix.postScale(-1f, 1f)
+                reusableMatrix.postTranslate(dstW / 2f, dstH / 2f)
+                cachedMatrixKey = matrixKey
+            }
+
+            reusableCanvas?.drawBitmap(srcBmp, reusableMatrix, null)
             val ts = nextMonotonicTimestampMs()
-            val mpImage = BitmapImageBuilder(uprightMirrored).build()
+            val mpImage = BitmapImageBuilder(dstBmp).build()
             landmarker.detectAsync(mpImage, ts)
         } catch (t: Throwable) {
             if (activeDelegate == Delegate.GPU && cpuFallbackAttempted.compareAndSet(false, true)) {
@@ -197,11 +253,8 @@ class CameraGesturePipeline(
                 onPipelineError("Frame analysis interrupted: ${t.message}")
             }
         } finally {
-            if (uprightMirrored != null && uprightMirrored !== bitmap && !uprightMirrored.isRecycled) {
-                uprightMirrored.recycle()
-            }
-            if (bitmap != null && !bitmap.isRecycled) {
-                bitmap.recycle()
+            if (fallbackBitmap != null && !fallbackBitmap!!.isRecycled) {
+                fallbackBitmap!!.recycle()
             }
             // Non-negotiable Rule 1: Immediately close frame; never persist or transmit
             imageProxy.close()
@@ -222,6 +275,10 @@ class CameraGesturePipeline(
         val landmarks = result.landmarks().firstOrNull()?.map { lm ->
             LandmarkPoint(lm.x(), lm.y(), lm.z())
         } ?: emptyList()
+
+        if (landmarks.isNotEmpty()) {
+            lastHandDetectedUptimeMs = SystemClock.uptimeMillis()
+        }
 
         val handedness = result.handednesses().firstOrNull()?.firstOrNull()?.categoryName() ?: "Right"
         val frame = LandmarkFrame(timestampMs = ts, handedness = handedness, landmarks = landmarks)
@@ -248,5 +305,10 @@ class CameraGesturePipeline(
         } catch (_: Exception) {
         }
         analysisExecutor = null
+        reusableCanvas = null
+        reusableSrcBitmap?.recycle()
+        reusableSrcBitmap = null
+        reusableMirroredBitmap?.recycle()
+        reusableMirroredBitmap = null
     }
 }

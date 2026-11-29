@@ -63,13 +63,14 @@ data class TrayFile(
     val mime: String,
     val uriString: String = ""
 ) {
-    val formattedSize: String
-        get() = when {
+    val formattedSize: String by lazy(LazyThreadSafetyMode.NONE) {
+        when {
             sizeBytes < 1024 -> "$sizeBytes B"
             sizeBytes < 1024 * 1024 -> String.format("%.1f KB", sizeBytes / 1024.0)
             sizeBytes < 1024 * 1024 * 1024 -> String.format("%.1f MB", sizeBytes / (1024.0 * 1024.0))
             else -> String.format("%.2f GB", sizeBytes / (1024.0 * 1024.0 * 1024.0))
         }
+    }
 
     val icon: ImageVector
         get() = when {
@@ -347,6 +348,19 @@ fun GlassFolderCards(
             }
         } else {
             val total = files.size
+            val cardShape = remember { RoundedCornerShape(13.dp) }
+            val activeBorderBrush = remember(tokens.accent) {
+                Brush.linearGradient(
+                    colors = listOf(tokens.accent, tokens.accent.copy(alpha = 0.35f)),
+                    start = Offset.Zero,
+                    end = Offset(400f, 300f)
+                )
+            }
+            val idleBorderBrush = remember(tokens.border) {
+                Brush.linearGradient(
+                    colors = listOf(tokens.border.copy(alpha = 0.9f), tokens.border.copy(alpha = 0.45f))
+                )
+            }
             files.forEachIndexed { index, file ->
                 val theta = (2.0 * PI * index / total).toFloat() + ringYaw
                 val sinT = sin(theta.toDouble()).toFloat()
@@ -364,19 +378,7 @@ fun GlassFolderCards(
                 // Solid opaque card slab prevents underlying filenames bleeding through stacked cards!
                 val cardBg = lerp(tokens.bg, tokens.surfaceElevated, 0.32f + 0.68f * depthNorm)
                 val contentAlpha = if (isOpen) (0.42f + 0.58f * depthNorm) else 0.72f
-                val cardShape = RoundedCornerShape(13.dp)
-
-                val borderBrush = if (isFront || isSelected) {
-                    Brush.linearGradient(
-                        colors = listOf(tokens.accent, tokens.accent.copy(alpha = 0.35f)),
-                        start = Offset.Zero,
-                        end = Offset(400f, 300f)
-                    )
-                } else {
-                    Brush.linearGradient(
-                        colors = listOf(tokens.border.copy(alpha = 0.9f), tokens.border.copy(alpha = 0.45f))
-                    )
-                }
+                val borderBrush = if (isFront || isSelected) activeBorderBrush else idleBorderBrush
 
                 Box(
                     modifier = Modifier

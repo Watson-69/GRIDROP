@@ -252,6 +252,9 @@ class MainActivity : ComponentActivity() {
 
         // History Data
         val allTransfers by transferManager.allTransfers.collectAsState(initial = emptyList())
+        val completedTransfersCount by remember {
+            derivedStateOf { allTransfers.count { it.status.equals("done", ignoreCase = true) } }
+        }
 
         // Active Connection Reference
         var activeConn by remember { mutableStateOf<SocketConnection?>(null) }
@@ -312,14 +315,18 @@ class MainActivity : ComponentActivity() {
 
                 lifecycleScope.launch(Dispatchers.IO) {
                     val startedAtMs = System.currentTimeMillis()
+                    var lastProgressUiMs = 0L
                     try {
                         val completed = transferManager.sendFile(
                             connection = conn,
                             uri = Uri.parse(file.uriString),
                             peerName = pairedPeerName ?: "Peer",
                             onProgress = { pct ->
+                                val now = System.currentTimeMillis()
+                                if (pct < 100.0 && (now - lastProgressUiMs) < 80L) return@sendFile
+                                lastProgressUiMs = now
                                 val done = (file.sizeBytes * (pct / 100.0)).toLong()
-                                val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
+                                val elapsedSec = ((now - startedAtMs) / 1000.0).coerceAtLeast(0.05)
                                 val speed = (done / elapsedSec).toLong()
                                 runOnUiThread {
                                     transferPercent = pct
@@ -461,6 +468,16 @@ class MainActivity : ComponentActivity() {
                     context = this@MainActivity,
                     stateMachine = gestureMachine,
                     onStateUpdated = { newState, anchor, pose ->
+                        val hasPendingCrossState = remoteGrabOffer != null ||
+                            heldFileForCrossDrop != null ||
+                            crossHoldTracker.heldFileName != null ||
+                            pose != RecognizedPose.NO_HAND ||
+                            gesturePose != RecognizedPose.NO_HAND ||
+                            newState != gestureState ||
+                            gestureMachine.transitionCount != prevTransitionCount ||
+                            gestureMachine.misTriggerCount != prevMisTriggerCount
+                        if (!hasPendingCrossState) return@CameraGesturePipeline
+
                         runOnUiThread {
                             val nowMs = System.currentTimeMillis()
                             val currentOffer = remoteGrabOffer
@@ -481,23 +498,23 @@ class MainActivity : ComponentActivity() {
 
                             if (gestureState != newState) gestureState = newState
                             if (gesturePose != pose) gesturePose = pose
-                            if (newState == GestureState.HOLDING || newState == GestureState.ARMED) {
-                                if (kotlin.math.abs(anchor.x - smoothedAnchor.x) > 0.01f ||
-                                    kotlin.math.abs(anchor.y - smoothedAnchor.y) > 0.01f
+                            if (currentTab == AppTab.TRAY && (newState == GestureState.HOLDING || newState == GestureState.ARMED)) {
+                                if (kotlin.math.abs(anchor.x - smoothedAnchor.x) > 0.025f ||
+                                    kotlin.math.abs(anchor.y - smoothedAnchor.y) > 0.025f
                                 ) {
                                     smoothedAnchor = anchor
                                 }
                             }
 
-                            val updatedTransitions = gestureMachine.getTransitions()
-                            val updatedMisTriggers = gestureMachine.getMisTriggers()
-                            if (updatedMisTriggers.size != prevMisTriggerCount) {
-                                prevMisTriggerCount = updatedMisTriggers.size
-                                gestureMisTriggers = updatedMisTriggers
+                            val trCount = gestureMachine.transitionCount
+                            val misCount = gestureMachine.misTriggerCount
+                            if (misCount != prevMisTriggerCount) {
+                                prevMisTriggerCount = misCount
+                                gestureMisTriggers = gestureMachine.getMisTriggers()
                             }
 
                             if (newState == GestureState.TRAY_OPEN) {
-                                isTrayOpen = true
+                                if (!isTrayOpen) isTrayOpen = true
                                 if (selectedTrayFile == null && trayFiles.isNotEmpty()) {
                                     selectedTrayFile = trayFiles.first()
                                 }
@@ -532,10 +549,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (updatedTransitions.size > prevTransitionCount) {
+                            if (trCount > prevTransitionCount) {
+                                val updatedTransitions = gestureMachine.getTransitions()
                                 gestureTransitions = updatedTransitions
                                 val lastTr = updatedTransitions.last()
-                                prevTransitionCount = updatedTransitions.size
+                                prevTransitionCount = trCount
                                 if (lastTr.to == GestureState.HOLDING && canSenderGrab && stagedForGrab != null && heldFileForCrossDrop == null) {
                                     selectedTrayFile = stagedForGrab
                                     crossHoldTracker.lock(stagedForGrab.name, stagedForGrab.sizeBytes, nowMs)
@@ -555,7 +573,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            } else if (updatedTransitions.isEmpty() && prevTransitionCount > 0) {
+                            } else if (trCount == 0 && prevTransitionCount > 0) {
                                 prevTransitionCount = 0
                                 gestureTransitions = emptyList()
                             }
@@ -1025,7 +1043,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             },
-                            completedTransfersCount = allTransfers.count { it.status.equals("done", ignoreCase = true) },
+                            completedTransfersCount = completedTransfersCount,
                             onThemePresetChange = onThemePresetChange,
                             onReplayPreloader = { showPreloader = true },
                             onOpenKeyPairing = {
@@ -1076,12 +1094,14 @@ class MainActivity : ComponentActivity() {
                                             while (conn.isConnected) {
                                                 var offeredSize = 0L
                                                 var startedAtMs = System.currentTimeMillis()
+                                                var lastRecvProgressUiMs = 0L
                                                 val completed = transferManager.receiveFile(
                                                     connection = conn,
                                                     peerName = pairedPeerName ?: "Peer",
                                                     onOffer = { fileName, fileSize ->
                                                         offeredSize = fileSize
                                                         startedAtMs = System.currentTimeMillis()
+                                                        lastRecvProgressUiMs = 0L
                                                         try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
                                                         runOnUiThread {
                                                             awaitingCatchJob?.cancel()
@@ -1106,8 +1126,11 @@ class MainActivity : ComponentActivity() {
                                                         }
                                                     },
                                                     onProgress = { pct ->
+                                                        val now = System.currentTimeMillis()
+                                                        if (pct < 100.0 && (now - lastRecvProgressUiMs) < 80L) return@receiveFile
+                                                        lastRecvProgressUiMs = now
                                                         val done = (offeredSize * (pct / 100.0)).toLong()
-                                                        val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
+                                                        val elapsedSec = ((now - startedAtMs) / 1000.0).coerceAtLeast(0.05)
                                                         runOnUiThread {
                                                             transferPercent = pct
                                                             transferBytesDone = done
@@ -1237,12 +1260,14 @@ class MainActivity : ComponentActivity() {
                                         while (conn.isConnected) {
                                             var offeredSize = 0L
                                             var startedAtMs = System.currentTimeMillis()
+                                            var lastRecvProgressUiMs = 0L
                                             val completed = transferManager.receiveFile(
                                                 connection = conn,
                                                 peerName = joiner.hostName ?: "Host",
                                                 onOffer = { fileName, fileSize ->
                                                     offeredSize = fileSize
                                                     startedAtMs = System.currentTimeMillis()
+                                                    lastRecvProgressUiMs = 0L
                                                     try { TransferForegroundService.startService(this@MainActivity, "Receiving $fileName") } catch (_: Exception) {}
                                                     runOnUiThread {
                                                         awaitingCatchJob?.cancel()
@@ -1267,8 +1292,11 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 },
                                                 onProgress = { pct ->
+                                                    val now = System.currentTimeMillis()
+                                                    if (pct < 100.0 && (now - lastRecvProgressUiMs) < 80L) return@receiveFile
+                                                    lastRecvProgressUiMs = now
                                                     val done = (offeredSize * (pct / 100.0)).toLong()
-                                                    val elapsedSec = ((System.currentTimeMillis() - startedAtMs) / 1000.0).coerceAtLeast(0.05)
+                                                    val elapsedSec = ((now - startedAtMs) / 1000.0).coerceAtLeast(0.05)
                                                     runOnUiThread {
                                                         transferPercent = pct
                                                         transferBytesDone = done

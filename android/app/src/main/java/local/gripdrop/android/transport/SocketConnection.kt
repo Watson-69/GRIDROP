@@ -131,6 +131,27 @@ class SocketConnection(
         }
     }
 
+    private fun extractJsonType(raw: String): String? {
+        val limit = minOf(raw.length, 160)
+        val keyIdx = raw.indexOf("\"type\"")
+        if (keyIdx in 0 until limit) {
+            val colonIdx = raw.indexOf(':', keyIdx + 6)
+            if (colonIdx in 0 until limit) {
+                var q1 = colonIdx + 1
+                while (q1 < limit && raw[q1].isWhitespace()) q1++
+                if (q1 < limit && raw[q1] == '"') {
+                    val q2 = raw.indexOf('"', q1 + 1)
+                    if (q2 > q1) return raw.substring(q1 + 1, q2)
+                }
+            }
+        }
+        return try {
+            Json.parseToJsonElement(raw).jsonObject["type"]?.jsonPrimitive?.content
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /**
      * Starts a single sequential reader loop after pairing completes, routing
      * sender responses (accept/resume/reject/ack) and receiver frames (offer/chunk/done/cancel)
@@ -143,11 +164,7 @@ class SocketConnection(
             try {
                 while (isActive && isConnected) {
                     val raw = receiveMessage()
-                    val type = try {
-                        Json.parseToJsonElement(raw).jsonObject["type"]?.jsonPrimitive?.content
-                    } catch (_: Exception) {
-                        null
-                    }
+                    val type = extractJsonType(raw)
                     when (type) {
                         "accept", "resume", "reject", "ack" -> senderChannel.trySend(raw)
                         "offer", "chunk", "done", "cancel", "leave" -> receiverChannel.trySend(raw)

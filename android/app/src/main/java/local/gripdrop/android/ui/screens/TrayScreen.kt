@@ -384,13 +384,11 @@ fun TrayScreen(
         }
 
         // Compact 2x2 Bento Telemetry Grid
-        val streamsStat by androidx.compose.animation.core.animateIntAsState(targetValue = 4, label = "streams")
-        val chunkStat by androidx.compose.animation.core.animateIntAsState(targetValue = 512, label = "chunks")
         val doneStat by androidx.compose.animation.core.animateIntAsState(targetValue = completedTransfersCount, label = "done")
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BentoMetricTile(label = "STREAMS", value = "0$streamsStat", modifier = Modifier.weight(1f))
-            BentoMetricTile(label = "CHUNK WINDOW", value = "${chunkStat}K", highlight = true, modifier = Modifier.weight(1f))
+            BentoMetricTile(label = "STREAMS", value = "04", modifier = Modifier.weight(1f))
+            BentoMetricTile(label = "CHUNK WINDOW", value = "512K", highlight = true, modifier = Modifier.weight(1f))
         }
         Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

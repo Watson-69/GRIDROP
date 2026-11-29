@@ -74,6 +74,9 @@ class GestureStateMachine(
     private var doneEnteredTs: Long = -1L
     private var prevPoseForMisTrigger: RecognizedPose = RecognizedPose.NEUTRAL
 
+    val transitionCount: Int get() = transitionLogs.size
+    val misTriggerCount: Int get() = misTriggerLogs.size
+
     fun getTransitions(): List<TransitionLog> = transitionLogs.toList()
     fun getMisTriggers(): List<MisTriggerLog> = misTriggerLogs.toList()
 

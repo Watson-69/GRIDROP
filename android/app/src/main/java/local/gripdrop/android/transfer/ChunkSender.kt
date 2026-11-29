@@ -156,9 +156,10 @@ class ChunkSender(
             }
         }
 
-        // 3. Stream chunks with 4-parallel sliding window
+        // 3. Stream chunks with 4-parallel sliding window (reuse single 512KB buffer to avoid GC churn)
         var nextSeq = startSeq
         val inFlight = mutableSetOf<Int>()
+        val reusableBuffer = ByteArray(chunkSize)
 
         val dataStream = contentResolver.openInputStream(fileUri)
             ?: throw FileNotFoundException("Cannot reopen file URI for streaming: $fileUri")
@@ -183,16 +184,15 @@ class ChunkSender(
                     val seq = nextSeq++
                     val offset = seq.toLong() * chunkSize
                     val length = Math.min(chunkSize.toLong(), fileSize - offset).toInt()
-                    val buffer = ByteArray(length)
 
                     var readTotal = 0
                     while (readTotal < length) {
-                        val r = stream.read(buffer, readTotal, length - readTotal)
+                        val r = stream.read(reusableBuffer, readTotal, length - readTotal)
                         if (r == -1) break
                         readTotal += r
                     }
 
-                    val base64Data = Base64.encodeToString(buffer, 0, readTotal, Base64.NO_WRAP)
+                    val base64Data = Base64.encodeToString(reusableBuffer, 0, readTotal, Base64.NO_WRAP)
                     inFlight.add(seq)
 
                     val chunkMsg = buildJsonObject {

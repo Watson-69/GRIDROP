@@ -125,9 +125,16 @@ class Discovery(
                     }
                 }
 
-                // Periodic broadcaster job (subnet directed broadcast + 255.255.255.255)
+                // Periodic broadcaster job (subnet directed broadcast + 255.255.255.255, cached 10s)
                 launch {
+                    var cachedTargets: List<InetAddress> = emptyList()
+                    var lastRefreshMs = 0L
                     while (isActive && !socket.isClosed) {
+                        val now = System.currentTimeMillis()
+                        if (cachedTargets.isEmpty() || (now - lastRefreshMs) > 10_000L) {
+                            cachedTargets = getBroadcastTargets()
+                            lastRefreshMs = now
+                        }
                         val payload = JSONObject().apply {
                             put("name", deviceName)
                             put("port", tcpPort)
@@ -137,13 +144,13 @@ class Discovery(
                             put("wifiDirect", wifiDirectAllowed)
                         }.toString()
                         val data = payload.toByteArray(Charsets.UTF_8)
-                        for (addr in getBroadcastTargets()) {
+                        for (addr in cachedTargets) {
                             try {
                                 val packet = DatagramPacket(data, data.size, addr, discoveryPort)
                                 socket.send(packet)
                             } catch (_: Exception) {}
                         }
-                        delay(1500L)
+                        delay(2000L)
                     }
                 }
             } catch (_: Exception) {}
