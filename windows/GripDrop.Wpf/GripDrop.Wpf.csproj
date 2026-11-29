@@ -13,6 +13,14 @@
 
   <ItemGroup>
     <Resource Include="Assets\GripDrop.ico" />
+    <Content Include="..\GestureSidecar\sidecar.py" Link="GestureSidecar\sidecar.py">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <Content Include="..\GestureSidecar\hand_landmarker.task" Link="GestureSidecar\hand_landmarker.task">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

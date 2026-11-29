@@ -1520,7 +1520,13 @@ public partial class MainWindow : Window
         UpdateGestureDebugUi(GestureState.IDLE, _gestureMachine.SmoothedAnchor);
 
         _sidecarClient = new SidecarWebSocketClient(_gestureMachine);
-        _sidecarClient.StateUpdated += (state, anchor) => SafeUiInvoke(() => UpdateGestureDebugUi(state, anchor));
+        GestureHeaderText.Text = "CAM • STARTING";
+        _sidecarClient.StateUpdated += (state, anchor) => SafeUiInvoke(() =>
+        {
+            if (SidecarNoticeBanner.Visibility == Visibility.Visible)
+                SidecarNoticeBanner.Visibility = Visibility.Collapsed;
+            UpdateGestureDebugUi(state, anchor);
+        });
         _sidecarClient.SidecarCrashed += notice => SafeUiInvoke(() =>
         {
             SidecarNoticeText.Text = notice;
@@ -1531,14 +1537,14 @@ public partial class MainWindow : Window
 
         string[] candidateScripts =
         [
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "windows", "GestureSidecar", "sidecar.py")),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "GestureSidecar", "sidecar.py")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "windows", "GestureSidecar", "sidecar.py")),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GestureSidecar", "sidecar.py")),
             Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "windows", "GestureSidecar", "sidecar.py")),
         ];
         string scriptPath = candidateScripts.FirstOrDefault(File.Exists) ?? candidateScripts[0];
 
-        await _sidecarClient.StartWithProcessAsync(scriptPath);
+        await _sidecarClient.StartWithProcessAsync(scriptPath, port: 0);
     }
 
     private void StopGestureSidecar()

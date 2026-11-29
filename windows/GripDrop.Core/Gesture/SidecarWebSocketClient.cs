@@ -33,30 +33,43 @@ public sealed class SidecarWebSocketClient : IDisposable
         _sink = sink;
     }
 
+    private static string? _cachedPythonExe;
+
     public static string ResolvePythonExecutable(string scriptPath, string? preferred = null)
     {
         if (!string.IsNullOrWhiteSpace(preferred))
             return preferred;
+        if (!string.IsNullOrEmpty(_cachedPythonExe) && File.Exists(_cachedPythonExe))
+            return _cachedPythonExe;
 
         string? scriptDir = Path.GetDirectoryName(scriptPath);
+        string localPyBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python");
         string[] candidates =
         [
             scriptDir != null ? Path.Combine(scriptDir, ".venv", "Scripts", "python.exe") : "",
+            @"C:\Program Files\Python314\python.exe",
+            @"C:\Python314\python.exe",
+            Path.Combine(localPyBase, "Python314", "python.exe"),
             @"C:\Program Files\Python313\python.exe",
             @"C:\Python313\python.exe",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python", "Python313", "python.exe"),
+            Path.Combine(localPyBase, "Python313", "python.exe"),
             @"C:\Program Files\Python312\python.exe",
             @"C:\Python312\python.exe",
+            Path.Combine(localPyBase, "Python312", "python.exe"),
             @"C:\Program Files\Python311\python.exe",
             @"C:\Python311\python.exe",
+            Path.Combine(localPyBase, "Python311", "python.exe"),
         ];
 
         foreach (string c in candidates)
         {
             if (!string.IsNullOrWhiteSpace(c) && File.Exists(c) && HasVisionPackages(c))
+            {
+                _cachedPythonExe = c;
                 return c;
+            }
         }
-        return string.IsNullOrWhiteSpace(preferred) ? "python" : preferred;
+        return "python";
     }
 
     private static bool HasVisionPackages(string pythonExe)
@@ -73,12 +86,36 @@ public sealed class SidecarWebSocketClient : IDisposable
                 RedirectStandardError = true
             });
             if (p == null) return false;
-            p.WaitForExit(3000);
+            if (!p.WaitForExit(8000))
+            {
+                try { p.Kill(entireProcessTree: true); } catch { }
+                return false;
+            }
             return p.ExitCode == 0;
         }
         catch
         {
             return false;
+        }
+    }
+
+    public static void CleanupOrphanedSidecars()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell",
+                Arguments = "-NoProfile -Command \"Get-CimInstance Win32_Process -Filter \\\"Name LIKE 'python%'\\\" | Where-Object { $_.CommandLine -match 'sidecar\\.py' -and -not (Get-Process -Id $_.ParentProcessId -ErrorAction SilentlyContinue) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\"",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            p?.WaitForExit(3000);
+        }
+        catch
+        {
+            // Best-effort cleanup of stale sidecar processes
         }
     }
 
@@ -101,8 +138,14 @@ public sealed class SidecarWebSocketClient : IDisposable
             ? ResolvePythonExecutable(scriptPath, pythonExe)
             : (string.IsNullOrWhiteSpace(pythonExe) ? "python" : pythonExe);
 
+        if (string.IsNullOrWhiteSpace(extraArgs))
+        {
+            await Task.Run(CleanupOrphanedSidecars, ct).ConfigureAwait(false);
+        }
+
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var args = $"\"{scriptPath}\" --port {port}" + (string.IsNullOrWhiteSpace(extraArgs) ? "" : $" {extraArgs}");
+        var args = $"\"{scriptPath}\" --port {port} --parent-pid {Environment.ProcessId}" +
+                   (string.IsNullOrWhiteSpace(extraArgs) ? "" : $" {extraArgs}");
 
         var psi = new ProcessStartInfo
         {
@@ -123,12 +166,13 @@ public sealed class SidecarWebSocketClient : IDisposable
                 return;
             }
 
-            // Wait for SIDECAR_READY or early crash
-            var readyTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Wait for SIDECAR_READY ws://127.0.0.1:<port> or early crash
+            var readyTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var errBuilder = new StringBuilder();
             _sidecarProcess.EnableRaisingEvents = true;
             _sidecarProcess.Exited += (_, _) =>
             {
-                readyTcs.TrySetResult(false);
+                readyTcs.TrySetResult(null);
                 if (IsRunning || !(_cts?.IsCancellationRequested ?? true))
                 {
                     IsRunning = false;
@@ -138,33 +182,55 @@ public sealed class SidecarWebSocketClient : IDisposable
 
             _ = Task.Run(async () =>
             {
-                while (_sidecarProcess != null && !_sidecarProcess.HasExited)
+                try
                 {
-                    string? line = await _sidecarProcess.StandardOutput.ReadLineAsync().ConfigureAwait(false);
-                    if (line == null) break;
-                    if (line.Contains("SIDECAR_READY", StringComparison.Ordinal))
+                    while (_sidecarProcess != null && !_sidecarProcess.HasExited)
                     {
-                        readyTcs.TrySetResult(true);
-                        break;
+                        string? line = await _sidecarProcess.StandardError.ReadLineAsync().ConfigureAwait(false);
+                        if (line == null) break;
+                        lock (errBuilder) { if (errBuilder.Length < 1024) errBuilder.AppendLine(line); }
                     }
                 }
+                catch { }
             }, _cts.Token);
 
-            var readyTask = await Task.WhenAny(readyTcs.Task, Task.Delay(5000, _cts.Token)).ConfigureAwait(false);
-            if (readyTask != readyTcs.Task || !await readyTcs.Task.ConfigureAwait(false))
+            _ = Task.Run(async () =>
             {
-                string errDetail = "";
-                try { errDetail = (await _sidecarProcess.StandardError.ReadToEndAsync().ConfigureAwait(false)).Trim(); } catch { }
+                try
+                {
+                    while (_sidecarProcess != null && !_sidecarProcess.HasExited)
+                    {
+                        string? line = await _sidecarProcess.StandardOutput.ReadLineAsync().ConfigureAwait(false);
+                        if (line == null) break;
+                        const string prefix = "SIDECAR_READY ";
+                        int idx = line.IndexOf(prefix, StringComparison.Ordinal);
+                        if (idx >= 0)
+                        {
+                            string uriPart = line[(idx + prefix.Length)..].Trim();
+                            readyTcs.TrySetResult(uriPart);
+                            break;
+                        }
+                    }
+                }
+                catch { }
+            }, _cts.Token);
+
+            var readyTask = await Task.WhenAny(readyTcs.Task, Task.Delay(12000, _cts.Token)).ConfigureAwait(false);
+            string? wsUrl = readyTask == readyTcs.Task ? await readyTcs.Task.ConfigureAwait(false) : null;
+            if (string.IsNullOrWhiteSpace(wsUrl))
+            {
+                string errDetail;
+                lock (errBuilder) { errDetail = errBuilder.ToString().Trim(); }
                 Stop();
                 SidecarCrashed?.Invoke(
                     string.IsNullOrEmpty(errDetail)
                         ? "Gesture sidecar unavailable — switched to button & drag-and-drop fallback."
-                        : $"Gesture sidecar unavailable ({errDetail.Split('\n')[0]}) — button fallback active."
+                        : $"Gesture sidecar unavailable ({errDetail.Split('\n')[0].Trim()}) — button fallback active."
                 );
                 return;
             }
 
-            await ConnectWebSocketAsync(new Uri($"ws://127.0.0.1:{port}"), _cts.Token).ConfigureAwait(false);
+            await ConnectWebSocketAsync(new Uri(wsUrl), _cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

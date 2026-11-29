@@ -149,6 +149,48 @@ class _HandsAdapter:
             self._legacy_hands.close()
 
 
+def open_webcam():
+    import cv2
+
+    backends = [None]
+    if sys.platform == "win32" and hasattr(cv2, "CAP_DSHOW"):
+        backends.append(cv2.CAP_DSHOW)
+
+    for attempt in range(3):
+        for backend in backends:
+            cap = cv2.VideoCapture(0) if backend is None else cv2.VideoCapture(0, backend)
+            if cap is not None and cap.isOpened():
+                return cap
+            if cap is not None:
+                cap.release()
+        if attempt < 2:
+            time.sleep(0.35)
+    return None
+
+
+def _is_parent_alive(parent_pid: int) -> bool:
+    if parent_pid <= 0:
+        return True
+    if sys.platform == "win32":
+        import ctypes
+        SYNCHRONIZE = 0x00100000
+        WAIT_TIMEOUT = 0x00000102
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, parent_pid)
+        if not handle:
+            return False
+        try:
+            res = kernel32.WaitForSingleObject(handle, 0)
+            return res == WAIT_TIMEOUT
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(parent_pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 async def stream_webcam(websocket, fps: int, crash_after: int | None):
     try:
         import cv2
@@ -157,9 +199,9 @@ async def stream_webcam(websocket, fps: int, crash_after: int | None):
         print(f"Vision dependency unavailable ({exc}); use button/drag-drop fallback.", file=sys.stderr, flush=True)
         sys.exit(2)
 
-    cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
-        print("Webcam not available; use button/drag-drop fallback.", file=sys.stderr, flush=True)
+    cap = open_webcam()
+    if cap is None or not cap.isOpened():
+        print("Webcam not available or busy in another app; use button fallback.", file=sys.stderr, flush=True)
         sys.exit(3)
 
     adapter = _HandsAdapter()
@@ -195,7 +237,7 @@ async def stream_webcam(websocket, fps: int, crash_after: int | None):
         cap.release()
 
 
-async def run_server(port: int, replay: Path | None, interval_ms: float, fps: int, crash_after: int | None):
+async def run_server(port: int, replay: Path | None, interval_ms: float, fps: int, crash_after: int | None, parent_pid: int | None):
     if replay is None:
         try:
             import cv2  # noqa: F401
@@ -220,9 +262,24 @@ async def run_server(port: int, replay: Path | None, interval_ms: float, fps: in
         except websockets.exceptions.ConnectionClosed:
             pass
 
-    async with websockets.serve(handler, "127.0.0.1", port):
-        print(f"SIDECAR_READY ws://127.0.0.1:{port}", flush=True)
-        await asyncio.Future()
+    stop_event = asyncio.Event()
+
+    async def watch_parent():
+        while not stop_event.is_set():
+            if parent_pid is not None and not _is_parent_alive(parent_pid):
+                stop_event.set()
+                return
+            await asyncio.sleep(0.8)
+
+    async with websockets.serve(handler, "127.0.0.1", port) as server:
+        bound_port = server.sockets[0].getsockname()[1] if server.sockets else port
+        print(f"SIDECAR_READY ws://127.0.0.1:{bound_port}", flush=True)
+        watcher = asyncio.create_task(watch_parent()) if parent_pid is not None else None
+        try:
+            await stop_event.wait()
+        finally:
+            if watcher is not None:
+                watcher.cancel()
 
 
 def main():
@@ -232,10 +289,11 @@ def main():
     parser.add_argument("--interval-ms", type=float, default=33.0, help="Frame delay in replay mode (0 = max speed)")
     parser.add_argument("--fps", type=int, default=30, help="Target webcam FPS")
     parser.add_argument("--simulate-crash-after", type=int, default=None, help="Exit after N frames to test crash fallback")
+    parser.add_argument("--parent-pid", type=int, default=None, help="Auto-exit cleanly if parent GripDrop PID exits")
     args = parser.parse_args()
 
     try:
-        asyncio.run(run_server(args.port, args.replay, args.interval_ms, args.fps, args.simulate_crash_after))
+        asyncio.run(run_server(args.port, args.replay, args.interval_ms, args.fps, args.simulate_crash_after, args.parent_pid))
     except KeyboardInterrupt:
         pass
 

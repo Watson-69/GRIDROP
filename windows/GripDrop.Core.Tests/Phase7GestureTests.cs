@@ -300,6 +300,27 @@ public sealed class Phase7GestureTests
     }
 
     [Fact]
+    public async Task Edge03c_EphemeralPortZeroResolvesLiveSidecarOrFallback()
+    {
+        string script = Path.Combine(FindRepoRoot(), "windows", "GestureSidecar", "sidecar.py");
+        var sm = new GestureStateMachine();
+        using var client = new SidecarWebSocketClient(sm);
+        var noticeTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? notice = null;
+        client.SidecarCrashed += m =>
+        {
+            notice = m;
+            noticeTcs.TrySetResult(m);
+        };
+
+        await client.StartWithProcessAsync(script, port: 0);
+        if (!client.IsRunning && notice == null)
+            await Task.WhenAny(noticeTcs.Task, Task.Delay(2000));
+
+        Assert.True(client.IsRunning || !string.IsNullOrEmpty(notice));
+    }
+
+    [Fact]
     public void Edge04_MalformedJsonOverWebSocketIgnoredWithoutCrash()
     {
         var sm = new GestureStateMachine();
