@@ -140,6 +140,16 @@ public partial class MainWindow : Window
                 break;
         }
         _currentThemeKey = key;
+        if (Application.Current != null)
+        {
+            Application.Current.Resources["MacBgBrush"] = BrushOf(bg);
+            Application.Current.Resources["MacSurfaceBrush"] = BrushOf(surface);
+            Application.Current.Resources["MacElevatedBrush"] = BrushOf(elevated);
+            Application.Current.Resources["MacBorderBrush"] = BrushOf(border);
+            Application.Current.Resources["MacAccentBrush"] = BrushOf(accent);
+            Application.Current.Resources["MacTextPrimaryBrush"] = BrushOf("#E4E7EC");
+            Application.Current.Resources["MacTextSecondaryBrush"] = BrushOf("#9AA1AE");
+        }
         Background = BrushOf(bg);
         SidebarBorder.Background = BrushOf(surface);
         SidebarBorder.BorderBrush = BrushOf(border);

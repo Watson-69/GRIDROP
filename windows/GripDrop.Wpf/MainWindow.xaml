@@ -719,7 +719,7 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="156" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,12,0">
@@ -730,7 +730,7 @@
 
                         <TextBox x:Name="HistorySearchBox" Grid.Column="1" Style="{StaticResource GlassTextBox}" TextChanged="OnHistorySearchChanged" ToolTip="Search filename or peer" />
 
-                        <ComboBox x:Name="HistoryMimeFilter" Grid.Column="2" Margin="10,0,0,0" SelectionChanged="OnHistoryMimeChanged" SelectedIndex="0" Padding="10,8">
+                        <ComboBox x:Name="HistoryMimeFilter" Grid.Column="2" Margin="10,0,0,0" SelectionChanged="OnHistoryMimeChanged" SelectedIndex="0" Padding="12,8" VerticalContentAlignment="Center">
                             <ComboBoxItem Content="All Types" Tag="All" />
                             <ComboBoxItem Content="Images" Tag="Images" />
                             <ComboBoxItem Content="Videos" Tag="Videos" />
@@ -739,7 +739,9 @@
                         </ComboBox>
                     </Grid>
 
-                    <ListBox x:Name="HistoryListBox" Grid.Row="2" Background="Transparent" BorderThickness="0">
+                    <ListBox x:Name="HistoryListBox" Grid.Row="2" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.CanContentScroll="False">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14" Margin="0,0,0,8">

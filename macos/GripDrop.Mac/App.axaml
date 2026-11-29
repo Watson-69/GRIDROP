@@ -2,7 +2,67 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="GripDrop.Mac.App"
              RequestedThemeVariant="Dark">
+    <Application.Resources>
+        <SolidColorBrush x:Key="MacBgBrush" Color="#16181D" />
+        <SolidColorBrush x:Key="MacSurfaceBrush" Color="#1E2128" />
+        <SolidColorBrush x:Key="MacElevatedBrush" Color="#262A33" />
+        <SolidColorBrush x:Key="MacBorderBrush" Color="#323744" />
+        <SolidColorBrush x:Key="MacAccentBrush" Color="#8AB4F8" />
+        <SolidColorBrush x:Key="MacOnAccentBrush" Color="#141820" />
+        <SolidColorBrush x:Key="MacTextPrimaryBrush" Color="#E4E7EC" />
+        <SolidColorBrush x:Key="MacTextSecondaryBrush" Color="#9AA1AE" />
+    </Application.Resources>
     <Application.Styles>
         <FluentTheme />
+        <Style Selector="ScrollBar">
+            <Setter Property="Background" Value="{DynamicResource MacBgBrush}" />
+            <Setter Property="AllowAutoHide" Value="False" />
+        </Style>
+        <Style Selector="ScrollBar /template/ Thumb">
+            <Setter Property="Background" Value="{DynamicResource MacBorderBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+        <Style Selector="ScrollBar /template/ Thumb:pointerover">
+            <Setter Property="Background" Value="{DynamicResource MacAccentBrush}" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="{DynamicResource MacElevatedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MacTextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MacBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,8" />
+        </Style>
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{DynamicResource MacAccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource MacElevatedBrush}" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource MacSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MacTextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MacBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="ComboBox:pointerover /template/ Border#Background">
+            <Setter Property="BorderBrush" Value="{DynamicResource MacAccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource MacElevatedBrush}" />
+        </Style>
+        <Style Selector="CheckBox /template/ Border#NormalRectangle">
+            <Setter Property="Background" Value="{DynamicResource MacElevatedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MacBorderBrush}" />
+            <Setter Property="CornerRadius" Value="5" />
+        </Style>
+        <Style Selector="CheckBox:checked /template/ Border#NormalRectangle">
+            <Setter Property="Background" Value="{DynamicResource MacAccentBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MacAccentBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
     </Application.Styles>
 </Application>
