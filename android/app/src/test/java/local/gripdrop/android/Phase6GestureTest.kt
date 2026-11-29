@@ -543,4 +543,26 @@ class Phase6GestureTest {
         assertTrue(senderHold.consumeHeld(3660L))
         assertFalse(senderHold.consumeHeld(3700L))
     }
+
+    @Test
+    fun crossDeviceEdge06_tiltedOrJitteredFistReleaseTriggersReliablyOnceLocked() {
+        val tracker = CrossDeviceCatchTracker()
+        tracker.onRemoteGrabHold("video.mp4", 2048L, 1000L)
+
+        // Lock fist with 2 frames
+        val fistFrame = LandmarkFrame(1033L, "Right", makeClosedFist())
+        assertEquals(CatchPhase.WAITING_FOR_FIST, tracker.processFrame(fistFrame, isMirroredSelfie = true, nowMs = 1033L))
+        assertEquals(CatchPhase.FIST_DETECTED, tracker.processFrame(fistFrame.copy(timestampMs = 1066L), isMirroredSelfie = true, nowMs = 1066L))
+
+        // Released hand tilted sideways (zSpread fails strict isOpenPalmFacingCamera, but 4 long fingers extended)
+        val tiltedOpenLm = makeOpenPalm(zSpread = 0.25f).map { it.copy(x = 1f - it.x) }
+        val tiltedOpenFrame = LandmarkFrame(1100L, "Right", tiltedOpenLm)
+        assertFalse(FingerLogic.isOpenPalmFacingCamera(tiltedOpenFrame, isMirroredSelfie = true))
+        assertTrue(FingerLogic.isHandReleasedOpen(tiltedOpenFrame, isMirroredSelfie = true))
+
+        assertEquals(CatchPhase.FIST_DETECTED, tracker.processFrame(tiltedOpenFrame, isMirroredSelfie = true, nowMs = 1100L))
+        // Single-frame FIST jitter mid-opening must NOT wipe openFrames progress
+        assertEquals(CatchPhase.FIST_DETECTED, tracker.processFrame(fistFrame.copy(timestampMs = 1133L), isMirroredSelfie = true, nowMs = 1133L))
+        assertEquals(CatchPhase.TRIGGERED, tracker.processFrame(tiltedOpenFrame.copy(timestampMs = 1166L), isMirroredSelfie = true, nowMs = 1166L))
+    }
 }

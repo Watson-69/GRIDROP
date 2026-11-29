@@ -47,6 +47,10 @@ class CameraGesturePipeline(
     private val cpuFallbackAttempted = AtomicBoolean(false)
     private val lastFrameTs = AtomicLong(0L)
 
+    @Volatile
+    var lastProcessedFrame: LandmarkFrame? = null
+        private set
+
     fun start(lifecycleOwner: LifecycleOwner) {
         stopped.set(false)
         cpuFallbackAttempted.set(false)
@@ -221,6 +225,7 @@ class CameraGesturePipeline(
 
         val handedness = result.handednesses().firstOrNull()?.firstOrNull()?.categoryName() ?: "Right"
         val frame = LandmarkFrame(timestampMs = ts, handedness = handedness, landmarks = landmarks)
+        lastProcessedFrame = frame
 
         val newState = stateMachine.processFrame(frame, isMirroredSelfie = true)
         onStateUpdated(newState, stateMachine.smoothedAnchor, stateMachine.currentPose)

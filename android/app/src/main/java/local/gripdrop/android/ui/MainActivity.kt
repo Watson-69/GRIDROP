@@ -445,7 +445,12 @@ class MainActivity : ComponentActivity() {
                             val nowMs = System.currentTimeMillis()
                             val currentOffer = remoteGrabOffer
                             if (currentOffer != null) {
-                                val nextCatch = crossCatchTracker.processPose(pose, nowMs)
+                                val rawFrame = cameraPipeline?.lastProcessedFrame
+                                val nextCatch = if (rawFrame != null) {
+                                    crossCatchTracker.processFrame(rawFrame, isMirroredSelfie = true, nowMs = nowMs)
+                                } else {
+                                    crossCatchTracker.processPose(pose, nowMs)
+                                }
                                 if (catchPhase != nextCatch) catchPhase = nextCatch
                                 remoteGrabOffer = crossCatchTracker.activeOffer
                                 if (nextCatch == CatchPhase.TRIGGERED) {

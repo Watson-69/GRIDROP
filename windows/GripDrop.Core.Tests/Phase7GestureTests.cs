@@ -572,4 +572,25 @@ public sealed class Phase7GestureTests
         Assert.True(senderHold.ConsumeHeld(3660L));
         Assert.False(senderHold.ConsumeHeld(3700L));
     }
+
+    [Fact]
+    public void CrossDeviceEdge06_TiltedOrJitteredFistReleaseTriggersReliablyOnceLocked()
+    {
+        var tracker = new CrossDeviceCatchTracker();
+        tracker.OnRemoteGrabHold("video.mp4", 2048L, 1000L);
+
+        var fistFrame = new LandmarkFrame(1033L, "Right", MakeClosedFist());
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, tracker.ProcessFrame(fistFrame, 1033L));
+        Assert.Equal(CatchPhase.FIST_DETECTED, tracker.ProcessFrame(fistFrame with { TimestampMs = 1066L }, 1066L));
+
+        // Tilted open hand (zSpread rejects strict IsOpenPalmFacingCamera, but fingers uncurled)
+        var tiltedLm = MakeOpenPalm(zSpread: 0.25f).Select(p => p with { X = 1f - p.X }).ToList();
+        var tiltedFrame = new LandmarkFrame(1100L, "Right", tiltedLm, IsMirroredSelfie: true);
+        Assert.False(FingerLogic.IsOpenPalmFacingCamera(tiltedFrame));
+        Assert.True(FingerLogic.IsHandReleasedOpen(tiltedFrame));
+
+        Assert.Equal(CatchPhase.FIST_DETECTED, tracker.ProcessFrame(tiltedFrame, 1100L));
+        Assert.Equal(CatchPhase.FIST_DETECTED, tracker.ProcessFrame(fistFrame with { TimestampMs = 1133L }, 1133L));
+        Assert.Equal(CatchPhase.TRIGGERED, tracker.ProcessFrame(tiltedFrame with { TimestampMs = 1166L }, 1166L));
+    }
 }

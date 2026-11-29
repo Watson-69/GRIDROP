@@ -36,6 +36,7 @@ class CrossDeviceCatchTracker {
 
     private var fistFrames = 0
     private var openFrames = 0
+    private var reclosedFistFrames = 0
     private var fistLockedAtMs = -1L
     private var lastTriggeredAtMs = -POST_TRIGGER_SUPPRESSION_MS - 1L
 
@@ -49,6 +50,7 @@ class CrossDeviceCatchTracker {
         phase = CatchPhase.WAITING_FOR_FIST
         fistFrames = 0
         openFrames = 0
+        reclosedFistFrames = 0
         fistLockedAtMs = -1L
     }
 
@@ -57,7 +59,19 @@ class CrossDeviceCatchTracker {
         phase = CatchPhase.INACTIVE
         fistFrames = 0
         openFrames = 0
+        reclosedFistFrames = 0
         fistLockedAtMs = -1L
+    }
+
+    fun processFrame(frame: LandmarkFrame, isMirroredSelfie: Boolean = false, nowMs: Long): CatchPhase {
+        val pose = when {
+            !frame.hasValidHand -> RecognizedPose.NO_HAND
+            phase == CatchPhase.FIST_DETECTED && FingerLogic.isHandReleasedOpen(frame, isMirroredSelfie) -> RecognizedPose.OPEN_PALM
+            FingerLogic.isClosedFist(frame) -> RecognizedPose.FIST
+            FingerLogic.isOpenPalmFacingCamera(frame, isMirroredSelfie) -> RecognizedPose.OPEN_PALM
+            else -> RecognizedPose.NEUTRAL
+        }
+        return processPose(pose, nowMs)
     }
 
     fun processPose(pose: RecognizedPose, nowMs: Long): CatchPhase {
@@ -81,6 +95,7 @@ class CrossDeviceCatchTracker {
                             phase = CatchPhase.FIST_DETECTED
                             fistLockedAtMs = nowMs
                             openFrames = 0
+                            reclosedFistFrames = 0
                         }
                     }
                     RecognizedPose.NO_HAND -> {
@@ -96,26 +111,34 @@ class CrossDeviceCatchTracker {
                     phase = CatchPhase.WAITING_FOR_FIST
                     fistFrames = 0
                     openFrames = 0
+                    reclosedFistFrames = 0
                     fistLockedAtMs = -1L
                     return phase
                 }
                 when (pose) {
                     RecognizedPose.OPEN_PALM -> {
+                        reclosedFistFrames = 0
                         openFrames++
                         if (openFrames >= REQUIRED_OPEN_FRAMES) {
                             activeOffer = null
                             phase = CatchPhase.TRIGGERED
                             fistFrames = 0
                             openFrames = 0
+                            reclosedFistFrames = 0
                             fistLockedAtMs = -1L
                             lastTriggeredAtMs = nowMs
                         }
                     }
                     RecognizedPose.FIST -> {
                         fistLockedAtMs = nowMs
-                        openFrames = 0
+                        reclosedFistFrames++
+                        if (reclosedFistFrames >= 2) {
+                            openFrames = 0
+                        }
                     }
-                    else -> {}
+                    else -> {
+                        reclosedFistFrames = 0
+                    }
                 }
             }
         }

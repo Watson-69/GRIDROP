@@ -26,6 +26,7 @@ public sealed class CrossDeviceCatchTracker
 
     private int _fistFrames;
     private int _openFrames;
+    private int _reclosedFistFrames;
     private long _fistLockedAtMs = -1L;
     private long _lastTriggeredAtMs = -PostTriggerSuppressionMs - 1L;
 
@@ -44,6 +45,7 @@ public sealed class CrossDeviceCatchTracker
         Phase = CatchPhase.WAITING_FOR_FIST;
         _fistFrames = 0;
         _openFrames = 0;
+        _reclosedFistFrames = 0;
         _fistLockedAtMs = -1L;
     }
 
@@ -53,7 +55,22 @@ public sealed class CrossDeviceCatchTracker
         Phase = CatchPhase.INACTIVE;
         _fistFrames = 0;
         _openFrames = 0;
+        _reclosedFistFrames = 0;
         _fistLockedAtMs = -1L;
+    }
+
+    public CatchPhase ProcessFrame(LandmarkFrame frame, long nowMs)
+    {
+        var pose = !frame.HasValidHand
+            ? RecognizedPose.NO_HAND
+            : (Phase == CatchPhase.FIST_DETECTED && FingerLogic.IsHandReleasedOpen(frame))
+                ? RecognizedPose.OPEN_PALM
+                : FingerLogic.IsClosedFist(frame)
+                    ? RecognizedPose.FIST
+                    : FingerLogic.IsOpenPalmFacingCamera(frame)
+                        ? RecognizedPose.OPEN_PALM
+                        : RecognizedPose.NEUTRAL;
+        return ProcessPose(pose, nowMs);
     }
 
     public CatchPhase ProcessPose(RecognizedPose pose, long nowMs)
@@ -85,6 +102,7 @@ public sealed class CrossDeviceCatchTracker
                         Phase = CatchPhase.FIST_DETECTED;
                         _fistLockedAtMs = nowMs;
                         _openFrames = 0;
+                        _reclosedFistFrames = 0;
                     }
                 }
                 else if (pose == RecognizedPose.NO_HAND)
@@ -99,11 +117,13 @@ public sealed class CrossDeviceCatchTracker
                     Phase = CatchPhase.WAITING_FOR_FIST;
                     _fistFrames = 0;
                     _openFrames = 0;
+                    _reclosedFistFrames = 0;
                     _fistLockedAtMs = -1L;
                     return Phase;
                 }
                 if (pose == RecognizedPose.OPEN_PALM)
                 {
+                    _reclosedFistFrames = 0;
                     _openFrames++;
                     if (_openFrames >= RequiredOpenFrames)
                     {
@@ -111,6 +131,7 @@ public sealed class CrossDeviceCatchTracker
                         Phase = CatchPhase.TRIGGERED;
                         _fistFrames = 0;
                         _openFrames = 0;
+                        _reclosedFistFrames = 0;
                         _fistLockedAtMs = -1L;
                         _lastTriggeredAtMs = nowMs;
                     }
@@ -118,7 +139,13 @@ public sealed class CrossDeviceCatchTracker
                 else if (pose == RecognizedPose.FIST)
                 {
                     _fistLockedAtMs = nowMs;
-                    _openFrames = 0;
+                    _reclosedFistFrames++;
+                    if (_reclosedFistFrames >= 2)
+                        _openFrames = 0;
+                }
+                else
+                {
+                    _reclosedFistFrames = 0;
                 }
                 break;
         }

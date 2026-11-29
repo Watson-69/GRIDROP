@@ -1582,7 +1582,10 @@ public partial class MainWindow : Window
         var pendingOffer = _crossCatchTracker.ActiveOffer;
         if (pendingOffer != null)
         {
-            var catchPhase = _crossCatchTracker.ProcessPose(pose, nowMs);
+            var latestFrame = _sidecarClient?.LastFrame;
+            var catchPhase = latestFrame != null
+                ? _crossCatchTracker.ProcessFrame(latestFrame, nowMs)
+                : _crossCatchTracker.ProcessPose(pose, nowMs);
             if (catchPhase == CatchPhase.TRIGGERED)
             {
                 TriggerRemoteCatchDrop(pendingOffer);

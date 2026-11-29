@@ -148,6 +148,22 @@ object FingerLogic {
     }
 
     /**
+     * Tilt-tolerant release check used only after a closed fist has already locked:
+     * triggers cleanly if the strict open palm check passes OR at least 3 of 4 long
+     * fingers are clearly extended beyond their PIP joints (handles angled wrists & motion).
+     */
+    fun isHandReleasedOpen(frame: LandmarkFrame, isMirroredSelfie: Boolean = false): Boolean {
+        if (!frame.hasValidHand) return false
+        if (isOpenPalmFacingCamera(frame, isMirroredSelfie)) return true
+        val lm = frame.landmarks
+        val wrist = lm[WRIST]
+        val extendedCount = LONG_FINGER_PAIRS.count { (tip, pip) ->
+            distance(lm[tip], wrist) > distance(lm[pip], wrist) * 1.05f
+        }
+        return extendedCount >= 3
+    }
+
+    /**
      * Cursor anchor = centroid of Wrist(0), Index MCP(5), Middle MCP(9).
      */
     fun computeAnchorCentroid(landmarks: List<LandmarkPoint>): LandmarkPoint {

@@ -123,6 +123,20 @@ public static class FingerLogic
         return thumbToIndexPip < maxThumbDist || thumbToMiddlePip < maxThumbDist;
     }
 
+    /// <summary>
+    /// Tilt-tolerant release check used after FIST_DETECTED is locked:
+    /// triggers when full open palm passes OR >= 3 of 4 long fingers clearly uncurl past PIP.
+    /// </summary>
+    public static bool IsHandReleasedOpen(LandmarkFrame frame)
+    {
+        if (!frame.HasValidHand || frame.Landmarks == null) return false;
+        if (IsOpenPalmFacingCamera(frame)) return true;
+        var lm = frame.Landmarks;
+        var wrist = lm[Wrist];
+        int extendedCount = LongFingerPairs.Count(p => Distance(lm[p.Tip], wrist) > Distance(lm[p.Pip], wrist) * 1.05f);
+        return extendedCount >= 3;
+    }
+
     public static LandmarkPoint ComputeAnchorCentroid(IReadOnlyList<LandmarkPoint> landmarks)
     {
         if (landmarks.Count != 21) return new LandmarkPoint(0.5f, 0.5f, 0f);

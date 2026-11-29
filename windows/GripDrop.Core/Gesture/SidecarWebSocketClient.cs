@@ -22,6 +22,7 @@ public sealed class SidecarWebSocketClient : IDisposable
 
     public bool IsRunning { get; private set; }
     public int FramesProcessed { get; private set; }
+    public LandmarkFrame? LastFrame { get; private set; }
 
     public event Action<GestureState, LandmarkPoint>? StateUpdated;
     public event Action<string>? SidecarCrashed;
@@ -249,6 +250,7 @@ public sealed class SidecarWebSocketClient : IDisposable
             var frame = JsonSerializer.Deserialize<LandmarkFrame>(json);
             if (frame == null) return;
 
+            LastFrame = frame;
             FramesProcessed++;
             var newState = _sink.ProcessFrame(frame);
             StateUpdated?.Invoke(newState, _sink.SmoothedAnchor);
