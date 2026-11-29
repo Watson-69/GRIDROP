@@ -43,23 +43,52 @@ public sealed class SidecarWebSocketClient : IDisposable
             return _cachedPythonExe;
 
         string? scriptDir = Path.GetDirectoryName(scriptPath);
-        string localPyBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python");
-        string[] candidates =
-        [
-            scriptDir != null ? Path.Combine(scriptDir, ".venv", "Scripts", "python.exe") : "",
-            @"C:\Program Files\Python314\python.exe",
-            @"C:\Python314\python.exe",
-            Path.Combine(localPyBase, "Python314", "python.exe"),
-            @"C:\Program Files\Python313\python.exe",
-            @"C:\Python313\python.exe",
-            Path.Combine(localPyBase, "Python313", "python.exe"),
-            @"C:\Program Files\Python312\python.exe",
-            @"C:\Python312\python.exe",
-            Path.Combine(localPyBase, "Python312", "python.exe"),
-            @"C:\Program Files\Python311\python.exe",
-            @"C:\Python311\python.exe",
-            Path.Combine(localPyBase, "Python311", "python.exe"),
-        ];
+        string[] candidates;
+
+        if (OperatingSystem.IsWindows())
+        {
+            string localPyBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python");
+            candidates =
+            [
+                scriptDir != null ? Path.Combine(scriptDir, ".venv", "Scripts", "python.exe") : "",
+                @"C:\Program Files\Python314\python.exe",
+                @"C:\Python314\python.exe",
+                Path.Combine(localPyBase, "Python314", "python.exe"),
+                @"C:\Program Files\Python313\python.exe",
+                @"C:\Python313\python.exe",
+                Path.Combine(localPyBase, "Python313", "python.exe"),
+                @"C:\Program Files\Python312\python.exe",
+                @"C:\Python312\python.exe",
+                Path.Combine(localPyBase, "Python312", "python.exe"),
+                @"C:\Program Files\Python311\python.exe",
+                @"C:\Python311\python.exe",
+                Path.Combine(localPyBase, "Python311", "python.exe"),
+            ];
+        }
+        else
+        {
+            string appSupportVenv = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "GripDrop", "venv", "bin", "python3"
+            );
+            string homeVenv = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "Library", "Application Support", "GripDrop", "venv", "bin", "python3"
+            );
+            candidates =
+            [
+                appSupportVenv,
+                homeVenv,
+                scriptDir != null ? Path.Combine(scriptDir, ".venv", "bin", "python3") : "",
+                scriptDir != null ? Path.Combine(scriptDir, ".venv", "bin", "python") : "",
+                "/opt/homebrew/bin/python3",
+                "/usr/local/bin/python3",
+                "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3",
+                "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3",
+                "/Library/Frameworks/Python.framework/Versions/Current/bin/python3",
+                "/usr/bin/python3",
+            ];
+        }
 
         foreach (string c in candidates)
         {
@@ -69,7 +98,11 @@ public sealed class SidecarWebSocketClient : IDisposable
                 return c;
             }
         }
-        return "python";
+        if (!OperatingSystem.IsWindows() && HasVisionPackages("python3"))
+        {
+            return "python3";
+        }
+        return OperatingSystem.IsWindows() ? "python" : "python3";
     }
 
     private static bool HasVisionPackages(string pythonExe)

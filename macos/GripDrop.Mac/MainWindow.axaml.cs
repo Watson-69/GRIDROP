@@ -40,9 +40,18 @@ public partial class MainWindow : Window
     private DiscoveryService? _discovery;
     private HostServer? _hostServer;
     private JoinerClient? _joinerClient;
+    private SidecarWebSocketClient? _sidecarClient;
     private SocketConnection? _activeConnection;
     private string _pairedPeerName = "Peer";
     private MacDeskFileItem? _selectedDeskFile;
+
+    private readonly GestureStateMachine _gestureMachine = new();
+    private readonly CrossDeviceCatchTracker _crossCatchTracker = new();
+    private readonly CrossDeviceHoldTracker _crossHoldTracker = new();
+    private GestureState _lastUiGestureState = GestureState.IDLE;
+    private MacDeskFileItem? _heldFileForCrossDrop;
+    private long _heldCrossDropExpiresAtMs;
+    private int _prevTransitionCount;
 
     private ChunkSender? _activeSender;
     private CancellationTokenSource? _transferCts;
@@ -56,11 +65,11 @@ public partial class MainWindow : Window
     private string _currentThemeKey = "Graphite";
     private string _currentView = "Desk";
     private bool _loadingSettings = true;
-    private RemoteGrabOffer? _pendingRemoteGrabOffer;
 
     private sealed class MacSettings
     {
         public string Theme { get; set; } = "Graphite";
+        public bool GestureEnabled { get; set; }
         public string? DeviceName { get; set; }
     }
 
@@ -75,6 +84,7 @@ public partial class MainWindow : Window
 
         var saved = LoadSettings();
         DeviceNameBox.Text = string.IsNullOrWhiteSpace(saved.DeviceName) ? Environment.MachineName : saved.DeviceName;
+        GestureToggleCheckBox.IsChecked = saved.GestureEnabled;
         DeskFilesList.ItemsSource = _deskFiles;
         DiscoveredPeersList.ItemsSource = _discoveredPeers;
 
@@ -87,11 +97,20 @@ public partial class MainWindow : Window
         StartDiscovery();
         _ = RefreshHistoryAsync();
 
+        Loaded += async (_, _) =>
+        {
+            if (GestureToggleCheckBox.IsChecked == true && _sidecarClient == null)
+            {
+                await StartGestureSidecarAsync();
+            }
+        };
+
         Closing += (_, _) =>
         {
             _ttlTimer?.Stop();
             _catchWatchdogCts?.Cancel();
             _transferCts?.Cancel();
+            _sidecarClient?.Dispose();
             _discovery?.Dispose();
             _hostServer?.Dispose();
             _joinerClient?.Dispose();
@@ -127,6 +146,7 @@ public partial class MainWindow : Window
             File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new MacSettings
             {
                 Theme = _currentThemeKey,
+                GestureEnabled = GestureToggleCheckBox.IsChecked == true,
                 DeviceName = DeviceNameBox.Text
             }));
         }
@@ -379,6 +399,14 @@ public partial class MainWindow : Window
     {
         if (DeskFilesList.SelectedItem is MacDeskFileItem item)
         {
+            if (_heldFileForCrossDrop != null && _heldFileForCrossDrop.FilePath != item.FilePath)
+            {
+                _crossHoldTracker.Clear();
+                _heldFileForCrossDrop = null;
+                _heldCrossDropExpiresAtMs = 0L;
+                RefreshCrossGrabBanner();
+                if (_activeConnection is { IsConnected: true }) _ = _activeConnection.SendGrabCancelAsync();
+            }
             _selectedDeskFile = item;
             SelectedFileNameText.Text = item.FileName;
             SelectedFileMetaText.Text = $"{item.FormattedSize} • {item.FilePath}";
@@ -648,34 +676,53 @@ public partial class MainWindow : Window
 
     private void HandleRemoteGrabControl(SocketConnection conn, string type, string fileName, long fileSize)
     {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         switch (type)
         {
             case "grab_hold":
-                _pendingRemoteGrabOffer = new RemoteGrabOffer(fileName, fileSize, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                CrossDeviceGrabTitle.Text = $"PEER HOLDING {fileName} ({FormatBytes(fileSize)})";
-                CrossDeviceGrabSubtitle.Text = "Click Catch Now to receive encrypted file on this Mac";
-                CrossDeviceGrabBanner.IsVisible = true;
+                _crossHoldTracker.Clear();
+                _heldFileForCrossDrop = null;
+                _heldCrossDropExpiresAtMs = 0L;
+                _crossCatchTracker.OnRemoteGrabHold(fileName, fileSize, now);
+                RefreshCrossGrabBanner();
                 break;
 
             case "grab_cancel":
-                _pendingRemoteGrabOffer = null;
-                CrossDeviceGrabBanner.IsVisible = false;
+                _crossCatchTracker.Clear(resetSuppression: true);
+                RefreshCrossGrabBanner();
                 break;
 
             case "grab_declined":
                 _catchWatchdogCts?.Cancel();
-                _pendingRemoteGrabOffer = null;
-                CrossDeviceGrabBanner.IsVisible = false;
+                _crossCatchTracker.Clear(resetSuppression: true);
+                RefreshCrossGrabBanner();
                 ShowProtocolError("NO_STAGED_FILE", string.IsNullOrWhiteSpace(fileName)
-                    ? "Sender has no file locked/staged for drop."
+                    ? "Sender has no file locked/staged for fist drop."
                     : fileName);
                 break;
 
             case "grab_drop":
-                _selectedDeskFile ??= _deskFiles.FirstOrDefault();
-                if (_selectedDeskFile != null && _activeSender == null)
+                bool hadHeld = _crossHoldTracker.ConsumeHeld(now);
+                MacDeskFileItem? fileToSend = (_heldFileForCrossDrop != null && (hadHeld || now <= _heldCrossDropExpiresAtMs))
+                    ? _heldFileForCrossDrop
+                    : null;
+                if (fileToSend == null)
                 {
-                    _ = SendSelectedFileAsync();
+                    _selectedDeskFile ??= _deskFiles.FirstOrDefault();
+                    fileToSend = _selectedDeskFile;
+                }
+
+                if (fileToSend != null && _activeSender == null)
+                {
+                    _crossHoldTracker.Clear();
+                    _heldFileForCrossDrop = null;
+                    _heldCrossDropExpiresAtMs = 0L;
+                    _selectedDeskFile = fileToSend;
+                    _gestureMachine.Reset();
+                    _prevTransitionCount = 0;
+                    _lastUiGestureState = GestureState.SENDING;
+                    RefreshCrossGrabBanner();
+                    _ = SendSelectedFileAsync(fromGesture: true, fromGrabDrop: true);
                 }
                 else
                 {
@@ -686,11 +733,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnManualCatchNowClicked(object? sender, RoutedEventArgs e)
+    private void TriggerRemoteCatchDrop(RemoteGrabOffer? offer)
     {
-        var offer = _pendingRemoteGrabOffer;
-        _pendingRemoteGrabOffer = null;
-        CrossDeviceGrabBanner.IsVisible = false;
+        _crossCatchTracker.Clear();
+        RefreshCrossGrabBanner();
         if (_activeConnection is not { IsConnected: true }) return;
 
         SwitchToView("Transfer");
@@ -715,7 +761,7 @@ public partial class MainWindow : Window
             {
                 await Task.Delay(6000, token).ConfigureAwait(false);
                 Dispatcher.UIThread.Post(() => ShowProtocolError("CATCH_TIMEOUT",
-                    "Sender did not start transfer after Catch Now. Make sure sender still has the file staged."));
+                    "Sender did not start transfer after fist release. Make a fist over a staged file on sender and retry."));
             }
             catch (OperationCanceledException) { }
         }, token);
@@ -723,21 +769,84 @@ public partial class MainWindow : Window
         _ = _activeConnection.SendGrabDropAsync();
     }
 
-    private void OnDismissCrossGrabClicked(object? sender, RoutedEventArgs e)
+    private void RefreshCrossGrabBanner()
     {
-        _pendingRemoteGrabOffer = null;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var offer = _crossCatchTracker.ActiveOffer;
+        if (offer != null)
+        {
+            bool locked = _crossCatchTracker.Phase == CatchPhase.FIST_DETECTED;
+            CrossDeviceGrabBanner.IsVisible = true;
+            CrossDeviceCatchBtn.IsVisible = true;
+            CrossDeviceGrabTitle.Text = locked
+                ? $"FIST LOCKED — OPEN PALM TO RECEIVE {offer.FileName}"
+                : $"PEER HOLDING {offer.FileName} ({FormatBytes(offer.FileSize)})";
+            CrossDeviceGrabSubtitle.Text = locked
+                ? "Release your fist (open palm) now to receive file on this Mac!"
+                : "Hold closed FIST to webcam & open palm to catch, or click Catch Now";
+            return;
+        }
+
+        if (_heldFileForCrossDrop != null && now <= _heldCrossDropExpiresAtMs)
+        {
+            CrossDeviceGrabBanner.IsVisible = true;
+            CrossDeviceCatchBtn.IsVisible = false;
+            CrossDeviceGrabTitle.Text = $"IN FIST: {_heldFileForCrossDrop.FileName}";
+            CrossDeviceGrabSubtitle.Text = "Carry fist to paired device's camera & open palm to drop!";
+            return;
+        }
+
         CrossDeviceGrabBanner.IsVisible = false;
+    }
+
+    private void OnManualCatchNowClicked(object? sender, RoutedEventArgs e)
+        => TriggerRemoteCatchDrop(_crossCatchTracker.ActiveOffer);
+
+    private async void OnDismissCrossGrabClicked(object? sender, RoutedEventArgs e)
+    {
+        _crossCatchTracker.Clear(resetSuppression: true);
+        _crossHoldTracker.Clear();
+        if (_heldFileForCrossDrop != null)
+        {
+            _heldFileForCrossDrop = null;
+            _heldCrossDropExpiresAtMs = 0L;
+            if (_activeConnection is { IsConnected: true })
+            {
+                try { await _activeConnection.SendGrabCancelAsync(); } catch { }
+            }
+        }
+        RefreshCrossGrabBanner();
     }
 
     private void OnBackToDeskClicked(object? sender, RoutedEventArgs e) => SwitchToView("Desk");
 
     private void OnSendSelectedClicked(object? sender, RoutedEventArgs e)
-        => _ = SendSelectedFileAsync();
+        => _ = SendSelectedFileAsync(fromGesture: false);
 
-    private async Task SendSelectedFileAsync()
+    private async Task SendSelectedFileAsync(bool fromGesture = false, bool fromGrabDrop = false)
     {
         _selectedDeskFile ??= _deskFiles.FirstOrDefault();
-        if (_activeSender != null || _selectedDeskFile == null || _activeConnection is not { IsConnected: true }) return;
+        if (_activeSender != null || _selectedDeskFile == null) return;
+        if (_activeConnection is not { IsConnected: true })
+        {
+            if (fromGesture)
+            {
+                SidecarNoticeText.Text = "Gesture Drop triggered, but no peer is connected. Pair in Host or Join tab first.";
+                SidecarNoticeBanner.IsVisible = true;
+            }
+            return;
+        }
+
+        bool hadPendingCrossHold = _heldFileForCrossDrop != null || !string.IsNullOrEmpty(_crossHoldTracker.HeldFileName);
+        _crossHoldTracker.Clear();
+        _heldFileForCrossDrop = null;
+        _heldCrossDropExpiresAtMs = 0L;
+        RefreshCrossGrabBanner();
+        if (hadPendingCrossHold && !fromGrabDrop)
+        {
+            _ = _activeConnection.SendGrabCancelAsync();
+        }
+
         SwitchToView("Transfer");
         TransferHeaderText.Text = "Sending File";
         TransferErrorBanner.IsVisible = false;
@@ -755,6 +864,8 @@ public partial class MainWindow : Window
         try
         {
             string sha = await senderEngine.SendAsync(0, _transferCts.Token);
+            _gestureMachine.OnTransferComplete(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            _lastUiGestureState = _gestureMachine.State;
             await _historyRepo.UpsertAsync(new TransferRecord
             {
                 Id = senderEngine.FileId, Dir = "send", Peer = _pairedPeerName,
@@ -766,11 +877,22 @@ public partial class MainWindow : Window
         }
         catch (ProtocolException pex)
         {
+            _gestureMachine.OnTransferAborted();
+            _lastUiGestureState = _gestureMachine.State;
+            _prevTransitionCount = _gestureMachine.GetTransitions().Count;
             Dispatcher.UIThread.Post(() => ShowProtocolError(pex.ErrorCode, pex.Message));
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            _gestureMachine.OnTransferAborted();
+            _lastUiGestureState = _gestureMachine.State;
+            _prevTransitionCount = _gestureMachine.GetTransitions().Count;
+        }
         catch (Exception ex)
         {
+            _gestureMachine.OnTransferAborted();
+            _lastUiGestureState = _gestureMachine.State;
+            _prevTransitionCount = _gestureMachine.GetTransitions().Count;
             Dispatcher.UIThread.Post(() => ShowProtocolError("PEER_LEFT", ex.Message));
         }
         finally { _activeSender = null; }
@@ -782,8 +904,11 @@ public partial class MainWindow : Window
         receiver.OfferReceived += offer => Dispatcher.UIThread.Post(() =>
         {
             _catchWatchdogCts?.Cancel();
-            _pendingRemoteGrabOffer = null;
-            CrossDeviceGrabBanner.IsVisible = false;
+            _crossCatchTracker.Clear(resetSuppression: true);
+            _crossHoldTracker.Clear();
+            _heldFileForCrossDrop = null;
+            _heldCrossDropExpiresAtMs = 0L;
+            RefreshCrossGrabBanner();
             SwitchToView("Transfer");
             TransferHeaderText.Text = "Receiving File";
             TransferErrorBanner.IsVisible = false;
@@ -896,6 +1021,9 @@ public partial class MainWindow : Window
     {
         _activeSender?.Cancel();
         _transferCts?.Cancel();
+        _gestureMachine.OnTransferAborted();
+        _lastUiGestureState = _gestureMachine.State;
+        _prevTransitionCount = _gestureMachine.GetTransitions().Count;
     }
 
     private void OnOpenCompletedTransferClick(object? sender, RoutedEventArgs e)
@@ -989,5 +1117,233 @@ public partial class MainWindow : Window
         if (_discovery != null && !string.IsNullOrWhiteSpace(DeviceNameBox.Text))
             _discovery.DeviceName = DeviceNameBox.Text;
         SaveSettings();
+    }
+
+    // =========================================================================
+    // CAMERA GESTURE ENGINE (PALM -> FIST -> RELEASE)
+    // =========================================================================
+
+    private async void OnGestureToggleChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || !IsLoaded) return;
+        bool enabled = GestureToggleCheckBox.IsChecked == true;
+        SaveSettings();
+
+        if (enabled) await StartGestureSidecarAsync();
+        else StopGestureSidecar();
+    }
+
+    private async Task StartGestureSidecarAsync()
+    {
+        GestureDebugPanel.IsVisible = true;
+        GestureHeaderPill.IsVisible = true;
+        SidecarNoticeBanner.IsVisible = false;
+
+        _sidecarClient?.Dispose();
+        _gestureMachine.Reset();
+        UpdateGestureDebugUi(GestureState.IDLE, _gestureMachine.SmoothedAnchor);
+
+        _sidecarClient = new SidecarWebSocketClient(_gestureMachine);
+        GestureHeaderText.Text = "CAM • STARTING";
+        _sidecarClient.StateUpdated += (state, anchor) => Dispatcher.UIThread.Post(() =>
+        {
+            if (SidecarNoticeBanner.IsVisible) SidecarNoticeBanner.IsVisible = false;
+            UpdateGestureDebugUi(state, anchor);
+        });
+        _sidecarClient.SidecarCrashed += notice => Dispatcher.UIThread.Post(() =>
+        {
+            SidecarNoticeText.Text = $"{notice} (On Mac: run ./setup_camera_mac.sh once inside MACBUILD.)";
+            SidecarNoticeBanner.IsVisible = true;
+            GestureHeaderText.Text = "CAM • OFFLINE";
+            if (Application.Current?.Resources["MacTextTertiaryBrush"] is IBrush tb)
+                GestureHeaderDot.Fill = tb;
+        });
+
+        string[] candidates =
+        [
+            System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "GestureSidecar", "sidecar.py")),
+            System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "windows", "GestureSidecar", "sidecar.py")),
+            System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "windows", "GestureSidecar", "sidecar.py")),
+            System.IO.Path.GetFullPath(System.IO.Path.Combine(Environment.CurrentDirectory, "windows", "GestureSidecar", "sidecar.py")),
+        ];
+        string scriptPath = candidates.FirstOrDefault(File.Exists) ?? candidates[0];
+
+        await _sidecarClient.StartWithProcessAsync(scriptPath, port: 0);
+    }
+
+    private void StopGestureSidecar()
+    {
+        GestureDebugPanel.IsVisible = false;
+        GestureHeaderPill.IsVisible = false;
+        SidecarNoticeBanner.IsVisible = false;
+        _sidecarClient?.Dispose();
+        _sidecarClient = null;
+        _gestureMachine.Reset();
+        _crossCatchTracker.Clear(resetSuppression: true);
+        _crossHoldTracker.Clear();
+        _heldFileForCrossDrop = null;
+        _heldCrossDropExpiresAtMs = 0L;
+        RefreshCrossGrabBanner();
+        UpdateGestureDebugUi(GestureState.IDLE, _gestureMachine.SmoothedAnchor);
+    }
+
+    private void OnReplay30sGestureLogClicked(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string? path = FindFixtureLogPath();
+            if (path == null)
+            {
+                SidecarNoticeText.Text = "Could not locate shared/fixtures/gesture_log_30s.json.";
+                SidecarNoticeBanner.IsVisible = true;
+                return;
+            }
+            var log = GestureLogReplay.Parse(File.ReadAllText(path));
+            _gestureMachine.Reset();
+            GestureLogReplay.Replay(log, _gestureMachine);
+            GestureDebugPanel.IsVisible = true;
+            UpdateGestureDebugUi(_gestureMachine.State, _gestureMachine.SmoothedAnchor);
+        }
+        catch (Exception ex)
+        {
+            SidecarNoticeText.Text = $"Replay error: {ex.Message}";
+            SidecarNoticeBanner.IsVisible = true;
+        }
+    }
+
+    private static string? FindFixtureLogPath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            string candidate = System.IO.Path.Combine(dir.FullName, "shared", "fixtures", "gesture_log_30s.json");
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
+    private void UpdateGestureDebugUi(GestureState state, LandmarkPoint anchor)
+    {
+        var pose = _gestureMachine.CurrentPose;
+        string poseTag = pose switch
+        {
+            RecognizedPose.OPEN_PALM => "PALM",
+            RecognizedPose.FIST => "FIST",
+            RecognizedPose.NEUTRAL => "HAND",
+            _ => "LISTENING"
+        };
+        GestureStateText.Text = $"GESTURE: {state} • {poseTag}";
+        GestureAnchorText.Text = $"Anchor (LERP 0.25): x={anchor.X:F2}, y={anchor.Y:F2}";
+        GestureHeaderText.Text = $"{state} • {poseTag}";
+        bool activePose = pose != RecognizedPose.NO_HAND || state != GestureState.IDLE;
+        string dotKey = state is GestureState.SENDING or GestureState.DONE
+            ? "MacSuccessBrush"
+            : activePose ? "MacAccentBrush" : "MacTextTertiaryBrush";
+        if (Application.Current?.Resources[dotKey] is IBrush dotBrush)
+            GestureHeaderDot.Fill = dotBrush;
+        if (Application.Current?.Resources[activePose ? "MacAccentBrush" : "MacBorderBrush"] is IBrush pillBrush)
+            GestureHeaderPill.BorderBrush = pillBrush;
+
+        GestureGuideHintText.Text = state switch
+        {
+            GestureState.IDLE => "Step 1: Hold OPEN PALM facing webcam (0.4s) to select file",
+            GestureState.TRAY_OPEN => "Step 2: Close FIST to grab the staged file into your hand",
+            GestureState.HOLDING => "Step 3: Move FIST to peer's camera & open palm to drop (or lift high here)",
+            GestureState.ARMED => "Step 4: ARMED — OPEN PALM now to launch transfer!",
+            GestureState.SENDING => "Hand drop triggered — sending file to paired peer...",
+            GestureState.DONE => "Drop complete!",
+            _ => ""
+        };
+
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var pendingOffer = _crossCatchTracker.ActiveOffer;
+        if (pendingOffer != null)
+        {
+            var latestFrame = _sidecarClient?.LastFrame;
+            var catchPhase = latestFrame != null
+                ? _crossCatchTracker.ProcessFrame(latestFrame, nowMs)
+                : _crossCatchTracker.ProcessPose(pose, nowMs);
+            if (catchPhase == CatchPhase.TRIGGERED) TriggerRemoteCatchDrop(pendingOffer);
+            else RefreshCrossGrabBanner();
+        }
+
+        if ((state == GestureState.TRAY_OPEN || state == GestureState.HOLDING) && _selectedDeskFile == null)
+        {
+            _selectedDeskFile = _deskFiles.FirstOrDefault();
+            if (_selectedDeskFile != null)
+            {
+                SelectedFileNameText.Text = _selectedDeskFile.FileName;
+                SelectedFileMetaText.Text = $"{_selectedDeskFile.FormattedSize} • {_selectedDeskFile.FilePath}";
+            }
+        }
+
+        if (_heldFileForCrossDrop != null && !_crossHoldTracker.IsHeldActive(nowMs))
+        {
+            _heldFileForCrossDrop = null;
+            _heldCrossDropExpiresAtMs = 0L;
+            RefreshCrossGrabBanner();
+        }
+
+        bool canSenderGrab = _activeSender == null &&
+                             _activeConnection is { IsConnected: true } &&
+                             !_crossCatchTracker.IsCatchSuppressionActive(nowMs);
+        if (canSenderGrab && _selectedDeskFile == null)
+        {
+            _selectedDeskFile = _deskFiles.FirstOrDefault();
+        }
+
+        if (canSenderGrab && _selectedDeskFile != null &&
+            _crossHoldTracker.ProcessPose(pose, _selectedDeskFile.FileName, _selectedDeskFile.SizeBytes, true, nowMs))
+        {
+            _heldFileForCrossDrop = _selectedDeskFile;
+            _heldCrossDropExpiresAtMs = nowMs + CrossDeviceHoldTracker.HoldTtlMs;
+            RefreshCrossGrabBanner();
+            _ = _activeConnection!.SendGrabHoldAsync(_selectedDeskFile.FileName, _selectedDeskFile.SizeBytes);
+        }
+
+        var transitions = _gestureMachine.GetTransitions();
+        if (transitions.Count > _prevTransitionCount)
+        {
+            var lastTr = transitions[^1];
+            _prevTransitionCount = transitions.Count;
+            if (lastTr.To == GestureState.HOLDING && canSenderGrab && _selectedDeskFile != null && _heldFileForCrossDrop == null)
+            {
+                _crossHoldTracker.Lock(_selectedDeskFile.FileName, _selectedDeskFile.SizeBytes, nowMs);
+                _heldFileForCrossDrop = _selectedDeskFile;
+                _heldCrossDropExpiresAtMs = nowMs + CrossDeviceHoldTracker.HoldTtlMs;
+                RefreshCrossGrabBanner();
+                _ = _activeConnection!.SendGrabHoldAsync(_selectedDeskFile.FileName, _selectedDeskFile.SizeBytes);
+            }
+            else if (lastTr.To == GestureState.SENDING && _heldFileForCrossDrop != null)
+            {
+                _crossHoldTracker.Clear();
+                _heldFileForCrossDrop = null;
+                _heldCrossDropExpiresAtMs = 0L;
+                RefreshCrossGrabBanner();
+                if (_activeConnection is { IsConnected: true }) _ = _activeConnection.SendGrabCancelAsync();
+            }
+        }
+        else if (transitions.Count == 0)
+        {
+            _prevTransitionCount = 0;
+        }
+
+        if (state == GestureState.SENDING && _lastUiGestureState != GestureState.SENDING)
+        {
+            _lastUiGestureState = state;
+            _ = SendSelectedFileAsync(fromGesture: true);
+        }
+        else
+        {
+            _lastUiGestureState = state;
+        }
+
+        var lines = transitions
+            .Select(t => $"{t.From} -> {t.To} @ {t.Ts}ms (frames={t.Frames})")
+            .Concat(_gestureMachine.GetMisTriggers().Select(m => $"[MIS-TRIGGER] {m.Candidate} ({m.MatchedFrames}/{m.Required}) @ {m.Ts}ms"))
+            .Reverse()
+            .ToList();
+        GestureLogList.ItemsSource = lines;
     }
 }

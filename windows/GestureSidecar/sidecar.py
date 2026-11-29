@@ -155,6 +155,8 @@ def open_webcam():
     backends = [None]
     if sys.platform == "win32" and hasattr(cv2, "CAP_DSHOW"):
         backends.append(cv2.CAP_DSHOW)
+    elif sys.platform == "darwin" and hasattr(cv2, "CAP_AVFOUNDATION"):
+        backends.append(cv2.CAP_AVFOUNDATION)
 
     for attempt in range(3):
         for backend in backends:

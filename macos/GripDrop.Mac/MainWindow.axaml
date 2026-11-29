@@ -74,7 +74,20 @@
                         <TextBlock x:Name="HeaderMetaText" Text="01 / DESK STAGE" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
                         <TextBlock x:Name="HeaderTitleText" Text="DROP WORKSPACE" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="UDP 52820 • TCP 52821 • E2E AES-256-GCM" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <Border x:Name="GestureHeaderPill" IsVisible="False"
+                                Background="{DynamicResource MacElevatedBrush}"
+                                BorderBrush="{DynamicResource MacBorderBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Ellipse x:Name="GestureHeaderDot" Width="7" Height="7" Fill="{DynamicResource MacAccentBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="GestureHeaderText" Text="CAM • IDLE"
+                                           Foreground="{DynamicResource MacTextSecondaryBrush}"
+                                           FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="UDP 52820 • TCP 52821 • E2E AES-256-GCM" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
                 <Border x:Name="HeaderRule" Height="3" Background="{DynamicResource MacRuleBrush}" />
                 <!-- Cross-Device Fist Catch Banner -->
@@ -86,7 +99,7 @@
                             <TextBlock x:Name="CrossDeviceGrabTitle" Text="PEER HOLDING FILE" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="12" FontWeight="Bold" />
                             <TextBlock x:Name="CrossDeviceGrabSubtitle" Text="Click Catch Now to start encrypted transfer" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="11" />
                         </StackPanel>
-                        <Button Grid.Column="1" Content="Catch Now →" Click="OnManualCatchNowClicked" Classes="MacPrimary" Padding="14,7" Margin="8,0" />
+                        <Button x:Name="CrossDeviceCatchBtn" Grid.Column="1" Content="Catch Now →" Click="OnManualCatchNowClicked" Classes="MacPrimary" Padding="14,7" Margin="8,0" />
                         <Button Grid.Column="2" Content="Dismiss" Click="OnDismissCrossGrabClicked" Classes="MacSecondary" Padding="10,7" />
                     </Grid>
                 </Border>
@@ -114,6 +127,10 @@
                                 </Grid>
 
                                 <Button Content="+ Add Files to Desk" Click="OnAddFileClicked" Classes="MacSecondary" HorizontalAlignment="Left" Padding="14,8" />
+
+                                <Border x:Name="SidecarNoticeBanner" IsVisible="False" Background="#26F59E0B" BorderBrush="#80F59E0B" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                    <TextBlock x:Name="SidecarNoticeText" Text="Camera gesture sidecar unavailable — run ./setup_camera_mac.sh inside MACBUILD to enable." Foreground="#FFE0B472" FontSize="11.5" TextWrapping="Wrap" />
+                                </Border>
 
                                 <ListBox x:Name="DeskFilesList" Background="Transparent" BorderThickness="0" MaxHeight="340" SelectionChanged="OnDeskFileSelected">
                                     <ListBox.ItemTemplate>
@@ -170,6 +187,18 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
+
+                            <Border x:Name="GestureDebugPanel" IsVisible="False" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock x:Name="GestureStateText" Text="GESTURE: IDLE" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="Replay 30s Log" Click="OnReplay30sGestureLogClicked" Classes="MacSecondary" Padding="10,4" FontSize="11" />
+                                    </Grid>
+                                    <TextBlock x:Name="GestureAnchorText" Text="Anchor (LERP 0.25): x=0.50, y=0.70" Foreground="{DynamicResource MacTextSecondaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" />
+                                    <TextBlock x:Name="GestureGuideHintText" Text="Step 1: Open Palm → Step 2: Close Fist → Step 3: Release Fist" Foreground="{DynamicResource MacAccentBrush}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <ListBox x:Name="GestureLogList" MaxHeight="90" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MacSuccessBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10.5" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
@@ -372,13 +401,24 @@
                 <!-- 6. SETTINGS -->
                 <ScrollViewer x:Name="SettingsView" IsVisible="False" VerticalScrollBarVisibility="Auto">
                     <Grid ColumnDefinitions="*,18,*">
-                        <Border Grid.Column="0" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="24" VerticalAlignment="Top">
-                            <StackPanel Spacing="12">
-                                <TextBlock Text="Settings" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="22" FontWeight="Bold" />
-                                <TextBlock Text="DEVICE NAME ON LAN" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" />
-                                <TextBox x:Name="DeviceNameBox" TextChanged="OnDeviceNameChanged" />
-                            </StackPanel>
-                        </Border>
+                        <StackPanel Grid.Column="0" Spacing="14">
+                            <Border Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="20">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Margin="0,0,14,0" Spacing="4">
+                                        <TextBlock Text="Camera Gestures (Palm → Fist → Release)" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="16" FontWeight="Bold" />
+                                        <TextBlock Text="Enable Mac webcam palm, fist grab, and open-palm release tracking. Requires Python 3 camera deps (run ./setup_camera_mac.sh once)." Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="GestureToggleCheckBox" Grid.Column="1" IsChecked="False" IsCheckedChanged="OnGestureToggleChanged" Content="Enabled" Foreground="{DynamicResource MacAccentBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <Border Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="20">
+                                <StackPanel Spacing="12">
+                                    <TextBlock Text="DEVICE NAME ON LAN" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" />
+                                    <TextBox x:Name="DeviceNameBox" TextChanged="OnDeviceNameChanged" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                         <Border Grid.Column="2" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="24" VerticalAlignment="Top">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="SECURITY &amp; RECEIVE FOLDER" Foreground="{DynamicResource MacSuccessBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" />

@@ -18,4 +18,19 @@
   <ItemGroup>
     <ProjectReference Include="..\..\windows\GripDrop.Core\GripDrop.Core.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\windows\GestureSidecar\sidecar.py" Link="GestureSidecar\sidecar.py">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\windows\GestureSidecar\hand_landmarker.task" Link="GestureSidecar\hand_landmarker.task">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\windows\GestureSidecar\requirements.txt" Link="GestureSidecar\requirements.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\shared\fixtures\gesture_log_30s.json" Link="shared\fixtures\gesture_log_30s.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
 </Project>

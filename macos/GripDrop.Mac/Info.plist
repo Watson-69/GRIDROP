@@ -22,5 +22,7 @@
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
     <string>GRIPDROP discovers paired phones and PCs directly over local Wi-Fi (UDP 52820 / TCP 52821).</string>
+    <key>NSCameraUsageDescription</key>
+    <string>GRIPDROP uses your Mac camera strictly on-device for palm, fist, and release gesture tracking; no camera frames ever leave your Mac.</string>
 </dict>
 </plist>
