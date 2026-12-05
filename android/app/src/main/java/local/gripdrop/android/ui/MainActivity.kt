@@ -1,6 +1,7 @@
 package local.gripdrop.android.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -105,13 +106,11 @@ class MainActivity : ComponentActivity() {
     // Tray files state
     private val trayFiles = mutableStateListOf<TrayFile>()
 
-    // SAF file picker
+    // SAF multi-file picker
     private val openDocumentLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            addFileToTray(uri)
-        }
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        uris.forEach { uri -> addFileToTray(uri) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1015,6 +1014,38 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 selectedTrayFile = picked
+                            },
+                            onRemoveFile = { fileToRemove ->
+                                val idx = trayFiles.indexOfFirst { it.id == fileToRemove.id }
+                                if (idx >= 0) {
+                                    trayFiles.removeAt(idx)
+                                    if (heldFileForCrossDrop?.id == fileToRemove.id) {
+                                        crossHoldTracker.clear()
+                                        heldFileForCrossDrop = null
+                                        heldExpiresAtMs = 0L
+                                        val c = activeConn
+                                        if (c != null && c.isConnected) {
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                try { c.sendGrabCancel() } catch (_: Exception) {}
+                                            }
+                                        }
+                                    }
+                                    if (selectedTrayFile?.id == fileToRemove.id) {
+                                        selectedTrayFile = trayFiles.getOrNull(idx.coerceAtMost(trayFiles.lastIndex))
+                                    }
+                                }
+                            },
+                            onOpenFile = { fileToOpen ->
+                                try {
+                                    val uri = Uri.parse(fileToOpen.uriString)
+                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, fileToOpen.mime.ifBlank { "*/*" })
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    startActivity(Intent.createChooser(viewIntent, "Open ${fileToOpen.name}"))
+                                } catch (_: Exception) {
+                                    Toast.makeText(this@MainActivity, "No app available to open ${fileToOpen.name}", Toast.LENGTH_SHORT).show()
+                                }
                             },
                             isPairedWithPeer = activeConn != null,
                             pairedPeerName = pairedPeerName,

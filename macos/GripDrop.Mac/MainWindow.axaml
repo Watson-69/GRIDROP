@@ -106,97 +106,168 @@
             </StackPanel>
 
             <Grid Grid.Row="1" Margin="28,18,28,22">
-                <!-- 1. DESK -->
+                <!-- 1. DESK (Mac-Native Desktop Drop Workspace) -->
                 <ScrollViewer x:Name="DeskView" VerticalScrollBarVisibility="Auto">
-                    <Grid ColumnDefinitions="1.3*,18,1*">
+                    <Grid ColumnDefinitions="1.35*,18,1*">
+                        <!-- Left Pane: Drop Zone, Static File Preview & Visible Queue -->
                         <Border Grid.Column="0" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="20">
-                            <StackPanel Spacing="12">
+                            <StackPanel Spacing="14">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel>
-                                        <TextBlock Text="GRIPDROP POCKET" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="20" FontWeight="Bold" />
-                                        <TextBlock x:Name="DeskFileCountText" Text="Drag &amp; drop files onto window or click + Add File" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12" />
+                                        <TextBlock Text="Files to Send" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="18" FontWeight="Bold" />
+                                        <TextBlock x:Name="DeskFileCountText" Text="No files selected yet • Drop files anywhere on window or click Add" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12" />
                                     </StackPanel>
-                                    <Border Grid.Column="1" Background="{DynamicResource MacElevatedBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="3" VerticalAlignment="Top">
-                                        <StackPanel Orientation="Horizontal" Spacing="3">
-                                            <Button x:Name="PresetBtnGraphite" Content="Graphite" Click="OnThemeClicked" Tag="Graphite" Classes="MacSecondary" Padding="9,5" FontSize="11" />
-                                            <Button x:Name="PresetBtnMist" Content="Mist" Click="OnThemeClicked" Tag="Mist" Classes="MacSecondary" Padding="9,5" FontSize="11" />
-                                            <Button x:Name="PresetBtnSandstone" Content="Sandstone" Click="OnThemeClicked" Tag="Sandstone" Classes="MacSecondary" Padding="9,5" FontSize="11" />
-                                            <Button x:Name="PresetBtnSage" Content="Sage" Click="OnThemeClicked" Tag="Sage" Classes="MacSecondary" Padding="9,5" FontSize="11" />
-                                        </StackPanel>
-                                    </Border>
+                                    <Button Grid.Column="1" Content="+ Add Files (⌘O)" Click="OnAddFileClicked" Classes="MacPrimary" Padding="14,8" FontSize="12" VerticalAlignment="Center" />
                                 </Grid>
-
-                                <Button Content="+ Add Files to Desk" Click="OnAddFileClicked" Classes="MacSecondary" HorizontalAlignment="Left" Padding="14,8" />
 
                                 <Border x:Name="SidecarNoticeBanner" IsVisible="False" Background="#26F59E0B" BorderBrush="#80F59E0B" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                     <TextBlock x:Name="SidecarNoticeText" Text="Camera gesture sidecar unavailable — run ./setup_camera_mac.sh inside MACBUILD to enable." Foreground="#FFE0B472" FontSize="11.5" TextWrapping="Wrap" />
                                 </Border>
 
-                                <ListBox x:Name="DeskFilesList" Background="Transparent" BorderThickness="0" MaxHeight="340" SelectionChanged="OnDeskFileSelected">
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Background="{DynamicResource MacElevatedBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,3">
-                                                <Grid ColumnDefinitions="*,Auto">
-                                                    <TextBlock Text="{Binding FileName}" Foreground="{DynamicResource MacTextPrimaryBrush}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding FormattedSize}" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center" />
-                                                </Grid>
+                                <!-- Empty Drag & Drop Zone -->
+                                <Border x:Name="DeskEmptyDropZone" IsVisible="True"
+                                        Background="{DynamicResource MacBgBrush}"
+                                        BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1.5" CornerRadius="10" Padding="26,34">
+                                    <StackPanel HorizontalAlignment="Center" Spacing="8">
+                                        <TextBlock Text="Drop files here to stage for Mac or mobile transfer" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" />
+                                        <TextBlock Text="Supports multiple files of any type, or press ⌘O to browse Finder." Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12" HorizontalAlignment="Center" TextWrapping="Wrap" />
+                                        <Button Content="Choose Files from Finder…" Click="OnAddFileClicked" Classes="MacSecondary" Padding="16,8" Margin="0,6,0,0" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Selected File Static Preview & Native Mac Actions -->
+                                <Border x:Name="DeskActivePreviewCard" IsVisible="False"
+                                        Background="{DynamicResource MacElevatedBrush}"
+                                        BorderBrush="{DynamicResource MacAccentBrush}" BorderThickness="1.2" CornerRadius="10" Padding="16">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Grid.Column="0" Background="{DynamicResource MacBgBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="DeskPreviewExtBadge" Text="FILE" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="12" FontWeight="Bold" />
                                             </Border>
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock x:Name="DeskPreviewFileName" Text="filename.ext" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="DeskPreviewFileDetails" Text="0 KB • Folder" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="DeskQueueCounterText" Grid.Column="2" Text="1 of 1" Foreground="{DynamicResource MacTextSecondaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                        </Grid>
+
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                                <Button Content="Open" Click="OnDeskOpenFileClicked" Classes="MacSecondary" Padding="12,6" FontSize="12" />
+                                                <Button Content="Reveal in Finder" Click="OnDeskRevealFinderClicked" Classes="MacSecondary" Padding="12,6" FontSize="12" />
+                                                <Button Content="Remove" Click="OnDeskRemoveActiveClicked" Classes="MacSecondary" Foreground="{DynamicResource MacErrorBrush}" Padding="12,6" FontSize="12" />
+                                            </StackPanel>
+                                            <StackPanel x:Name="DeskPaginationPanel" Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="False">
+                                                <Button Content="← Previous" Click="OnDeskPrevFileClicked" Classes="MacSecondary" Padding="10,6" FontSize="11.5" />
+                                                <Button Content="Next →" Click="OnDeskNextFileClicked" Classes="MacSecondary" Padding="10,6" FontSize="11.5" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Visible Staged Queue -->
+                                <StackPanel x:Name="DeskQueueSection" IsVisible="False" Spacing="6">
+                                    <TextBlock Text="QUEUED FILES (DOUBLE-CLICK TO OPEN)" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                    <ListBox x:Name="DeskFilesList" Background="Transparent" BorderThickness="0" MaxHeight="240" SelectionChanged="OnDeskFileSelected" DoubleTapped="OnDeskFileDoubleTapped">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource MacElevatedBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,3">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                                                        <Border Grid.Column="0" Background="{DynamicResource MacBgBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="5" Padding="7,3" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding DisplayExt}" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                                        </Border>
+                                                        <TextBlock Grid.Column="1" Text="{Binding FileName}" Foreground="{DynamicResource MacTextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding FormattedSize}" Foreground="{DynamicResource MacTextSecondaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" Margin="10,0,10,0" VerticalAlignment="Center" />
+                                                        <Button Grid.Column="3" Content="✕" Tag="{Binding}" Click="OnDeskRemoveRowClicked" ToolTip.Tip="Remove from queue" Classes="MacSecondary" Padding="7,3" FontSize="11" Foreground="{DynamicResource MacErrorBrush}" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 
+                        <!-- Right Pane: Connection, Primary Send, Live Status & Details -->
                         <StackPanel Grid.Column="2" Spacing="14">
-                            <Border x:Name="SelectedFilePanel" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacAccentBrush}" BorderThickness="1.5" CornerRadius="12" Padding="18">
-                                <StackPanel Spacing="10">
-                                    <TextBlock Text="READY TO DISPATCH" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
-                                    <TextBlock x:Name="SelectedFileNameText" Text="Select or add a file" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="15" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock x:Name="SelectedFileMetaText" Text="Ready on macOS" Foreground="{DynamicResource MacTextSecondaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                    <Button Content="Send to Paired Peer →" Click="OnSendSelectedClicked" Classes="MacPrimary" Height="42" HorizontalAlignment="Stretch" />
-                                    <Grid x:Name="DeskQuickPairRow" ColumnDefinitions="*,8,*">
-                                        <Button Grid.Column="0" Content="Pair: Common Wi-Fi" Click="OnDeskPairWifiClicked" Classes="MacSecondary" Height="36" FontSize="11" HorizontalAlignment="Stretch" />
-                                        <Button Grid.Column="2" Content="Pair: QR Link" Click="OnDeskPairQrClicked" Classes="MacSecondary" Height="36" FontSize="11" HorizontalAlignment="Stretch" />
+                            <!-- 1. Connection Card -->
+                            <Border Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="18">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="CONNECTION" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Ellipse x:Name="DeskConnectionDot" Width="8" Height="8" Fill="{DynamicResource MacTextTertiaryBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="DeskConnectionTitle" Text="Not connected to a device" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="14.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="DeskConnectionSubtitle" Text="Choose Common Wi-Fi or QR Link to connect before sending." Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <Grid x:Name="DeskQuickPairRow" ColumnDefinitions="*,8,*" Margin="0,4,0,0">
+                                        <Button Grid.Column="0" Content="Common Wi-Fi" Click="OnDeskPairWifiClicked" Classes="MacSecondary" Height="38" FontSize="12" HorizontalAlignment="Stretch" />
+                                        <Button Grid.Column="2" Content="QR Link" Click="OnDeskPairQrClicked" Classes="MacSecondary" Height="38" FontSize="12" HorizontalAlignment="Stretch" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
 
-                            <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,12,Auto">
-                                <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14">
-                                    <StackPanel>
-                                        <TextBlock Text="STREAMS" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
-                                        <TextBlock Text="04" Foreground="{DynamicResource MacTextPrimaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="24" FontWeight="Bold" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14">
-                                    <StackPanel>
-                                        <TextBlock Text="CHUNK" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
-                                        <TextBlock Text="512K" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="24" FontWeight="Bold" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Grid.Row="2" Grid.Column="0" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14">
-                                    <StackPanel>
-                                        <TextBlock Text="COMPLETED" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
-                                        <TextBlock x:Name="CompletedCountText" Text="0" Foreground="{DynamicResource MacSuccessBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="24" FontWeight="Bold" />
-                                    </StackPanel>
-                                </Border>
-                                <Border Grid.Row="2" Grid.Column="2" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14">
-                                    <StackPanel>
-                                        <TextBlock Text="TCP PORT" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
-                                        <TextBlock Text="52821" Foreground="{DynamicResource MacTextPrimaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="24" FontWeight="Bold" />
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
+                            <!-- 2. Send Selected File Card -->
+                            <Border x:Name="SelectedFilePanel" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="18">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="SEND FILE" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10" FontWeight="Bold" />
+                                    <TextBlock x:Name="SelectedFileNameText" Text="No file selected" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="15.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="SelectedFileMetaText" Text="Add or drop a file on the left to prepare a transfer." Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <Button x:Name="SendSelectedBtn" Content="Connect a Device First" Click="OnSendSelectedClicked" Classes="MacPrimary" IsEnabled="False" Height="44" HorizontalAlignment="Stretch" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
 
+                            <!-- 3. Live Desk Transfer / Completed / Error Banner -->
+                            <Border x:Name="DeskTransferStatusCard" IsVisible="False" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
+                                <StackPanel Spacing="6">
+                                    <TextBlock x:Name="DeskTransferStatusTitle" Text="Transferring…" Foreground="{DynamicResource MacTextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" />
+                                    <TextBlock x:Name="DeskTransferStatusDetail" Text="" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
+                                    <ProgressBar x:Name="DeskTransferProgressBar" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource MacAccentBrush}" Background="{DynamicResource MacElevatedBrush}" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 4. Secondary Network & Transfer Details -->
+                            <Expander Header="Transfer &amp; Network Details" IsExpanded="False" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="12.5" FontWeight="SemiBold">
+                                <StackPanel Spacing="10" Margin="0,10,0,0">
+                                    <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,10,Auto">
+                                        <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="Parallel Streams" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="11" />
+                                                <TextBlock Text="4" Foreground="{DynamicResource MacTextPrimaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="20" FontWeight="Bold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="Chunk Window" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="11" />
+                                                <TextBlock Text="512 KB" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="20" FontWeight="Bold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Grid.Column="0" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="Completed" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="11" />
+                                                <TextBlock x:Name="CompletedCountText" Text="0" Foreground="{DynamicResource MacSuccessBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="20" FontWeight="Bold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Grid.Column="2" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="LAN Port" Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="11" />
+                                                <TextBlock Text="52821" Foreground="{DynamicResource MacTextPrimaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="20" FontWeight="Bold" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Text="Direct LAN transfer • End-to-end AES-256-GCM • Shortcuts: ⌘O (Add), ⌘↩ (Send), ⌫ (Remove), ⌘1..6 (Views)" Foreground="{DynamicResource MacTextTertiaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Expander>
+
+                            <!-- 5. Optional Hand Gestures Panel -->
                             <Border x:Name="GestureDebugPanel" IsVisible="False" Background="{DynamicResource MacSurfaceBrush}" BorderBrush="{DynamicResource MacBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
                                 <StackPanel Spacing="6">
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock x:Name="GestureStateText" Text="GESTURE: IDLE" Foreground="{DynamicResource MacAccentBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
-                                        <Button Grid.Column="1" Content="Replay 30s Log" Click="OnReplay30sGestureLogClicked" Classes="MacSecondary" Padding="10,4" FontSize="11" />
+                                        <TextBlock x:Name="GestureStateText" Text="Hand Gestures: Ready" Foreground="{DynamicResource MacAccentBrush}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="Replay 30s" Click="OnReplay30sGestureLogClicked" Classes="MacSecondary" Padding="10,4" FontSize="11" />
                                     </Grid>
-                                    <TextBlock x:Name="GestureAnchorText" Text="Anchor (LERP 0.25): x=0.50, y=0.70" Foreground="{DynamicResource MacTextSecondaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="11" />
-                                    <TextBlock x:Name="GestureGuideHintText" Text="Step 1: Open Palm → Step 2: Close Fist → Step 3: Release Fist" Foreground="{DynamicResource MacAccentBrush}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <ListBox x:Name="GestureLogList" MaxHeight="90" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MacSuccessBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10.5" />
+                                    <TextBlock x:Name="GestureGuideHintText" Text="Optional: Show open palm, close fist to grab, lift or move to peer, open palm to drop." Foreground="{DynamicResource MacTextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="GestureAnchorText" Text="Anchor (LERP 0.25): x=0.50, y=0.70" Foreground="{DynamicResource MacTextTertiaryBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10.5" />
+                                    <ListBox x:Name="GestureLogList" MaxHeight="84" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MacSuccessBrush}" FontFamily="Menlo,Consolas,monospace" FontSize="10.5" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>

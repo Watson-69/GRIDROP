@@ -64,6 +64,8 @@ fun TrayScreen(
     onToggleTray: () -> Unit,
     onAddFile: () -> Unit,
     onSelectFile: (TrayFile) -> Unit,
+    onRemoveFile: (TrayFile) -> Unit = {},
+    onOpenFile: (TrayFile) -> Unit = {},
     isPairedWithPeer: Boolean,
     pairedPeerName: String?,
     onSendSelectedFile: () -> Unit,
@@ -209,6 +211,8 @@ fun TrayScreen(
             onToggleOpen = onToggleTray,
             onAddFile = onAddFile,
             onSelectFile = onSelectFile,
+            onRemoveFile = onRemoveFile,
+            onOpenFile = onOpenFile,
             preset = selectedPreset
         )
 
@@ -251,7 +255,7 @@ fun TrayScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isPairedWithPeer) "Ready to Send" else "Selected File",
+                            text = if (isPairedWithPeer) "Ready to Send" else "Step 2: Connect First",
                             color = if (isPairedWithPeer) tokens.success else tokens.accent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -272,6 +276,14 @@ fun TrayScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!isPairedWithPeer) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Connect via Common Wi-Fi or QR Code below before sending.",
+                            color = tokens.fgSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = onSendSelectedFile,

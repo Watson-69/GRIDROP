@@ -3,145 +3,226 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              AllowDrop="True"
              DragOver="OnDragOver"
-             Drop="OnDrop"
-             MouseWheel="OnOrbitMouseWheel">
-    <Grid Height="320">
-        <!-- LAYER 1: Back Panel (Liquid Art Backdrop + Orbital Reticles) -->
-        <Border x:Name="BackArtPanel"
-                CornerRadius="12"
-                BorderBrush="{DynamicResource GlassBorderBrush}"
-                BorderThickness="1"
-                Margin="8,14,8,8"
-                ClipToBounds="True">
-            <Border.Background>
-                <LinearGradientBrush x:Name="ArtGradient" StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#090D16" Offset="0" />
-                    <GradientStop Color="#0F296B" Offset="0.45" />
-                    <GradientStop Color="#2554E8" Offset="0.85" />
-                    <GradientStop Color="#141824" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
-            <Grid>
-                <Ellipse Width="220" Height="220" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-40,-50,0,0" Opacity="0.20">
-                    <Ellipse.Fill>
-                        <RadialGradientBrush>
-                            <GradientStop Color="#FFFFFFFF" Offset="0" />
-                            <GradientStop Color="#00FFFFFF" Offset="1" />
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                </Ellipse>
-                <Ellipse Width="170" Height="170" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0"
-                         Stroke="#1AFFFFFF" StrokeThickness="1" StrokeDashArray="4 4" IsHitTestVisible="False" />
-                <Ellipse Width="250" Height="250" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-16,0,0"
-                         Stroke="#0DFFFFFF" StrokeThickness="1" IsHitTestVisible="False" />
-            </Grid>
-        </Border>
-
-        <!-- LAYER 2: Halo Ring Spatial Orbiting File Sheets -->
-        <Grid x:Name="FileCardsCanvas"
-              Margin="18,4,18,104"
-              Background="Transparent"
-              MouseLeftButtonDown="OnOrbitMouseDown"
-              MouseMove="OnOrbitMouseMove"
-              MouseLeftButtonUp="OnOrbitMouseUp"
-              MouseLeave="OnOrbitMouseLeave" />
-
-        <!-- Empty Hint -->
-        <TextBlock x:Name="EmptyHintText"
-                   Text="DESK IS CLEAR — DRAG &amp; DROP FILES HERE OR CLICK +"
-                   Foreground="#FFE8E4DC"
-                   FontFamily="Consolas"
-                   FontSize="12"
-                   FontWeight="Bold"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center"
-                   Margin="0,0,0,58"
-                   IsHitTestVisible="False" />
-
-        <!-- Orbit Counter & Step Controls (visible when 2+ files are staged) -->
-        <Border x:Name="OrbitCounterPill"
-                Visibility="Collapsed"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Bottom"
-                Margin="0,0,0,104"
-                CornerRadius="14"
-                Background="#DD0B0C0F"
-                BorderBrush="{DynamicResource GlassBorderBrush}"
-                BorderThickness="1"
-                Padding="6,2"
-                Panel.ZIndex="40">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="StepPrevBtn" Content="‹" Click="OnStepPrevClicked"
-                        Width="22" Height="22" Padding="0" FontSize="14" FontWeight="Bold"
-                        Background="Transparent" BorderThickness="0" Foreground="{DynamicResource GlassTextSecondaryBrush}" Cursor="Hand" />
-                <TextBlock x:Name="OrbitCounterText" Text="1 / 1  •  FLICK TO SPIN"
-                           Foreground="{DynamicResource GlassTextSecondaryBrush}"
-                           FontFamily="Consolas" FontSize="10" FontWeight="Bold"
-                           Margin="6,0" VerticalAlignment="Center" />
-                <Button x:Name="StepNextBtn" Content="›" Click="OnStepNextClicked"
-                        Width="22" Height="22" Padding="0" FontSize="14" FontWeight="Bold"
-                        Background="Transparent" BorderThickness="0" Foreground="{DynamicResource GlassTextSecondaryBrush}" Cursor="Hand" />
-            </StackPanel>
-        </Border>
-
-        <!-- LAYER 3: Sleek Charcoal Front Pocket -->
-        <Border x:Name="FrontGlassPanel"
-                Height="92"
-                VerticalAlignment="Bottom"
-                Margin="8,0,8,8"
-                CornerRadius="12"
-                BorderBrush="{DynamicResource GlassBorderBrush}"
-                BorderThickness="1"
-                Background="{DynamicResource GlassSurfaceBrush}"
-                Cursor="Hand"
-                Panel.ZIndex="50"
-                MouseLeftButtonDown="OnToggleTrayClicked">
-            <Grid Margin="18,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
+             Drop="OnDrop">
+    <Border Background="{DynamicResource GlassSurfaceBrush}"
+            BorderBrush="{DynamicResource GlassBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Padding="18">
+        <StackPanel>
+            <!-- Top Queue Header Bar -->
+            <Grid Margin="0,0,0,14">
                 <StackPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource GlassAccentCyanBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="GRIPDROP POCKET"
-                                   Foreground="{DynamicResource GlassTextPrimaryBrush}"
-                                   FontSize="14" FontWeight="Bold"
-                                   Margin="10,0,0,0"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
+                    <TextBlock Text="Files to Send"
+                               Foreground="{DynamicResource GlassTextPrimaryBrush}"
+                               FontSize="17" FontWeight="Bold" />
                     <TextBlock x:Name="TrayCountText"
-                               Text="0 files • Tap to fan / Drop files anywhere"
+                               Text="No files selected yet • Drag &amp; drop files anywhere here"
                                Foreground="{DynamicResource GlassTextSecondaryBrush}"
-                               FontFamily="Consolas"
-                               FontSize="11"
-                               Margin="0,5,0,0" />
+                               FontSize="12" Margin="0,3,0,0" />
                 </StackPanel>
 
-                <Button Grid.Column="1"
-                        Content="+"
-                        FontSize="20" FontWeight="Bold"
-                        Width="44" Height="44"
-                        Foreground="{DynamicResource GlassTextPrimaryBrush}"
-                        Background="{DynamicResource GlassSurfaceElevatedBrush}"
-                        BorderBrush="{DynamicResource GlassAccentCyanBrush}"
-                        BorderThickness="1"
-                        Click="OnAddFileClicked"
-                        ToolTip="Add file to desk (Ctrl+O)"
-                        Cursor="Hand">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <Border Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="8">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="AddFilesHeaderBtn"
+                            Content="+ Add Files (Ctrl+O)"
+                            Click="OnAddFileClicked"
+                            Style="{StaticResource GlassPrimaryButton}"
+                            Padding="14,8"
+                            FontSize="12"
+                            Cursor="Hand" />
+                </StackPanel>
             </Grid>
-        </Border>
-    </Grid>
+
+            <!-- Empty Drag & Drop State -->
+            <Border x:Name="EmptyDropZone"
+                    Visibility="Visible"
+                    Background="{DynamicResource GlassBgBrush}"
+                    BorderBrush="{DynamicResource GlassBorderBrush}"
+                    BorderThickness="1.5"
+                    CornerRadius="10"
+                    Padding="28,36"
+                    Cursor="Hand"
+                    MouseLeftButtonUp="OnEmptyZoneClicked">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="Drop files here to stage for LAN transfer"
+                               Foreground="{DynamicResource GlassTextPrimaryBrush}"
+                               FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Supports multiple files of any type, or click + Add Files (Ctrl+O) to browse."
+                               Foreground="{DynamicResource GlassTextSecondaryBrush}"
+                               FontSize="12" Margin="0,6,0,16" HorizontalAlignment="Center" TextWrapping="Wrap" />
+                    <Button Content="Browse Files…"
+                            Click="OnAddFileClicked"
+                            Style="{StaticResource GlassSecondaryButton}"
+                            Padding="18,9"
+                            FontSize="12.5"
+                            HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+
+            <!-- Selected File Static Preview Card + Visible Actions (visible when 1+ files) -->
+            <Border x:Name="ActivePreviewCard"
+                    Visibility="Collapsed"
+                    Background="{DynamicResource GlassSurfaceElevatedBrush}"
+                    BorderBrush="{DynamicResource GlassAccentCyanBrush}"
+                    BorderThickness="1.2"
+                    CornerRadius="10"
+                    Padding="16"
+                    Margin="0,0,0,12">
+                <StackPanel>
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Background="{DynamicResource GlassBgBrush}"
+                                BorderBrush="{DynamicResource GlassBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="12,10"
+                                Margin="0,0,14,0"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="PreviewExtBadge"
+                                       Text="FILE"
+                                       Foreground="{DynamicResource GlassAccentTextBrush}"
+                                       FontFamily="Consolas" FontSize="12" FontWeight="Bold" />
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="PreviewFileName"
+                                       Text="filename.ext"
+                                       Foreground="{DynamicResource GlassTextPrimaryBrush}"
+                                       FontSize="15.5" FontWeight="Bold"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="PreviewFileDetails"
+                                       Text="0 KB • Folder"
+                                       Foreground="{DynamicResource GlassTextSecondaryBrush}"
+                                       FontSize="12" Margin="0,3,0,0"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="QueueCounterText"
+                                   Grid.Column="2"
+                                   Text="1 of 1"
+                                   Foreground="{DynamicResource GlassTextSecondaryBrush}"
+                                   FontFamily="Consolas" FontSize="11.5" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="12,0,0,0" />
+                    </Grid>
+
+                    <!-- Familiar, Obvious Action Controls -->
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Button x:Name="OpenActiveBtn"
+                                    Content="Open File"
+                                    Click="OnOpenActiveClicked"
+                                    Style="{StaticResource GlassSecondaryButton}"
+                                    Padding="12,6" FontSize="12" Margin="0,0,8,0" />
+                            <Button x:Name="RevealActiveBtn"
+                                    Content="Show in Explorer"
+                                    Click="OnRevealActiveClicked"
+                                    Style="{StaticResource GlassSecondaryButton}"
+                                    Padding="12,6" FontSize="12" Margin="0,0,8,0" />
+                            <Button x:Name="RemoveActiveBtn"
+                                    Content="Remove"
+                                    Click="OnRemoveActiveClicked"
+                                    Style="{StaticResource GlassSecondaryButton}"
+                                    Foreground="{DynamicResource GlassErrorBrush}"
+                                    Padding="12,6" FontSize="12" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="PaginationPanel"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    Visibility="Collapsed">
+                            <Button x:Name="StepPrevBtn"
+                                    Content="← Previous"
+                                    Click="OnStepPrevClicked"
+                                    Style="{StaticResource GlassSecondaryButton}"
+                                    Padding="10,6" FontSize="11.5" Margin="0,0,6,0" />
+                            <Button x:Name="StepNextBtn"
+                                    Content="Next →"
+                                    Click="OnStepNextClicked"
+                                    Style="{StaticResource GlassSecondaryButton}"
+                                    Padding="10,6" FontSize="11.5" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Visible Queue List (visible when 1+ files) -->
+            <StackPanel x:Name="QueueListSection" Visibility="Collapsed">
+                <TextBlock Text="QUEUED FILES (CLICK TO SELECT)"
+                           Foreground="{DynamicResource GlassTextTertiaryBrush}"
+                           FontFamily="Consolas" FontSize="10" FontWeight="Bold"
+                           Margin="2,0,0,6" />
+                <ListBox x:Name="QueueListBox"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         MaxHeight="210"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="OnQueueListSelectionChanged">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,3" />
+                            <Setter Property="Background" Value="Transparent" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource GlassSurfaceElevatedBrush}"
+                                    BorderBrush="{DynamicResource GlassBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="12,9">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0"
+                                            Background="{DynamicResource GlassBgBrush}"
+                                            BorderBrush="{DynamicResource GlassBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="7,3"
+                                            Margin="0,0,10,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding DisplayExt}"
+                                                   Foreground="{DynamicResource GlassAccentTextBrush}"
+                                                   FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding FileName}"
+                                               Foreground="{DynamicResource GlassTextPrimaryBrush}"
+                                               FontSize="13" FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding FormattedSize}"
+                                               Foreground="{DynamicResource GlassTextSecondaryBrush}"
+                                               FontFamily="Consolas" FontSize="11.5"
+                                               VerticalAlignment="Center"
+                                               Margin="12,0,10,0" />
+                                    <Button Grid.Column="3"
+                                            Content="✕"
+                                            Tag="{Binding}"
+                                            Click="OnRemoveRowClicked"
+                                            ToolTip="Remove file"
+                                            Style="{StaticResource GlassSecondaryButton}"
+                                            Padding="7,3" FontSize="11"
+                                            Foreground="{DynamicResource GlassErrorBrush}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+        </StackPanel>
+    </Border>
 </UserControl>

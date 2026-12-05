@@ -92,9 +92,23 @@ public partial class MainWindow : Window
                 if (_activeConnection is { IsConnected: true }) _ = _activeConnection.SendGrabCancelAsync();
             }
             _selectedDeskFile = item;
-            SelectedFilePanel.Visibility = Visibility.Visible;
-            SelectedFileNameText.Text = item.FileName;
-            SelectedFileMetaText.Text = $"{item.FormattedSize} • {item.FilePath}";
+            RefreshDeskActionState();
+        };
+        DeskTray.FileRemoved += removed =>
+        {
+            if (_heldFileForCrossDrop != null && _heldFileForCrossDrop.FilePath == removed.FilePath)
+            {
+                _crossHoldTracker.Clear();
+                _heldFileForCrossDrop = null;
+                _heldCrossDropExpiresAtMs = 0L;
+                RefreshCrossGrabBanner();
+                if (_activeConnection is { IsConnected: true }) _ = _activeConnection.SendGrabCancelAsync();
+            }
+            if (_selectedDeskFile?.FilePath == removed.FilePath)
+            {
+                _selectedDeskFile = null;
+            }
+            RefreshDeskActionState();
         };
         DeskTray.AddFileRequested += OpenFilePickerForDesk;
 
@@ -304,8 +318,52 @@ public partial class MainWindow : Window
 
     private void OnQuickAddFileClicked(object sender, RoutedEventArgs e) => OpenFilePickerForDesk();
 
+    private void RefreshDeskActionState()
+    {
+        bool isPaired = _activeConnection is { IsConnected: true };
+        bool isSending = _activeSender != null;
+
+        if (_selectedDeskFile != null)
+        {
+            SelectedFileNameText.Text = _selectedDeskFile.FileName;
+            SelectedFileMetaText.Text = $"{_selectedDeskFile.FormattedSize} • {_selectedDeskFile.FilePath}";
+        }
+        else
+        {
+            SelectedFileNameText.Text = "No file selected";
+            SelectedFileMetaText.Text = "Add or drop a file on the left to prepare a transfer.";
+        }
+
+        SendSelectedBtn.IsEnabled = isPaired && _selectedDeskFile != null && !isSending;
+        SendSelectedBtn.Content = !isPaired
+            ? "Connect a Device First"
+            : _selectedDeskFile == null
+                ? "Select a File First"
+                : isSending
+                    ? "Sending…"
+                    : $"Send to {_pairedPeerName} →";
+
+        if (DeskConnectionDot != null)
+            DeskConnectionDot.Fill = (Brush)FindResource(isPaired ? "GlassSuccessBrush" : "GlassTextTertiaryBrush");
+        if (DeskConnectionTitle != null)
+            DeskConnectionTitle.Text = isPaired ? $"Connected to {_pairedPeerName}" : "Not connected to a device";
+        if (DeskConnectionSubtitle != null)
+            DeskConnectionSubtitle.Text = isPaired
+                ? "Ready for direct encrypted LAN transfer."
+                : "Choose Common Wi-Fi or QR Link to connect before sending.";
+        DeskQuickPairRow.Visibility = isPaired ? Visibility.Collapsed : Visibility.Visible;
+    }
+
     private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (e.Key == System.Windows.Input.Key.Delete &&
+            _currentView == "Desk" &&
+            System.Windows.Input.Keyboard.FocusedElement is not TextBox)
+        {
+            DeskTray.RemoveSelected();
+            e.Handled = true;
+            return;
+        }
         if (System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
         switch (e.Key)
         {
@@ -316,6 +374,13 @@ public partial class MainWindow : Window
             case System.Windows.Input.Key.D5: SwitchToView("History"); _ = RefreshHistoryAsync(); e.Handled = true; break;
             case System.Windows.Input.Key.D6: SwitchToView("Settings"); e.Handled = true; break;
             case System.Windows.Input.Key.O: OpenFilePickerForDesk(); e.Handled = true; break;
+            case System.Windows.Input.Key.Return:
+                if (_currentView == "Desk" && SendSelectedBtn.IsEnabled)
+                {
+                    _ = SendSelectedFileAsync(fromGesture: false);
+                    e.Handled = true;
+                }
+                break;
             case System.Windows.Input.Key.R: Preloader.Replay(); e.Handled = true; break;
             case System.Windows.Input.Key.B: OnToggleSidebarClicked(sender, new RoutedEventArgs()); e.Handled = true; break;
         }
@@ -447,7 +512,7 @@ public partial class MainWindow : Window
         DeskTray.SetPreset(themeKey);
         UpdateActiveNavHighlight(_currentView);
         UpdateThemeDotStates(themeKey);
-        UpdatePresetButtonStates(themeKey);
+        RefreshDeskActionState();
     }
 
     private void UpdateThemeDotStates(string activeThemeKey)
@@ -471,53 +536,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void UpdatePresetButtonStates(string activePreset)
-    {
-        Button[] btns = [PresetBtnGraphite, PresetBtnMist, PresetBtnSandstone, PresetBtnSage];
-        var accent = (Brush)FindResource("GlassAccentCyanBrush");
-        var onAccent = (Brush)FindResource("GlassOnAccentBrush");
-        var surface = (Brush)FindResource("GlassSurfaceBrush");
-        var fg = (Brush)FindResource("GlassTextSecondaryBrush");
-        var border = (Brush)FindResource("GlassBorderBrush");
-        foreach (var b in btns)
-        {
-            if (b == null) continue;
-            bool active = (b.Tag as string) == activePreset;
-            b.Background = active ? accent : surface;
-            b.Foreground = active ? onAccent : fg;
-            b.BorderBrush = active ? accent : border;
-        }
-    }
-
-    private void Window_DragOver(object sender, DragEventArgs e)
-    {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void Window_Drop(object sender, DragEventArgs e)
-    {
-        if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
-        {
-            foreach (var f in files) DeskTray.AddFile(f);
-            SwitchToView("Desk");
-        }
-    }
-
     private void OpenFilePickerForDesk()
     {
-        var dlg = new OpenFileDialog { Multiselect = true, Title = "Select files to put on the GripDrop desk" };
+        var dlg = new OpenFileDialog { Multiselect = true, Title = "Select files to add to GripDrop" };
         if (dlg.ShowDialog() == true)
         {
             foreach (var f in dlg.FileNames) DeskTray.AddFile(f);
-        }
-    }
-
-    private void OnPresetClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button b && b.Tag is string preset)
-        {
-            ApplyTheme(preset);
         }
     }
 
@@ -855,6 +879,21 @@ public partial class MainWindow : Window
         _confirmTapTcs?.TrySetResult(false);
     }
 
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Window_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            foreach (var f in files) DeskTray.AddFile(f);
+            SwitchToView("Desk");
+        }
+    }
+
     private void SetPairedState(SocketConnection conn, string peerName)
     {
         conn.StartSessionDemux();
@@ -863,9 +902,9 @@ public partial class MainWindow : Window
         _activeConnection = conn;
         _pairedPeerName = peerName;
         PeerDot.Fill = (Brush)FindResource("GlassSuccessBrush");
-        PeerStatusLabel.Text = $"Paired: {peerName}";
+        PeerStatusLabel.Text = $"Connected: {peerName}";
         PeerStatusLabel.Foreground = (Brush)FindResource("GlassSuccessBrush");
-        DeskQuickPairRow.Visibility = Visibility.Collapsed;
+        RefreshDeskActionState();
     }
 
     private void HandleRemoteGrabControl(SocketConnection conn, string type, string fileName, long fileSize)
@@ -1118,6 +1157,7 @@ public partial class MainWindow : Window
         finally
         {
             _activeSender = null;
+            RefreshDeskActionState();
         }
     }
 
@@ -1205,6 +1245,12 @@ public partial class MainWindow : Window
             TransferSpeedText.Text = "0 KB/s";
         }
 
+        DeskTransferStatusCard.Visibility = Visibility.Visible;
+        DeskTransferProgressBar.Visibility = Visibility.Visible;
+        DeskTransferProgressBar.Value = info.Percent;
+        DeskTransferStatusTitle.Text = isDone ? $"Delivered {info.FileName}" : $"Transferring {info.FileName} ({(int)info.Percent}%)";
+        DeskTransferStatusDetail.Text = $"{FormatBytes(info.BytesTransferred)} / {FormatBytes(info.TotalBytes)}";
+
         if (isDone)
         {
             TransferEtaText.Text = "Transfer Complete";
@@ -1237,6 +1283,13 @@ public partial class MainWindow : Window
         TransferActiveActions.Visibility = Visibility.Collapsed;
         TransferCompletedActions.Visibility = Visibility.Visible;
         OpenCompletedFileBtn.IsEnabled = !string.IsNullOrEmpty(filePath) && File.Exists(filePath);
+
+        DeskTransferStatusCard.Visibility = Visibility.Visible;
+        DeskTransferProgressBar.Visibility = Visibility.Collapsed;
+        DeskTransferStatusTitle.Text = isSend ? $"Sent {fileName}" : $"Received {fileName}";
+        DeskTransferStatusDetail.Text = isSend
+            ? $"Delivered ({FormatBytes(sizeBytes)}) over LAN"
+            : $"Saved ({FormatBytes(sizeBytes)}) to Downloads";
     }
 
     private void OnOpenCompletedTransferClick(object sender, RoutedEventArgs e)
@@ -1290,6 +1343,11 @@ public partial class MainWindow : Window
         TransferErrorBanner.Visibility = Visibility.Visible;
         TransferErrorTitle.Text = $"Protocol Error: {code}";
         TransferErrorDetail.Text = detail;
+
+        DeskTransferStatusCard.Visibility = Visibility.Visible;
+        DeskTransferProgressBar.Visibility = Visibility.Collapsed;
+        DeskTransferStatusTitle.Text = $"Error: {code}";
+        DeskTransferStatusDetail.Text = detail;
     }
 
     private void OnDismissErrorClicked(object sender, RoutedEventArgs e)

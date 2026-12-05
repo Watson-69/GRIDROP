@@ -292,7 +292,7 @@
             <!-- Workspace Content Container -->
             <Grid Grid.Row="1" Margin="28,18,28,22">
 
-                <!-- 1. DESK / TRAY VIEW (Bento 2-Column Dashboard) -->
+                <!-- 1. DESK / DROP WORKSPACE VIEW (Spacious Laptop 2-Column Layout) -->
                 <ScrollViewer x:Name="DeskView" VerticalScrollBarVisibility="Auto">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -301,153 +301,143 @@
                             <ColumnDefinition Width="1*" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- Left Bento Card: Drop Pocket & Presets -->
-                        <Border Grid.Column="0"
-                                Background="{DynamicResource GlassSurfaceBrush}"
-                                BorderBrush="{DynamicResource GlassBorderBrush}"
-                                BorderThickness="1" CornerRadius="12" Padding="20">
-                            <StackPanel>
-                                <Grid Margin="0,0,0,12">
-                                    <StackPanel>
-                                        <TextBlock Text="Put Files on the Desk"
-                                                   Foreground="{DynamicResource GlassTextPrimaryBrush}"
-                                                   FontSize="22" FontWeight="Bold" />
-                                        <TextBlock Text="Drag &amp; drop anywhere, spin Halo pocket, or click +."
-                                                   Foreground="{DynamicResource GlassTextSecondaryBrush}"
-                                                   FontSize="12" Margin="0,3,0,0" />
-                                    </StackPanel>
-                                    <Border Background="{DynamicResource GlassSurfaceElevatedBrush}"
-                                            BorderBrush="{DynamicResource GlassBorderBrush}"
-                                            BorderThickness="1" CornerRadius="8" Padding="3"
-                                            HorizontalAlignment="Right" VerticalAlignment="Top">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Button x:Name="PresetBtnGraphite" Content="Graphite" Click="OnPresetClick" Tag="Graphite" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
-                                            <Button x:Name="PresetBtnMist" Content="Mist" Click="OnPresetClick" Tag="Mist" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
-                                            <Button x:Name="PresetBtnSandstone" Content="Sandstone" Click="OnPresetClick" Tag="Sandstone" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" Margin="0,0,3,0" />
-                                            <Button x:Name="PresetBtnSage" Content="Sage" Click="OnPresetClick" Tag="Sage" Style="{StaticResource GlassSecondaryButton}" Padding="9,5" />
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
+                        <!-- Left Column: Prominent Drop Zone & File Queue -->
+                        <StackPanel Grid.Column="0">
+                            <Border x:Name="SidecarNoticeBanner" Visibility="Collapsed"
+                                    Background="#26F59E0B" BorderBrush="#80F59E0B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,12">
+                                <TextBlock x:Name="SidecarNoticeText"
+                                           Text="Camera gestures offline — drag-and-drop and buttons are active."
+                                           Foreground="{DynamicResource GlassWarningBrush}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </Border>
 
-                                <Border x:Name="SidecarNoticeBanner" Visibility="Collapsed"
-                                        Background="#26F59E0B" BorderBrush="#80F59E0B" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,10">
-                                    <TextBlock x:Name="SidecarNoticeText"
-                                               Text="Gesture sidecar unavailable — switched to button &amp; drag-and-drop fallback."
-                                               Foreground="{DynamicResource GlassWarningBrush}" FontSize="11" FontWeight="SemiBold" />
-                                </Border>
+                            <controls:GlassFolderCards x:Name="DeskTray" />
+                        </StackPanel>
 
-                                <controls:GlassFolderCards x:Name="DeskTray" />
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Right Bento Column: Actions + Telemetry Tiles + Statement -->
+                        <!-- Right Column: Connection + Primary Send + Transfer Status + Details -->
                         <StackPanel Grid.Column="2">
-                            <!-- Selected File Send Card -->
-                            <Border x:Name="SelectedFilePanel" Visibility="Collapsed"
-                                    Background="{DynamicResource GlassSurfaceBrush}"
-                                    BorderBrush="{DynamicResource GlassAccentCyanBrush}"
-                                    BorderThickness="1.5" CornerRadius="12" Padding="18" Margin="0,0,0,14">
+                            <!-- 1. Connection Card -->
+                            <Border Background="{DynamicResource GlassSurfaceBrush}"
+                                    BorderBrush="{DynamicResource GlassBorderBrush}"
+                                    BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="READY TO DISPATCH" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
-                                    <TextBlock x:Name="SelectedFileNameText" Text="file.bin" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,6,0,2" />
-                                    <TextBlock x:Name="SelectedFileMetaText" Text="0 KB" Foreground="{DynamicResource GlassTextSecondaryBrush}" FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,0,0,14" />
-                                    <Button x:Name="SendSelectedBtn"
-                                            Content="Send to Paired Peer →"
-                                            Click="OnSendSelectedClicked"
-                                            Style="{StaticResource GlassPrimaryButton}"
-                                            Height="44" />
-                                    <Grid x:Name="DeskQuickPairRow" Margin="0,8,0,0">
+                                    <TextBlock Text="CONNECTION" Foreground="{DynamicResource GlassTextTertiaryBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,8,0,2">
+                                        <Ellipse x:Name="DeskConnectionDot" Width="8" Height="8" Fill="{DynamicResource GlassTextTertiaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock x:Name="DeskConnectionTitle" Text="Not connected to a device"
+                                                   Foreground="{DynamicResource GlassTextPrimaryBrush}" FontSize="14.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="DeskConnectionSubtitle"
+                                               Text="Choose Common Wi-Fi or QR Link to connect before sending."
+                                               Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    <Grid x:Name="DeskQuickPairRow" Margin="0,12,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="8" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Content="Pair: Common Wi-Fi"
+                                        <Button Grid.Column="0" Content="Common Wi-Fi"
                                                 Click="OnDeskPairWifiClicked"
-                                                Style="{StaticResource GlassSecondaryButton}" Height="36" FontSize="11" />
-                                        <Button Grid.Column="2" Content="Pair: QR Link"
+                                                Style="{StaticResource GlassSecondaryButton}" Height="38" FontSize="12" />
+                                        <Button Grid.Column="2" Content="QR Link"
                                                 Click="OnDeskPairQrClicked"
-                                                Style="{StaticResource GlassSecondaryButton}" Height="36" FontSize="11" />
+                                                Style="{StaticResource GlassSecondaryButton}" Height="38" FontSize="12" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
 
-                            <!-- 2x2 Live Telemetry Bento Tiles -->
-                            <Grid Margin="0,0,0,14">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="12" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-
-                                <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
-                                    <StackPanel>
-                                        <TextBlock Text="STREAMS" Foreground="{DynamicResource GlassTextTertiaryBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
-                                        <TextBlock Text="04" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="26" FontWeight="Bold" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
-                                    <StackPanel>
-                                        <TextBlock Text="CHUNK WINDOW" Foreground="{DynamicResource GlassTextTertiaryBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
-                                        <TextBlock Text="512K" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="26" FontWeight="Bold" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Grid.Row="2" Grid.Column="0" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
-                                    <StackPanel>
-                                        <TextBlock Text="COMPLETED" Foreground="{DynamicResource GlassTextTertiaryBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
-                                        <TextBlock x:Name="CompletedCountText" Text="0" Foreground="{DynamicResource GlassSuccessBrush}" FontFamily="Consolas" FontSize="26" FontWeight="Bold" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                </Border>
-
-                                <Border Grid.Row="2" Grid.Column="2" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="16">
-                                    <StackPanel>
-                                        <TextBlock Text="TCP PORT" Foreground="{DynamicResource GlassTextTertiaryBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
-                                        <TextBlock Text="52821" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="26" FontWeight="Bold" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
-
-                            <!-- Overcut Editorial Statement Card -->
-                            <Border Background="{DynamicResource GlassSurfaceBrush}"
+                            <!-- 2. Send Selected File Card -->
+                            <Border x:Name="SelectedFilePanel"
+                                    Background="{DynamicResource GlassSurfaceBrush}"
                                     BorderBrush="{DynamicResource GlassBorderBrush}"
-                                    BorderThickness="1" CornerRadius="12" Padding="18">
+                                    BorderThickness="1" CornerRadius="12" Padding="18" Margin="0,0,0,14">
                                 <StackPanel>
-                                    <TextBlock Text="DIRECT PROTOCOL" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" Margin="0,0,0,8" />
-                                    <TextBlock FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource GlassTextPrimaryBrush}" TextWrapping="Wrap" LineHeight="22">
-                                        <Run Text="Peer transfers run " />
-                                        <Run Text="directly" Foreground="{DynamicResource GlassAccentTextBrush}" TextDecorations="Underline" FontWeight="Bold" />
-                                        <Run Text=" across LAN, " />
-                                        <Run Text="encrypted" Foreground="{DynamicResource GlassAccentTextBrush}" TextDecorations="Underline" FontWeight="Bold" />
-                                        <Run Text=" with zero cloud." />
-                                    </TextBlock>
-                                    <TextBlock Text="Use Ctrl+1..6 to jump workspaces • Drag cards horizontally inside pocket to spin."
-                                               Foreground="{DynamicResource GlassTextTertiaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    <TextBlock Text="SEND FILE" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="10" FontWeight="Bold" />
+                                    <TextBlock x:Name="SelectedFileNameText" Text="No file selected" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontSize="15.5" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,6,0,2" />
+                                    <TextBlock x:Name="SelectedFileMetaText" Text="Add or drop a file on the left to begin." Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14" />
+                                    <Button x:Name="SendSelectedBtn"
+                                            Content="Connect a Device First"
+                                            Click="OnSendSelectedClicked"
+                                            Style="{StaticResource GlassPrimaryButton}"
+                                            IsEnabled="False"
+                                            Height="44" />
                                 </StackPanel>
                             </Border>
 
-                            <!-- Gesture Engine Debug Panel (Phase 7) -->
+                            <!-- 3. Live Desk Transfer / Completed / Error Banner -->
+                            <Border x:Name="DeskTransferStatusCard" Visibility="Collapsed"
+                                    Background="{DynamicResource GlassSurfaceBrush}"
+                                    BorderBrush="{DynamicResource GlassAccentCyanBrush}"
+                                    BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock x:Name="DeskTransferStatusTitle" Text="Transferring…" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontSize="13.5" FontWeight="Bold" />
+                                    <TextBlock x:Name="DeskTransferStatusDetail" Text="" Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,8" />
+                                    <ProgressBar x:Name="DeskTransferProgressBar" Height="6" Minimum="0" Maximum="100" Value="0"
+                                                 Foreground="{DynamicResource GlassAccentCyanBrush}" Background="{DynamicResource GlassSurfaceElevatedBrush}" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 4. Secondary Transfer & Network Details (Collapsible) -->
+                            <Expander Header="Transfer &amp; Network Details" IsExpanded="False"
+                                      Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="12.5" FontWeight="SemiBold"
+                                      Margin="0,0,0,10">
+                                <StackPanel Margin="0,10,0,0">
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="10" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="Parallel Streams" Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="11" />
+                                                <TextBlock Text="4" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="Chunk Window" Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="11" />
+                                                <TextBlock Text="512 KB" Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Grid.Column="0" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="Completed" Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="11" />
+                                                <TextBlock x:Name="CompletedCountText" Text="0" Foreground="{DynamicResource GlassSuccessBrush}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Row="2" Grid.Column="2" Background="{DynamicResource GlassSurfaceBrush}" BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                            <StackPanel>
+                                                <TextBlock Text="LAN Port" Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="11" />
+                                                <TextBlock Text="52821" Foreground="{DynamicResource GlassTextPrimaryBrush}" FontFamily="Consolas" FontSize="20" FontWeight="Bold" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <TextBlock Text="Direct device-to-device LAN transfer • End-to-end AES-256-GCM encrypted • Shortcuts: Ctrl+O (Add), Ctrl+Enter (Send), Del (Remove)"
+                                               Foreground="{DynamicResource GlassTextTertiaryBrush}" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Expander>
+
+                            <!-- 5. Optional Hand Gestures Panel -->
                             <Border x:Name="GestureDebugPanel" Visibility="Collapsed"
                                     Background="{DynamicResource GlassSurfaceBrush}"
                                     BorderBrush="{DynamicResource GlassBorderBrush}"
-                                    BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,14,0,0">
+                                    BorderThickness="1" CornerRadius="12" Padding="16">
                                 <StackPanel>
                                     <Grid>
-                                        <TextBlock x:Name="GestureStateText" Text="GESTURE DEBUG: IDLE"
-                                                   Foreground="{DynamicResource GlassAccentTextBrush}" FontFamily="Consolas" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" />
-                                        <Button Content="Replay 30s Log" Click="OnReplay30sGestureLogClicked" Style="{StaticResource GlassSecondaryButton}" HorizontalAlignment="Right" Padding="10,4" FontSize="11" />
+                                        <TextBlock x:Name="GestureStateText" Text="Hand Gestures: Ready"
+                                                   Foreground="{DynamicResource GlassAccentTextBrush}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+                                        <Button Content="Replay 30s" Click="OnReplay30sGestureLogClicked" Style="{StaticResource GlassSecondaryButton}" HorizontalAlignment="Right" Padding="10,4" FontSize="11" />
                                     </Grid>
+                                    <TextBlock x:Name="GestureGuideHintText" Text="Optional: Show open palm, close fist to grab, lift or move to peer, open palm to drop."
+                                               Foreground="{DynamicResource GlassTextSecondaryBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,6" />
                                     <TextBlock x:Name="GestureAnchorText" Text="Anchor (LERP 0.25): x=0.50, y=0.70"
-                                               Foreground="{DynamicResource GlassTextSecondaryBrush}" FontFamily="Consolas" FontSize="11" Margin="0,4,0,4" />
-                                    <TextBlock x:Name="GestureGuideHintText" Text="Pose Guide: 1) Open Palm (open pocket) → 2) Fist (grab card) → 3) Lift Top → 4) Open Palm (send)"
-                                               Foreground="{DynamicResource GlassAccentTextBrush}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" />
-                                    <ListBox x:Name="GestureLogList" MaxHeight="90" Background="Transparent" BorderThickness="0"
+                                               Foreground="{DynamicResource GlassTextTertiaryBrush}" FontFamily="Consolas" FontSize="10.5" Margin="0,0,0,4" />
+                                    <ListBox x:Name="GestureLogList" MaxHeight="84" Background="Transparent" BorderThickness="0"
                                              Foreground="{DynamicResource GlassSuccessBrush}" FontFamily="Consolas" FontSize="11" />
                                 </StackPanel>
                             </Border>

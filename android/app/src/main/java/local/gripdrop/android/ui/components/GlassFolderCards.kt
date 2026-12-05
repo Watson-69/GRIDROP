@@ -1,27 +1,22 @@
 package local.gripdrop.android.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.*
@@ -29,32 +24,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import local.gripdrop.android.ui.theme.*
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.exp
-import kotlin.math.sin
 
 data class TrayFile(
     val id: String,
@@ -80,34 +59,11 @@ data class TrayFile(
         }
 }
 
-private fun shortestAngleDelta(target: Float, current: Float): Float {
-    val twoPi = (2.0 * PI).toFloat()
-    var diff = (target - current) % twoPi
-    if (diff > PI.toFloat()) diff -= twoPi
-    if (diff < -PI.toFloat()) diff += twoPi
-    return diff
-}
-
-private fun findFrontCardIndex(ringYaw: Float, total: Int): Int {
-    if (total <= 1) return 0
-    var bestIdx = 0
-    var bestCos = -2f
-    for (i in 0 until total) {
-        val theta = (2.0 * PI * i / total).toFloat() + ringYaw
-        val c = cos(theta.toDouble()).toFloat()
-        if (c > bestCos) {
-            bestCos = c
-            bestIdx = i
-        }
-    }
-    return bestIdx
-}
-
 /**
- * Refined Spatial Drop Stage & Force-Momentum Halo Orbit Pocket:
- * - High-responsiveness VelocityTracker fling physics (swiping whips across multiple cards with inertia + magnetic detent)
- * - Strictly opaque layered card sheets sorted by orbital depth (zero overlapping ghost text)
- * - Zero idle CPU: settles into rest on the focused front card
+ * Clean, familiar File Drop Stage & Queue:
+ * - Static drop/browse card with clear empty state
+ * - Readable active file preview with Open, Remove, Add actions
+ * - Visible Previous/Next pagination & thumbnail strip when multiple files are queued
  */
 @Composable
 fun GlassFolderCards(
@@ -118,472 +74,332 @@ fun GlassFolderCards(
     onToggleOpen: () -> Unit,
     onAddFile: () -> Unit,
     onSelectFile: (TrayFile) -> Unit,
+    onRemoveFile: (TrayFile) -> Unit = {},
+    onOpenFile: (TrayFile) -> Unit = {},
     preset: GripDropThemePreset? = null
 ) {
     val tokens = LocalGripDropTokens.current
     val resolvedPreset = preset ?: tokens.preset
-    val presetTokens = remember(resolvedPreset) { tokensForPreset(resolvedPreset) }
+    remember(resolvedPreset) { tokensForPreset(resolvedPreset) }
 
-    val c0 = presetTokens.stageGrad0
-    val c1 = presetTokens.stageGrad1
-    val c2 = presetTokens.stageGrad2
-    val c3 = presetTokens.stageGrad3
-    val orbPhase = resolvedPreset.ordinal * 0.95f
-
-    val containerHeight by animateDpAsState(
-        targetValue = if (files.isEmpty()) 176.dp else 296.dp,
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
-        label = "containerHeight"
-    )
-    val backdropHeight by animateDpAsState(
-        targetValue = if (files.isEmpty()) 168.dp else 274.dp,
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
-        label = "backdropHeight"
-    )
-
-    val fanProgress by animateFloatAsState(
-        targetValue = if (isOpen) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
-        label = "trayFanAnimation"
-    )
-
-    var ringYaw by remember { mutableFloatStateOf(0f) }
-    var angularVelocityRadPerSec by remember { mutableFloatStateOf(0f) }
-    var isDragging by remember { mutableStateOf(false) }
-    var snapTargetYaw by remember { mutableStateOf<Float?>(null) }
-    var motionEpoch by remember { mutableIntStateOf(0) }
-
-    val latestFiles by rememberUpdatedState(files)
-    val latestSelectedId by rememberUpdatedState(selectedFileId)
-    val latestOnSelectFile by rememberUpdatedState(onSelectFile)
-
-    fun rotateToCardIndex(index: Int) {
-        val list = latestFiles
-        if (list.isEmpty()) return
-        val safeIdx = ((index % list.size) + list.size) % list.size
-        val idealMod = -(2.0 * PI * safeIdx / list.size).toFloat()
-        angularVelocityRadPerSec = 0f
-        snapTargetYaw = ringYaw + shortestAngleDelta(idealMod, ringYaw)
-        motionEpoch++
-        if (list[safeIdx].id != latestSelectedId) {
-            latestOnSelectFile(list[safeIdx])
-        }
-    }
-
-    // Center externally newly added/selected files smoothly
-    LaunchedEffect(selectedFileId, files.size) {
-        if (files.isEmpty()) {
-            ringYaw = 0f
-            angularVelocityRadPerSec = 0f
-            snapTargetYaw = null
-            return@LaunchedEffect
-        }
+    val selectedIndex = remember(files, selectedFileId) {
         val idx = files.indexOfFirst { it.id == selectedFileId }
-        if (idx >= 0 && !isDragging) {
-            val frontIdx = findFrontCardIndex(ringYaw, files.size)
-            if (frontIdx != idx) {
-                val idealMod = -(2.0 * PI * idx / files.size).toFloat()
-                snapTargetYaw = ringYaw + shortestAngleDelta(idealMod, ringYaw)
-                angularVelocityRadPerSec = 0f
-                motionEpoch++
-            }
-        }
+        if (idx >= 0) idx else 0
     }
+    val activeFile = files.getOrNull(selectedIndex)
 
-    // VSync inertia + magnetic detent physics loop (auto-stops cleanly at 0% idle CPU)
-    LaunchedEffect(isOpen, isDragging, files.size, motionEpoch) {
-        if (!isOpen || isDragging || files.size <= 1) return@LaunchedEffect
-        var lastNs = 0L
-        while (true) {
-            var keepRunning = true
-            withFrameNanos { frameNs ->
-                if (lastNs != 0L) {
-                    val dt = ((frameNs - lastNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                    val total = latestFiles.size
-                    if (abs(angularVelocityRadPerSec) > 0.45f) {
-                        ringYaw += angularVelocityRadPerSec * dt
-                        // Controlled bearing decay (glides smoothly across cards without blurring)
-                        angularVelocityRadPerSec *= exp((-3.8f * dt).toDouble()).toFloat()
-                    } else if (total > 1) {
-                        angularVelocityRadPerSec = 0f
-                        val frontIdx = findFrontCardIndex(ringYaw, total)
-                        val target = snapTargetYaw ?: run {
-                            val idealMod = -(2.0 * PI * frontIdx / total).toFloat()
-                            (ringYaw + shortestAngleDelta(idealMod, ringYaw)).also { snapTargetYaw = it }
-                        }
-                        val diff = target - ringYaw
-                        if (abs(diff) < 0.0025f) {
-                            ringYaw = target
-                            snapTargetYaw = null
-                            val centeredIdx = findFrontCardIndex(ringYaw, total)
-                            val centeredFile = latestFiles.getOrNull(centeredIdx)
-                            if (centeredFile != null && centeredFile.id != latestSelectedId) {
-                                latestOnSelectFile(centeredFile)
-                            }
-                            keepRunning = false
-                        } else {
-                            ringYaw += diff * (1f - exp((-11.5f * dt).toDouble()).toFloat())
-                        }
-                    } else {
-                        keepRunning = false
-                    }
-                }
-                lastNs = frameNs
-            }
-            if (!keepRunning) break
-        }
-    }
-
-    val frontIndex = remember(ringYaw, files.size) { findFrontCardIndex(ringYaw, files.size) }
-
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(containerHeight)
-            .pointerInput(isOpen, files.size) {
-                if (!isOpen || files.size <= 1) return@pointerInput
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val velocityTracker = VelocityTracker()
-                    velocityTracker.addPosition(down.uptimeMillis, down.position)
-                    isDragging = true
-                    snapTargetYaw = null
-                    angularVelocityRadPerSec = 0f
-
-                    val stageWidth = size.width.toFloat().coerceAtLeast(320f)
-                    val twoPi = (2.0 * PI).toFloat()
-                    // Controlled responsive drag gain (~115% stage width = 1 full orbit)
-                    val radPerPx = twoPi / (stageWidth * 1.15f)
-
-                    val finishedNormally = horizontalDrag(down.id) { change ->
-                        val dx = change.positionChange().x
-                        change.consume()
-                        velocityTracker.addPosition(change.uptimeMillis, change.position)
-                        ringYaw += dx * radPerPx
-                    }
-
-                    val vxPxPerSec = velocityTracker.calculateVelocity().x
-                    val normalizedVx = vxPxPerSec / stageWidth
-                    val flingRadPerSec = (normalizedVx * (twoPi / 1.25f) * 0.58f)
-                        .coerceIn(-9.5f, 9.5f)
-
-                    angularVelocityRadPerSec = if (finishedNormally && abs(flingRadPerSec) > 0.65f) {
-                        flingRadPerSec
-                    } else {
-                        0f
-                    }
-                    isDragging = false
-                    motionEpoch++
-                }
-            },
-        contentAlignment = Alignment.BottomCenter
+            .clip(RoundedCornerShape(tokens.cardRadius))
+            .background(tokens.surface)
+            .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
+            .padding(14.dp)
     ) {
-        // LAYER 1: SUBTLE AMBIENT STUDIO STAGE BACKDROP
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(backdropHeight)
-                .clip(RoundedCornerShape(tokens.cardRadius))
-                .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
-                .drawWithCache {
-                    val bgBrush = Brush.linearGradient(
-                        colors = listOf(c0, c1, c3),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height)
-                    )
-                    val orbX = size.width * (0.5f + 0.24f * cos(orbPhase.toDouble()).toFloat())
-                    val orbY = size.height * (0.28f + 0.08f * sin(orbPhase.toDouble()).toFloat())
-                    val orbBrush = Brush.radialGradient(
-                        colors = listOf(
-                            c2.copy(alpha = 0.42f),
-                            c1.copy(alpha = 0.16f),
-                            Color.Transparent
-                        ),
-                        center = Offset(orbX, orbY),
-                        radius = size.width * 0.62f
-                    )
-                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 10f), 0f)
-                    onDrawBehind {
-                        drawRect(brush = bgBrush)
-                        drawCircle(brush = orbBrush, center = Offset(orbX, orbY), radius = size.width * 0.62f)
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.09f),
-                            radius = size.minDimension * 0.35f,
-                            center = Offset(size.width * 0.5f, size.height * 0.33f),
-                            style = Stroke(width = 1.dp.toPx(), pathEffect = dashEffect)
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.05f),
-                            radius = size.minDimension * 0.50f,
-                            center = Offset(size.width * 0.5f, size.height * 0.33f),
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                    }
-                }
-        )
-
-        // LAYER 2: EMPTY STAGING PROMPT OR OPAQUE DEPTH-LAYERED ORBIT CARDS
-        if (files.isEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 104.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        // Header row: GripDrop Pocket count + Add More button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(c2)
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(tokens.controlRadius))
+                        .background(tokens.surfaceElevated)
+                        .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.controlRadius)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        tint = tokens.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "GripDrop Pocket",
+                        color = tokens.fg,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (files.isEmpty()) "No files selected"
+                        else "${files.size} ${if (files.size == 1) "file" else "files"} queued",
+                        color = tokens.fgSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onAddFile,
+                border = BorderStroke(1.dp, tokens.accent.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(tokens.controlRadius),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .height(40.dp)
+                    .semantics { contentDescription = "Add files to GripDrop Pocket" }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    tint = tokens.accent,
+                    modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Stage empty — tap + to queue files for LAN drop",
-                    color = tokens.fg.copy(alpha = 0.88f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    text = "Add",
+                    color = tokens.accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (activeFile == null) {
+            // Clear, large empty drop area
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(tokens.controlRadius))
+                    .background(tokens.bg.copy(alpha = 0.65f))
+                    .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.controlRadius))
+                    .clickable { onAddFile() }
+                    .padding(horizontal = 18.dp, vertical = 22.dp)
+                    .semantics { contentDescription = "Empty drop zone. Tap to choose files to send." },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CloudUpload,
+                    contentDescription = null,
+                    tint = tokens.accent,
+                    modifier = Modifier.size(30.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Tap to choose files",
+                    color = tokens.fg,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Select photos, videos, or documents from this phone to prepare a transfer.",
+                    color = tokens.fgSecondary,
+                    fontSize = 12.5.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 17.sp
                 )
             }
         } else {
-            val total = files.size
-            val cardShape = remember { RoundedCornerShape(13.dp) }
-            val activeBorderBrush = remember(tokens.accent) {
-                Brush.linearGradient(
-                    colors = listOf(tokens.accent, tokens.accent.copy(alpha = 0.35f)),
-                    start = Offset.Zero,
-                    end = Offset(400f, 300f)
-                )
-            }
-            val idleBorderBrush = remember(tokens.border) {
-                Brush.linearGradient(
-                    colors = listOf(tokens.border.copy(alpha = 0.9f), tokens.border.copy(alpha = 0.45f))
-                )
-            }
-            files.forEachIndexed { index, file ->
-                val theta = (2.0 * PI * index / total).toFloat() + ringYaw
-                val sinT = sin(theta.toDouble()).toFloat()
-                val cosT = cos(theta.toDouble()).toFloat()
-                val depthNorm = ((cosT + 1f) * 0.5f).coerceIn(0f, 1f)
-
-                val isFront = index == frontIndex
-                val isSelected = file.id == selectedFileId
-                val orbitX = sinT * 116f * fanProgress
-                val orbitY = (-96f - cosT * 15f) * fanProgress - (if (isFront) 6f else 0f)
-                val perspectiveScale = (0.76f + 0.25f * depthNorm) * (0.86f + 0.14f * fanProgress)
-                val rotationYDeg = -sinT * 20f * fanProgress
-                val tiltZ = sinT * 3.5f * fanProgress
-
-                // Solid opaque card slab prevents underlying filenames bleeding through stacked cards!
-                val cardBg = lerp(tokens.bg, tokens.surfaceElevated, 0.32f + 0.68f * depthNorm)
-                val contentAlpha = if (isOpen) (0.42f + 0.58f * depthNorm) else 0.72f
-                val borderBrush = if (isFront || isSelected) activeBorderBrush else idleBorderBrush
-
-                Box(
-                    modifier = Modifier
-                        .zIndex(cosT)
-                        .graphicsLayer {
-                            translationX = orbitX.dp.toPx()
-                            translationY = orbitY.dp.toPx()
-                            scaleX = perspectiveScale
-                            scaleY = perspectiveScale
-                            rotationY = rotationYDeg
-                            rotationZ = tiltZ
-                            cameraDistance = 16f * density
-                        }
-                        .width(192.dp)
-                        .height(136.dp)
-                        .clip(cardShape)
-                        .background(cardBg)
-                        .border(
-                            BorderStroke(if (isFront || isSelected) 1.5.dp else 1.dp, borderBrush),
-                            cardShape
-                        )
-                        .clickable {
-                            if (total > 1) rotateToCardIndex(index)
-                            else onSelectFile(file)
-                        }
-                        .semantics { contentDescription = "File ${file.name}, size ${file.formattedSize}" }
-                        .padding(13.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = contentAlpha },
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = tokens.bg,
-                                border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.7f))
-                            ) {
-                                Text(
-                                    text = file.mime.substringAfterLast("/").uppercase().take(5),
-                                    color = if (isFront) tokens.accent else tokens.fgSecondary,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isFront && total > 1) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(tokens.accent)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                }
-                                Icon(
-                                    imageVector = file.icon,
-                                    contentDescription = null,
-                                    tint = if (isFront || isSelected) tokens.accent else tokens.fgSecondary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-
-                        Column {
-                            Text(
-                                text = file.name,
-                                color = tokens.fg,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = file.formattedSize,
-                                color = tokens.fgSecondary,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Orbit Card Counter & Quick Step Nudge Pills (for 2+ cards)
-            if (isOpen && total > 1) {
+            // Clear Static Active File Preview Card
+            val extLabel = activeFile.mime.substringAfterLast("/").uppercase().take(8)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(tokens.controlRadius))
+                    .background(tokens.surfaceElevated)
+                    .border(BorderStroke(1.dp, tokens.accent.copy(alpha = 0.55f)), RoundedCornerShape(tokens.controlRadius))
+                    .padding(14.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .zIndex(4f)
-                        .padding(bottom = 90.dp)
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(tokens.bg.copy(alpha = 0.84f))
-                        .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(100.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = { rotateToCardIndex(frontIndex - 1) },
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = "Previous card",
-                            tint = tokens.fgSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Text(
-                        text = "${frontIndex + 1} / $total  •  FLICK TO SPIN",
-                        color = tokens.fgSecondary,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
-                        modifier = Modifier.padding(horizontal = 6.dp)
-                    )
-                    IconButton(
-                        onClick = { rotateToCardIndex(frontIndex + 1) },
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Next card",
-                            tint = tokens.fgSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // LAYER 3: SLEEK CHARCOAL FRONT POCKET + HIGH-CONTRAST + CTA
-        Box(
-            modifier = Modifier
-                .zIndex(5f)
-                .fillMaxWidth()
-                .height(82.dp)
-                .clip(RoundedCornerShape(tokens.cardRadius))
-                .background(tokens.surface)
-                .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.cardRadius))
-                .clickable { onToggleOpen() }
-                .semantics {
-                    contentDescription = "GripDrop Halo Tray, ${files.size} files, ${if (isOpen) "Open" else "Closed"}, tap to toggle or flick horizontally to spin"
-                }
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
+                            .size(46.dp)
                             .clip(RoundedCornerShape(tokens.controlRadius))
-                            .background(tokens.surfaceElevated)
+                            .background(tokens.bg)
                             .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.controlRadius)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Folder,
+                            imageVector = activeFile.icon,
                             contentDescription = null,
                             tint = tokens.accent,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "GRIPDROP POCKET",
+                            text = activeFile.name,
                             color = tokens.fg,
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = if (files.isEmpty()) "0 files • Ready for transfer"
-                            else "${files.size} ${if (files.size == 1) "file" else "files"} • ${if (isOpen) "Swipe fast to spin" else "Tap to expand"}",
+                            text = "${activeFile.formattedSize} • $extLabel" +
+                                if (files.size > 1) " • File ${selectedIndex + 1} of ${files.size}" else "",
                             color = tokens.fgSecondary,
-                            fontSize = 11.5.sp
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = onAddFile,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(tokens.controlRadius))
-                        .background(tokens.accent.copy(alpha = 0.16f))
-                        .border(BorderStroke(1.dp, tokens.accent.copy(alpha = 0.45f)), RoundedCornerShape(tokens.controlRadius))
-                        .semantics { contentDescription = "Add file to tray via system picker" }
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Obvious, labeled Open & Remove buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = tokens.fg)
+                    OutlinedButton(
+                        onClick = { onOpenFile(activeFile) },
+                        border = BorderStroke(1.dp, tokens.border),
+                        shape = RoundedCornerShape(tokens.controlRadius),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .semantics { contentDescription = "Open or preview ${activeFile.name}" }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = tokens.fg,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Open", color = tokens.fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = { onRemoveFile(activeFile) },
+                        border = BorderStroke(1.dp, tokens.error.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(tokens.controlRadius),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .semantics { contentDescription = "Remove ${activeFile.name} from queue" }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = null,
+                            tint = tokens.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Remove", color = tokens.error, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // Visible Previous / Next Pagination & Thumbnail Queue Strip when 2+ files are selected
+            if (files.size > 1) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val prev = (selectedIndex - 1 + files.size) % files.size
+                            onSelectFile(files[prev])
+                        },
+                        border = BorderStroke(1.dp, tokens.border),
+                        shape = RoundedCornerShape(tokens.controlRadius),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = null,
+                            tint = tokens.fg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Previous", color = tokens.fg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    Text(
+                        text = "${selectedIndex + 1} of ${files.size}",
+                        color = tokens.fgSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            val next = (selectedIndex + 1) % files.size
+                            onSelectFile(files[next])
+                        },
+                        border = BorderStroke(1.dp, tokens.border),
+                        shape = RoundedCornerShape(tokens.controlRadius),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Text("Next", color = tokens.fg, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = tokens.fg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(files, key = { _, f -> f.id }) { idx, file ->
+                        val isSelected = idx == selectedIndex
+                        Row(
+                            modifier = Modifier
+                                .widthIn(min = 132.dp, max = 186.dp)
+                                .clip(RoundedCornerShape(tokens.controlRadius))
+                                .background(if (isSelected) tokens.accent.copy(alpha = 0.14f) else tokens.bg)
+                                .border(
+                                    BorderStroke(1.dp, if (isSelected) tokens.accent else tokens.border),
+                                    RoundedCornerShape(tokens.controlRadius)
+                                )
+                                .clickable { onSelectFile(file) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = file.icon,
+                                contentDescription = null,
+                                tint = if (isSelected) tokens.accent else tokens.fgSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = file.name,
+                                    color = tokens.fg,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = file.formattedSize,
+                                    color = tokens.fgSecondary,
+                                    fontSize = 10.5.sp
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

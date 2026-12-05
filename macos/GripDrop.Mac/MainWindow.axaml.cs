@@ -20,6 +20,15 @@ using GripDrop.Core.Transport;
 
 public sealed record MacDeskFileItem(string FileName, string FilePath, long SizeBytes)
 {
+    public string DisplayExt
+    {
+        get
+        {
+            string ext = System.IO.Path.GetExtension(FileName).TrimStart('.').ToUpperInvariant();
+            return string.IsNullOrEmpty(ext) ? "FILE" : ext;
+        }
+    }
+
     public string FormattedSize => SizeBytes switch
     {
         < 1024 => $"{SizeBytes} B",
@@ -92,8 +101,10 @@ public partial class MainWindow : Window
 
         AddHandler(DragDrop.DragOverEvent, OnWindowDragOver);
         AddHandler(DragDrop.DropEvent, OnWindowDrop);
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
 
         ApplyTheme(saved.Theme);
+        RefreshDeskQueueUi();
         SwitchToView("Desk");
         _loadingSettings = false;
         StartDiscovery();
@@ -207,8 +218,8 @@ public partial class MainWindow : Window
             Application.Current.Resources["MacErrorBrush"] = BrushOf("#E08B8B");
         }
         UpdateThemeDotStates(key, border);
-        UpdatePresetButtonStates(key, accent, onAccent, surface, border);
         UpdateActiveNavHighlight(_currentView, elevated, accent);
+        RefreshDeskQueueUi();
         SaveSettings();
     }
 
@@ -232,21 +243,37 @@ public partial class MainWindow : Window
         }
     }
 
-    private void UpdatePresetButtonStates(string activeKey, string accentHex, string onAccentHex, string surfaceHex, string borderHex)
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
-        Button?[] btns = [PresetBtnGraphite, PresetBtnMist, PresetBtnSandstone, PresetBtnSage];
-        var accent = SolidColorBrush.Parse(accentHex);
-        var onAccent = SolidColorBrush.Parse(onAccentHex);
-        var surface = SolidColorBrush.Parse(surfaceHex);
-        var fg = SolidColorBrush.Parse("#9AA1AE");
-        var border = SolidColorBrush.Parse(borderHex);
-        foreach (var b in btns)
+        if ((e.Key == Key.Back || e.Key == Key.Delete) && _currentView == "Desk" && FocusManager?.GetFocusedElement() is not TextBox)
         {
-            if (b == null) continue;
-            bool active = (b.Tag as string) == activeKey;
-            b.Background = active ? accent : surface;
-            b.Foreground = active ? onAccent : fg;
-            b.BorderBrush = active ? accent : border;
+            if (_selectedDeskFile != null)
+            {
+                RemoveMacDeskFile(_selectedDeskFile);
+                e.Handled = true;
+            }
+            return;
+        }
+
+        bool cmd = e.KeyModifiers.HasFlag(KeyModifiers.Meta) || e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        if (!cmd) return;
+
+        switch (e.Key)
+        {
+            case Key.D1: SwitchToView("Desk"); e.Handled = true; break;
+            case Key.D2: SwitchToView("Host"); e.Handled = true; break;
+            case Key.D3: SwitchToView("Join"); e.Handled = true; break;
+            case Key.D4: SwitchToView("Transfer"); e.Handled = true; break;
+            case Key.D5: SwitchToView("History"); _ = RefreshHistoryAsync(); e.Handled = true; break;
+            case Key.D6: SwitchToView("Settings"); e.Handled = true; break;
+            case Key.O: OnAddFileClicked(sender, new RoutedEventArgs()); e.Handled = true; break;
+            case Key.Return:
+                if (_currentView == "Desk" && SendSelectedBtn.IsEnabled)
+                {
+                    _ = SendSelectedFileAsync(fromGesture: false);
+                    e.Handled = true;
+                }
+                break;
         }
     }
 
@@ -371,14 +398,147 @@ public partial class MainWindow : Window
 
     private void AddLocalFilePathToDesk(string localPath)
     {
+        var existing = _deskFiles.FirstOrDefault(f => string.Equals(f.FilePath, localPath, StringComparison.Ordinal));
+        if (existing != null)
+        {
+            _selectedDeskFile = existing;
+            DeskFilesList.SelectedItem = existing;
+            RefreshDeskQueueUi();
+            return;
+        }
         var fi = new FileInfo(localPath);
         var item = new MacDeskFileItem(fi.Name, fi.FullName, fi.Length);
         _deskFiles.Add(item);
         _selectedDeskFile = item;
-        DeskFileCountText.Text = _deskFiles.Count == 1 ? "1 file staged" : $"{_deskFiles.Count} files staged";
-        SelectedFileNameText.Text = item.FileName;
-        SelectedFileMetaText.Text = $"{item.FormattedSize} • {item.FilePath}";
+        DeskFilesList.SelectedItem = item;
+        RefreshDeskQueueUi();
     }
+
+    private void RemoveMacDeskFile(MacDeskFileItem item)
+    {
+        int idx = _deskFiles.IndexOf(item);
+        if (idx < 0) return;
+
+        if (_heldFileForCrossDrop != null && _heldFileForCrossDrop.FilePath == item.FilePath)
+        {
+            _crossHoldTracker.Clear();
+            _heldFileForCrossDrop = null;
+            _heldCrossDropExpiresAtMs = 0L;
+            RefreshCrossGrabBanner();
+            if (_activeConnection is { IsConnected: true }) _ = _activeConnection.SendGrabCancelAsync();
+        }
+
+        _deskFiles.RemoveAt(idx);
+        if (_deskFiles.Count == 0)
+        {
+            _selectedDeskFile = null;
+            DeskFilesList.SelectedItem = null;
+        }
+        else if (_selectedDeskFile?.FilePath == item.FilePath)
+        {
+            var next = _deskFiles[Math.Min(idx, _deskFiles.Count - 1)];
+            _selectedDeskFile = next;
+            DeskFilesList.SelectedItem = next;
+        }
+        RefreshDeskQueueUi();
+    }
+
+    private void RefreshDeskQueueUi()
+    {
+        bool empty = _deskFiles.Count == 0;
+        DeskEmptyDropZone.IsVisible = empty;
+        DeskActivePreviewCard.IsVisible = !empty;
+        DeskQueueSection.IsVisible = !empty;
+
+        DeskFileCountText.Text = empty
+            ? "No files selected yet • Drop files anywhere on window or click Add"
+            : _deskFiles.Count == 1
+                ? "1 file queued • Drop more files anytime"
+                : $"{_deskFiles.Count} files queued • Drop more files anytime";
+
+        if (!empty)
+        {
+            var active = _selectedDeskFile ?? _deskFiles[0];
+            _selectedDeskFile = active;
+            int idx = Math.Max(0, _deskFiles.IndexOf(active));
+            DeskPreviewExtBadge.Text = active.DisplayExt;
+            DeskPreviewFileName.Text = active.FileName;
+            string dir = System.IO.Path.GetDirectoryName(active.FilePath) ?? "";
+            DeskPreviewFileDetails.Text = string.IsNullOrEmpty(dir) ? active.FormattedSize : $"{active.FormattedSize} • {dir}";
+            DeskQueueCounterText.Text = $"{idx + 1} of {_deskFiles.Count}";
+            DeskPaginationPanel.IsVisible = _deskFiles.Count > 1;
+            SelectedFileNameText.Text = active.FileName;
+            SelectedFileMetaText.Text = $"{active.FormattedSize} • {active.FilePath}";
+        }
+        else
+        {
+            SelectedFileNameText.Text = "No file selected";
+            SelectedFileMetaText.Text = "Add or drop a file on the left to prepare a transfer.";
+        }
+
+        bool isPaired = _activeConnection is { IsConnected: true };
+        bool isSending = _activeSender != null;
+        SendSelectedBtn.IsEnabled = isPaired && _selectedDeskFile != null && !isSending;
+        SendSelectedBtn.Content = !isPaired
+            ? "Connect a Device First"
+            : _selectedDeskFile == null
+                ? "Select a File First"
+                : isSending
+                    ? "Sending…"
+                    : $"Send to {_pairedPeerName} →";
+
+        if (Application.Current?.Resources[isPaired ? "MacSuccessBrush" : "MacTextTertiaryBrush"] is IBrush dotBrush)
+            DeskConnectionDot.Fill = dotBrush;
+        DeskConnectionTitle.Text = isPaired ? $"Connected to {_pairedPeerName}" : "Not connected to a device";
+        DeskConnectionSubtitle.Text = isPaired
+            ? "Ready for direct encrypted LAN transfer."
+            : "Choose Common Wi-Fi or QR Link to connect before sending.";
+        DeskQuickPairRow.IsVisible = !isPaired;
+    }
+
+    private void OnDeskOpenFileClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedDeskFile == null || !File.Exists(_selectedDeskFile.FilePath)) return;
+        try { Process.Start(new ProcessStartInfo("open", $"\"{_selectedDeskFile.FilePath}\"") { UseShellExecute = false }); } catch { }
+    }
+
+    private void OnDeskRevealFinderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedDeskFile == null || !File.Exists(_selectedDeskFile.FilePath)) return;
+        try { Process.Start(new ProcessStartInfo("open", $"-R \"{_selectedDeskFile.FilePath}\"") { UseShellExecute = false }); } catch { }
+    }
+
+    private void OnDeskRemoveActiveClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_selectedDeskFile != null) RemoveMacDeskFile(_selectedDeskFile);
+    }
+
+    private void OnDeskRemoveRowClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is MacDeskFileItem item) RemoveMacDeskFile(item);
+    }
+
+    private void OnDeskPrevFileClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_deskFiles.Count <= 1 || _selectedDeskFile == null) return;
+        int idx = _deskFiles.IndexOf(_selectedDeskFile);
+        var prev = _deskFiles[(idx - 1 + _deskFiles.Count) % _deskFiles.Count];
+        _selectedDeskFile = prev;
+        DeskFilesList.SelectedItem = prev;
+        RefreshDeskQueueUi();
+    }
+
+    private void OnDeskNextFileClicked(object? sender, RoutedEventArgs e)
+    {
+        if (_deskFiles.Count <= 1 || _selectedDeskFile == null) return;
+        int idx = _deskFiles.IndexOf(_selectedDeskFile);
+        var next = _deskFiles[(idx + 1) % _deskFiles.Count];
+        _selectedDeskFile = next;
+        DeskFilesList.SelectedItem = next;
+        RefreshDeskQueueUi();
+    }
+
+    private void OnDeskFileDoubleTapped(object? sender, TappedEventArgs e) => OnDeskOpenFileClicked(sender, new RoutedEventArgs());
 
     private async void OnAddFileClicked(object? sender, RoutedEventArgs e)
     {
@@ -410,8 +570,7 @@ public partial class MainWindow : Window
                 if (_activeConnection is { IsConnected: true }) _ = _activeConnection.SendGrabCancelAsync();
             }
             _selectedDeskFile = item;
-            SelectedFileNameText.Text = item.FileName;
-            SelectedFileMetaText.Text = $"{item.FormattedSize} • {item.FilePath}";
+            RefreshDeskQueueUi();
         }
     }
 
@@ -662,8 +821,8 @@ public partial class MainWindow : Window
             PeerDot.Fill = sb;
             PeerStatusLabel.Foreground = sb;
         }
-        PeerStatusLabel.Text = $"Paired: {peerName}";
-        DeskQuickPairRow.IsVisible = false;
+        PeerStatusLabel.Text = $"Connected: {peerName}";
+        RefreshDeskQueueUi();
     }
 
     private void HandleRemoteGrabControl(SocketConnection conn, string type, string fileName, long fileSize)
@@ -887,7 +1046,11 @@ public partial class MainWindow : Window
             _prevTransitionCount = _gestureMachine.GetTransitions().Count;
             Dispatcher.UIThread.Post(() => ShowProtocolError("PEER_LEFT", ex.Message));
         }
-        finally { _activeSender = null; }
+        finally
+        {
+            _activeSender = null;
+            RefreshDeskQueueUi();
+        }
     }
 
     private async Task ListenForIncomingFilesAsync(SocketConnection conn, string peerName)
@@ -959,6 +1122,12 @@ public partial class MainWindow : Window
             TransferSpeedText.Text = "0 KB/s";
         }
 
+        DeskTransferStatusCard.IsVisible = true;
+        DeskTransferProgressBar.IsVisible = true;
+        DeskTransferProgressBar.Value = info.Percent;
+        DeskTransferStatusTitle.Text = isDone ? $"Delivered {info.FileName}" : $"Transferring {info.FileName} ({(int)info.Percent}%)";
+        DeskTransferStatusDetail.Text = $"{FormatBytes(info.BytesTransferred)} / {FormatBytes(info.TotalBytes)}";
+
         if (isDone)
         {
             TransferEtaText.Text = "Transfer Complete";
@@ -989,6 +1158,13 @@ public partial class MainWindow : Window
         TransferActiveActions.IsVisible = false;
         TransferCompletedActions.IsVisible = true;
         OpenCompletedFileBtn.IsEnabled = !string.IsNullOrEmpty(filePath) && File.Exists(filePath);
+
+        DeskTransferStatusCard.IsVisible = true;
+        DeskTransferProgressBar.IsVisible = false;
+        DeskTransferStatusTitle.Text = isSend ? $"Sent {fileName}" : $"Received {fileName}";
+        DeskTransferStatusDetail.Text = isSend
+            ? $"Delivered ({FormatBytes(sizeBytes)}) over LAN"
+            : $"Saved ({FormatBytes(sizeBytes)}) to Downloads";
     }
 
     private void ShowProtocolError(string code, string detail)
@@ -996,6 +1172,11 @@ public partial class MainWindow : Window
         TransferErrorBanner.IsVisible = true;
         TransferErrorTitle.Text = $"Protocol Error: {code}";
         TransferErrorDetail.Text = detail;
+
+        DeskTransferStatusCard.IsVisible = true;
+        DeskTransferProgressBar.IsVisible = false;
+        DeskTransferStatusTitle.Text = $"Error: {code}";
+        DeskTransferStatusDetail.Text = detail;
     }
 
     private void OnDismissErrorClicked(object? sender, RoutedEventArgs e)
