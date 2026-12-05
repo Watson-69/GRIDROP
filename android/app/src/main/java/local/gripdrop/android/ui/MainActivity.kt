@@ -1063,7 +1063,13 @@ class MainActivity : ComponentActivity() {
                             onOpenWifiPairing = {
                                 preferWifiJoinMode = true
                                 currentTab = AppTab.JOIN
-                            }
+                            },
+                            isConnecting = isJoinerConnecting,
+                            isTransferring = isTransferActive,
+                            transferProgress = (transferPercent / 100.0).toFloat(),
+                            transferFileName = transferFileName.takeIf { it.isNotBlank() },
+                            lastCompletedFileName = lastCompletedTransfer?.name,
+                            errorMessage = activeErrorDetail
                         )
                     }
 
