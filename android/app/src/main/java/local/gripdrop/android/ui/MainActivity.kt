@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
         var isJoinerConnecting by remember { mutableStateOf(false) }
         var isJoinerPaired by remember { mutableStateOf(false) }
         var joinerStatusText by remember { mutableStateOf("") }
-        var preferWifiJoinMode by remember { mutableStateOf(false) }
+        var preferWifiJoinMode by remember { mutableStateOf(true) }
         var joinerConnectionError by remember { mutableStateOf<ConnectionErrorUi?>(null) }
         var confirmHostData by remember { mutableStateOf<Pair<String, String>?>(null) }
         var joinerDecisionContinuation by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
@@ -1071,7 +1071,7 @@ class MainActivity : ComponentActivity() {
                                 isHosting = true
                                 hostCode = host.code
                                 discovery?.setHostingState(true, host.code, allowWifiDirectHost)
-                                hostStatusText = "Hosting on port ${host.port}. Share 16-digit key or use Common Wi-Fi."
+                                hostStatusText = "Hosting on port ${host.port}. Share QR code or use Common Wi-Fi."
 
                                 host.onIncomingPairingRequest = { devId, name, onDecision ->
                                     incomingPairingPeer = Pair(devId, name)
@@ -1229,7 +1229,7 @@ class MainActivity : ComponentActivity() {
                                         joinerStatusText = if (wifiDirect) {
                                             "Confirming Common Wi-Fi encrypted session..."
                                         } else {
-                                            "Handshake verified. Authenticating 16-digit key..."
+                                            "Handshake verified. Authenticating QR pairing..."
                                         }
                                     }
 
@@ -1249,7 +1249,7 @@ class MainActivity : ComponentActivity() {
                                         joinerStatusText = if (wifiDirect) {
                                             "Paired via Common Wi-Fi!"
                                         } else {
-                                            "Authenticated via 16-Digit Key!"
+                                            "Authenticated via QR Code!"
                                         }
                                         joinerConnectionError = null
                                         currentTab = AppTab.TRAY
@@ -1342,7 +1342,7 @@ class MainActivity : ComponentActivity() {
                                         isJoinerConnecting = false
                                         val rawMsg = e.message ?: "Authentication failed"
                                         val title = if (rawMsg.contains("CODE_MISMATCH")) {
-                                            "Incorrect 16-digit key"
+                                            "QR pairing token mismatch"
                                         } else if (rawMsg.contains("RATE_LIMITED")) {
                                             "Host locked out"
                                         } else {

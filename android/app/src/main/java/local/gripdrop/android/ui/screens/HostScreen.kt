@@ -111,7 +111,7 @@ fun HostScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Generate a 16-digit pairing key & instant QR code over LAN UDP 52820 / TCP $hostPort.",
+                        text = "Generate an instant QR pairing code or accept same-Wi-Fi peers over LAN UDP 52820 / TCP $hostPort.",
                         color = tokens.fgSecondary,
                         fontSize = 13.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -187,7 +187,7 @@ fun HostScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = if (allowWifiDirect) "Same Wi-Fi peers can pair with Confirm Tap (or 16-digit key)" else "Requires 16-digit key or QR only",
+                                text = if (allowWifiDirect) "Same Wi-Fi peers can pair with Confirm Tap (or QR Code)" else "Requires scanning Host QR Code only",
                                 color = tokens.fgTertiary,
                                 fontSize = 11.sp
                             )

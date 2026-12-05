@@ -288,7 +288,7 @@ fun TrayScreen(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                 modifier = Modifier.weight(1f).height(40.dp)
                             ) {
-                                Text("16-Digit Key", color = tokens.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Scan QR", color = tokens.fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                             OutlinedButton(
                                 onClick = onOpenWifiPairing,
@@ -315,7 +315,7 @@ fun TrayScreen(
                     shape = RoundedCornerShape(tokens.controlRadius),
                     modifier = Modifier.weight(1f).height(42.dp)
                 ) {
-                    Text("Transfer via 16-Digit Key", color = tokens.fg, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Transfer via QR Code", color = tokens.fg, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = onOpenWifiPairing,

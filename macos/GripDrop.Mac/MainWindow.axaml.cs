@@ -61,7 +61,8 @@ public partial class MainWindow : Window
 
     private TaskCompletionSource<bool>? _confirmTapTcs;
     private DispatcherTimer? _ttlTimer;
-    private bool _joinWifiMode;
+    private bool _joinWifiMode = true;
+    private string _parsedQrToken = "";
     private string _currentThemeKey = "Graphite";
     private string _currentView = "Desk";
     private bool _loadingSettings = true;
@@ -413,21 +414,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnDeskPairKeyClicked(object? sender, RoutedEventArgs e) { SetJoinMode(false); SwitchToView("Join"); }
     private void OnDeskPairWifiClicked(object? sender, RoutedEventArgs e) { SetJoinMode(true); SwitchToView("Join"); }
-    private void OnJoinModeKeyClicked(object? sender, RoutedEventArgs e) => SetJoinMode(false);
+    private void OnDeskPairQrClicked(object? sender, RoutedEventArgs e) { SetJoinMode(false); SwitchToView("Join"); }
     private void OnJoinModeWifiClicked(object? sender, RoutedEventArgs e) => SetJoinMode(true);
+    private void OnJoinModeQrClicked(object? sender, RoutedEventArgs e) => SetJoinMode(false);
 
     private void SetJoinMode(bool wifiMode)
     {
         _joinWifiMode = wifiMode;
-        JoinKeySection.IsVisible = !wifiMode;
+        JoinQrSection.IsVisible = !wifiMode;
         JoinWifiNoticeBox.IsVisible = wifiMode;
-        JoinModeKeyBtn.Classes.Clear();
         JoinModeWifiBtn.Classes.Clear();
-        JoinModeKeyBtn.Classes.Add(wifiMode ? "MacSecondary" : "MacPrimary");
+        JoinModeQrBtn.Classes.Clear();
         JoinModeWifiBtn.Classes.Add(wifiMode ? "MacPrimary" : "MacSecondary");
-        ConnectJoinBtn.Content = wifiMode ? "Connect on Common Wi-Fi →" : "Connect via 16-Digit Key →";
+        JoinModeQrBtn.Classes.Add(wifiMode ? "MacSecondary" : "MacPrimary");
+        ConnectJoinBtn.Content = wifiMode ? "Connect on Common Wi-Fi →" : "Connect via QR Link →";
     }
 
     private async void OnPasteCodeClicked(object? sender, RoutedEventArgs e)
@@ -441,8 +442,9 @@ public partial class MainWindow : Window
         if (parsed.Port.HasValue) JoinPortBox.Text = parsed.Port.Value.ToString();
         if (!string.IsNullOrEmpty(parsed.Code))
         {
-            JoinKeyInputBox.Text = parsed.Code;
-            JoinStatusText.Text = parsed.Code.Length >= 16 ? "16-digit pairing payload applied." : $"Pasted {parsed.Code.Length} digits.";
+            _parsedQrToken = parsed.Code;
+            JoinQrLinkBox.Text = text.Trim();
+            JoinStatusText.Text = parsed.Code.Length >= 16 ? "QR pairing link applied." : $"Pasted link ({parsed.Code.Length}/16 token).";
         }
     }
 
@@ -452,10 +454,6 @@ public partial class MainWindow : Window
         _hostServer?.Dispose();
         _hostServer = new HostServer(name: DeviceNameBox.Text) { AllowWifiDirect = wifiDirect };
         string c = _hostServer.Code;
-        HostCode0.Text = c[..4];
-        HostCode1.Text = c[4..8];
-        HostCode2.Text = c[8..12];
-        HostCode3.Text = c[12..16];
 
         _hostServer.ConfirmIncomingPeerAsync = (devId, peerName) =>
             PromptConfirmTapAsync($"Device \"{peerName}\" wants to pair with your Mac.", devId);
@@ -476,7 +474,7 @@ public partial class MainWindow : Window
         RenderHostQr(c, _hostServer.Port);
         StartHostBtn.IsEnabled = false;
         StopHostBtn.IsEnabled = true;
-        HostStatusText.Text = $"Hosting on port {_hostServer.Port}. Share 16-digit key or use Common Wi-Fi.";
+        HostStatusText.Text = $"Hosting on port {_hostServer.Port}. Share QR code or use Common Wi-Fi.";
 
         _ttlTimer?.Stop();
         _ttlTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -484,7 +482,7 @@ public partial class MainWindow : Window
         {
             if (_hostServer == null) return;
             int rem = _hostServer.RemainingTtlSeconds;
-            HostTtlText.Text = $"Code TTL: {rem / 60:D2}:{rem % 60:D2}";
+            HostTtlText.Text = $"QR TTL: {rem / 60:D2}:{rem % 60:D2}";
             if (rem <= 0) OnStopHostClicked(null, new RoutedEventArgs());
         };
         _ttlTimer.Start();
@@ -506,7 +504,6 @@ public partial class MainWindow : Window
         _discovery?.SetHostingState(false);
         _hostServer?.Stop();
         _hostServer = null;
-        HostCode0.Text = HostCode1.Text = HostCode2.Text = HostCode3.Text = "••••";
         HostQrCard.IsVisible = false;
         HostQrCanvas.Children.Clear();
         HostStatusText.Text = "Host stopped.";
@@ -539,14 +536,6 @@ public partial class MainWindow : Window
         HostQrCard.IsVisible = true;
     }
 
-    private async void OnCopyHostCodeClicked(object? sender, RoutedEventArgs e)
-    {
-        if (_hostServer == null) return;
-        var clip = GetTopLevel(this)?.Clipboard;
-        if (clip != null) await clip.SetTextAsync(_hostServer.Code);
-        HostStatusText.Text = "Copied 16-digit key to clipboard.";
-    }
-
     private async void OnCopyHostLinkClicked(object? sender, RoutedEventArgs e)
     {
         if (_hostServer == null) return;
@@ -567,15 +556,17 @@ public partial class MainWindow : Window
 
     private async void OnConnectJoinClicked(object? sender, RoutedEventArgs e)
     {
-        string rawInput = (JoinKeyInputBox.Text ?? "").Trim();
+        string rawInput = (JoinQrLinkBox.Text ?? "").Trim();
         var parsed = PairingPayload.Parse(rawInput);
         if (!string.IsNullOrEmpty(parsed.Ip)) JoinIpBox.Text = parsed.Ip;
         if (parsed.Port.HasValue) JoinPortBox.Text = parsed.Port.Value.ToString();
-        string code = !string.IsNullOrEmpty(parsed.Code) ? parsed.Code : new string(rawInput.Where(char.IsDigit).ToArray());
+        string code = !string.IsNullOrEmpty(parsed.Code)
+            ? parsed.Code
+            : (_parsedQrToken.Length == 16 ? _parsedQrToken : new string(rawInput.Where(char.IsDigit).ToArray()));
 
         if (!_joinWifiMode && code.Length != 16)
         {
-            JoinStatusText.Text = $"Enter 16-digit pairing key ({code.Length}/16) or switch to Common Wi-Fi.";
+            JoinStatusText.Text = "Paste a valid QR Link (gripdrop://...) or switch to Common Wi-Fi.";
             return;
         }
 
@@ -621,7 +612,7 @@ public partial class MainWindow : Window
             SetPairedState(conn, peerName);
             JoinStatusText.Text = _joinWifiMode
                 ? $"Paired with {peerName} via Common Wi-Fi!"
-                : $"Paired with {peerName} via 16-Digit Key!";
+                : $"Paired with {peerName} via QR Link!";
             _ = ListenForIncomingFilesAsync(conn, peerName);
         }
         catch (Exception ex)

@@ -68,7 +68,7 @@ fun JoinerScreen(
     onRejectHost: () -> Unit,
     onConnectAndJoin: (ip: String, port: Int, code: String) -> Unit,
     onConnectWifiDirect: (ip: String, port: Int) -> Unit = { _, _ -> },
-    preferWifiDirectMode: Boolean = false,
+    preferWifiDirectMode: Boolean = true,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -84,6 +84,7 @@ fun JoinerScreen(
     var manualPort by remember { mutableStateOf("52821") }
     var currentCode by remember { mutableStateOf("") }
     var externalScannedCode by remember { mutableStateOf("") }
+    var qrLinkInput by remember { mutableStateOf("") }
     var showQrScanner by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(0) }
     var localValidationError by remember { mutableStateOf<ConnectionErrorUi?>(null) }
@@ -156,6 +157,7 @@ fun JoinerScreen(
                 if (digits.isNotEmpty()) {
                     externalScannedCode = digits
                     currentCode = digits
+                    qrLinkInput = rawQr.trim()
                 }
             },
             onDismiss = { showQrScanner = false }
@@ -242,7 +244,7 @@ fun JoinerScreen(
         Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(tokens.rule))
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Connection Mode Selector: 16-Digit Key vs Common Wi-Fi
+        // Connection Mode Selector: Common Wi-Fi vs QR Code
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -252,7 +254,7 @@ fun JoinerScreen(
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            listOf("16-Digit Key" to false, "Common Wi-Fi" to true).forEach { (label, wifiMode) ->
+            listOf("Common Wi-Fi" to true, "QR Code" to false).forEach { (label, wifiMode) ->
                 val active = useWifiDirectMode == wifiMode
                 Box(
                     modifier = Modifier
@@ -515,25 +517,87 @@ fun JoinerScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         if (!useWifiDirectMode) {
-            CodeInput4x4(
-                externalCode = externalScannedCode,
-                onCodeChanged = { currentCode = it },
-                onPairingUriParsed = { ip, port ->
-                    if (!ip.isNullOrBlank()) {
-                        manualIp = ip
-                        onIpSelected(ip)
-                        selectedTab = 1
+            FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "QR CODE PAIRING",
+                        color = tokens.accent,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Scan the Host QR code or paste a gripdrop:// pairing link.",
+                        color = tokens.fgSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { showQrScanner = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.fg),
+                        border = BorderStroke(1.dp, tokens.accent.copy(alpha = 0.7f)),
+                        shape = RoundedCornerShape(tokens.controlRadius),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .semantics { contentDescription = "Scan Host QR Code" }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.QrCodeScanner,
+                            contentDescription = null,
+                            tint = tokens.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Scan Host QR Code", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
-                    if (port != null) {
-                        manualPort = port.toString()
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = qrLinkInput,
+                        onValueChange = { raw ->
+                            qrLinkInput = raw
+                            val parsed = PairingQrUtils.parsePairingPayload(raw)
+                            if (!parsed.ip.isNullOrBlank()) {
+                                manualIp = parsed.ip
+                                onIpSelected(parsed.ip)
+                                selectedTab = 1
+                            }
+                            if (parsed.port != null) {
+                                manualPort = parsed.port.toString()
+                            }
+                            val digits = parsed.code.orEmpty().take(16)
+                            if (digits.length == 16) {
+                                currentCode = digits
+                                externalScannedCode = digits
+                            }
+                            localValidationError = null
+                        },
+                        label = { Text("Or paste gripdrop:// QR link", fontSize = 12.sp) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = tokens.accent,
+                            unfocusedBorderColor = tokens.border,
+                            focusedTextColor = tokens.fg,
+                            unfocusedTextColor = tokens.fg,
+                            focusedLabelColor = tokens.accent,
+                            unfocusedLabelColor = tokens.fgSecondary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (currentCode.length == 16) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "✓ QR pairing token ready",
+                            color = tokens.success,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
-                    localValidationError = null
-                },
-                onScanQrClick = { showQrScanner = true },
-                onCodeComplete = { code ->
-                    currentCode = code
                 }
-            )
+            }
             Spacer(modifier = Modifier.height(14.dp))
         } else {
             FrostedGlassBox(modifier = Modifier.fillMaxWidth()) {
@@ -548,7 +612,7 @@ fun JoinerScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Connect straight over the same Wi-Fi without entering a 16-digit code. Both devices still show a Confirm-Tap check & encrypt via AES-256-GCM.",
+                        text = "Connect straight over the same Wi-Fi without scanning. Both devices still show a Confirm-Tap check & encrypt via AES-256-GCM.",
                         color = tokens.fgSecondary,
                         fontSize = 12.sp,
                         lineHeight = 16.sp
@@ -589,8 +653,8 @@ fun JoinerScreen(
                     text = when {
                         useWifiDirectMode && activeTargetIp.isNotBlank() -> "Connect on Common Wi-Fi →"
                         useWifiDirectMode -> "Select Same Wi-Fi Host Above"
-                        currentCode.length == 16 -> "Connect via 16-Digit Key →"
-                        else -> "Enter 16-Digit Key (${currentCode.length}/16)"
+                        currentCode.length == 16 -> "Connect via QR Code →"
+                        else -> "Scan or Paste QR Code Above"
                     },
                     color = if (readyToConnect) tokens.ctaFg else tokens.fgTertiary,
                     fontWeight = FontWeight.Bold,

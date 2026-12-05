@@ -113,7 +113,7 @@ fun CodeDisplay4x4(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "PAIRING KEY",
+                    text = "QR PAIRING",
                     color = tokens.fg,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
@@ -151,97 +151,31 @@ fun CodeDisplay4x4(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
+        OutlinedButton(
+            onClick = {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("GripDrop Pairing URI", pairingUri))
+                Toast.makeText(context, "Pairing URI copied", Toast.LENGTH_SHORT).show()
+            },
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.fg),
+            border = BorderStroke(1.dp, tokens.border),
+            shape = RoundedCornerShape(tokens.controlRadius),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics {
-                    contentDescription = "Pairing code: ${groups.joinToString(" ")}"
-                },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .heightIn(min = 46.dp)
+                .semantics { contentDescription = "Copy pairing link to clipboard" }
         ) {
-            groups.forEach { group ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .clip(RoundedCornerShape(tokens.controlRadius))
-                        .background(tokens.bg)
-                        .border(BorderStroke(1.dp, tokens.border), RoundedCornerShape(tokens.controlRadius)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = group,
-                        color = tokens.fg,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        letterSpacing = 1.sp
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(
-                onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("GripDrop Code", code))
-                    Toast.makeText(context, "16-digit code copied", Toast.LENGTH_SHORT).show()
-                },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.fg),
-                border = BorderStroke(1.dp, tokens.border),
-                shape = RoundedCornerShape(tokens.controlRadius),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 46.dp)
-                    .semantics { contentDescription = "Copy 16 digit code to clipboard" }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ContentCopy,
-                    contentDescription = null,
-                    tint = tokens.accent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Copy Code", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-
-            OutlinedButton(
-                onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("GripDrop Pairing URI", pairingUri))
-                    Toast.makeText(context, "Pairing URI copied", Toast.LENGTH_SHORT).show()
-                },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = tokens.fg),
-                border = BorderStroke(1.dp, tokens.border),
-                shape = RoundedCornerShape(tokens.controlRadius),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 46.dp)
-                    .semantics { contentDescription = "Copy pairing link to clipboard" }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Link,
-                    contentDescription = null,
-                    tint = tokens.accent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Copy Link", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
+            Icon(
+                imageVector = Icons.Default.Link,
+                contentDescription = null,
+                tint = tokens.accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Copy QR Link", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
 
         val currentQr = qrBitmap

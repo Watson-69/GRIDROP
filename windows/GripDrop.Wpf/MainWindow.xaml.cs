@@ -45,7 +45,7 @@ public partial class MainWindow : Window
     private DeskFileItem? _heldFileForCrossDrop;
     private long _heldCrossDropExpiresAtMs;
     private int _prevTransitionCount;
-    private bool _joinWifiMode;
+    private bool _joinWifiMode = true;
 
     private TaskCompletionSource<bool>? _confirmTapTcs;
     private DispatcherTimer? _ttlTimer;
@@ -540,10 +540,6 @@ public partial class MainWindow : Window
         };
 
         string c = _hostServer.Code;
-        HostCode0.Text = c[..4];
-        HostCode1.Text = c[4..8];
-        HostCode2.Text = c[8..12];
-        HostCode3.Text = c[12..16];
 
         _hostServer.ConfirmIncomingPeerAsync = (devId, peerName) =>
             PromptConfirmTapAsync($"Device \"{peerName}\" wants to pair with your PC.", devId);
@@ -570,7 +566,7 @@ public partial class MainWindow : Window
         RenderHostQr(c, _hostServer.Port);
         StartHostBtn.IsEnabled = false;
         StopHostBtn.IsEnabled = true;
-        HostStatusText.Text = $"Hosting on port {_hostServer.Port}. Share the 16-digit code or use Common Wi-Fi.";
+        HostStatusText.Text = $"Hosting on port {_hostServer.Port}. Pair via Common Wi-Fi or Instant QR.";
 
         _ttlTimer?.Stop();
         _ttlTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -578,7 +574,7 @@ public partial class MainWindow : Window
         {
             if (_hostServer == null) return;
             int rem = _hostServer.RemainingTtlSeconds;
-            HostTtlText.Text = $"Code TTL: {rem / 60:D2}:{rem % 60:D2}";
+            HostTtlText.Text = $"QR TTL: {rem / 60:D2}:{rem % 60:D2}";
             if (rem <= 0) OnStopHostClicked(this, new RoutedEventArgs());
         };
         _ttlTimer.Start();
@@ -600,10 +596,6 @@ public partial class MainWindow : Window
         _discovery?.SetHostingState(false);
         _hostServer?.Stop();
         _hostServer = null;
-        HostCode0.Text = "••••";
-        HostCode1.Text = "••••";
-        HostCode2.Text = "••••";
-        HostCode3.Text = "••••";
         HostQrCard.Visibility = Visibility.Collapsed;
         HostQrCanvas.Children.Clear();
         HostStatusText.Text = "Host stopped.";
@@ -642,15 +634,6 @@ public partial class MainWindow : Window
         HostQrCard.Visibility = Visibility.Visible;
     }
 
-    private void OnCopyHostCodeClicked(object sender, RoutedEventArgs e)
-    {
-        if (_hostServer != null)
-        {
-            Clipboard.SetText(_hostServer.Code);
-            HostStatusText.Text = "16-digit code copied to clipboard.";
-        }
-    }
-
     private void OnCopyHostLinkClicked(object sender, RoutedEventArgs e)
     {
         if (_hostServer != null)
@@ -674,117 +657,33 @@ public partial class MainWindow : Window
         }
     }
 
-    private bool _updatingCodeBoxes;
+    private string _parsedQrToken = "";
 
-    private TextBox[] GetJoinCodeBoxes() => [JoinCode0, JoinCode1, JoinCode2, JoinCode3];
-
-    private void OnCodeBoxTextChanged(object sender, TextChangedEventArgs e)
+    private void OnQrLinkBoxTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_updatingCodeBoxes || sender is not TextBox tb || tb.Tag is not string idxStr || !int.TryParse(idxStr, out int boxIdx))
-            return;
-
-        string raw = tb.Text;
-        var parsed = PairingPayload.Parse(raw);
-        if (raw.StartsWith("gripdrop://", StringComparison.OrdinalIgnoreCase))
-        {
-            ApplyParsedPairingPayload(parsed);
-            return;
-        }
-
-        string digits = parsed.Code ?? "";
-        if (digits.Length > 4)
-        {
-            // Distributed multi-digit / 16-digit Ctrl+V paste into any segment box
-            DistributeDigitsAcrossBoxes(digits.Length >= 16 ? 0 : boxIdx, digits);
-            return;
-        }
-
-        _updatingCodeBoxes = true;
-        if (tb.Text != digits)
-        {
-            tb.Text = digits;
-            tb.CaretIndex = digits.Length;
-        }
-        _updatingCodeBoxes = false;
-
-        if (digits.Length == 4 && boxIdx < 3)
-        {
-            GetJoinCodeBoxes()[boxIdx + 1].Focus();
-        }
-    }
-
-    private void OnCodeBoxPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        if (e.Key == System.Windows.Input.Key.Back &&
-            sender is TextBox tb &&
-            tb.CaretIndex == 0 &&
-            tb.Tag is string idxStr &&
-            int.TryParse(idxStr, out int idx) &&
-            idx > 0)
-        {
-            var prev = GetJoinCodeBoxes()[idx - 1];
-            prev.Focus();
-            prev.CaretIndex = prev.Text.Length;
-        }
-    }
-
-    private void DistributeDigitsAcrossBoxes(int startIdx, string digits)
-    {
-        var boxes = GetJoinCodeBoxes();
-        string clean = digits.Length >= 16 ? digits[..16] : digits;
-
-        _updatingCodeBoxes = true;
-        int cursor = 0;
-        for (int i = startIdx; i < boxes.Length && cursor < clean.Length; i++)
-        {
-            int take = Math.Min(4, clean.Length - cursor);
-            boxes[i].Text = clean.Substring(cursor, take);
-            boxes[i].CaretIndex = boxes[i].Text.Length;
-            cursor += take;
-        }
-        _updatingCodeBoxes = false;
-
-        int filledCount = boxes.Sum(b => b.Text.Length);
-        if (filledCount >= 16)
-        {
-            JoinCode3.Focus();
-            JoinCode3.CaretIndex = JoinCode3.Text.Length;
-        }
-        else
-        {
-            var next = boxes.FirstOrDefault(b => b.Text.Length < 4) ?? JoinCode3;
-            next.Focus();
-        }
-    }
-
-    private void ApplyParsedPairingPayload(ParsedPairingPayload parsed)
-    {
+        var parsed = PairingPayload.Parse(JoinQrLinkBox.Text ?? "");
         if (!string.IsNullOrWhiteSpace(parsed.Ip))
             JoinIpBox.Text = parsed.Ip;
         if (parsed.Port.HasValue)
             JoinPortBox.Text = parsed.Port.Value.ToString();
-
-        if (!string.IsNullOrEmpty(parsed.Code))
-        {
-            DistributeDigitsAcrossBoxes(0, parsed.Code);
-            JoinStatusText.Text = parsed.Code.Length >= 16
-                ? "16-digit pairing payload applied."
-                : $"Pasted {parsed.Code.Length} digits.";
-        }
-        else
-        {
-            JoinStatusText.Text = "Clipboard does not contain a 16-digit code.";
-        }
+        _parsedQrToken = parsed.Code ?? "";
     }
 
     private void OnPasteCodeClicked(object sender, RoutedEventArgs e)
     {
         if (!Clipboard.ContainsText()) return;
-        var parsed = PairingPayload.Parse(Clipboard.GetText());
-        ApplyParsedPairingPayload(parsed);
+        string raw = Clipboard.GetText().Trim();
+        JoinQrLinkBox.Text = raw;
+        var parsed = PairingPayload.Parse(raw);
+        if (!string.IsNullOrWhiteSpace(parsed.Ip)) JoinIpBox.Text = parsed.Ip;
+        if (parsed.Port.HasValue) JoinPortBox.Text = parsed.Port.Value.ToString();
+        _parsedQrToken = parsed.Code ?? "";
+        JoinStatusText.Text = _parsedQrToken.Length >= 16
+            ? "QR pairing link applied."
+            : "Clipboard does not contain a valid gripdrop:// QR link.";
     }
 
-    private void OnDeskPairKeyClicked(object sender, RoutedEventArgs e)
+    private void OnDeskPairQrClicked(object sender, RoutedEventArgs e)
     {
         SetJoinMode(wifiMode: false);
         SwitchToView("Join");
@@ -796,31 +695,33 @@ public partial class MainWindow : Window
         SwitchToView("Join");
     }
 
-    private void OnJoinModeKeyClicked(object sender, RoutedEventArgs e) => SetJoinMode(wifiMode: false);
+    private void OnJoinModeQrClicked(object sender, RoutedEventArgs e) => SetJoinMode(wifiMode: false);
     private void OnJoinModeWifiClicked(object sender, RoutedEventArgs e) => SetJoinMode(wifiMode: true);
 
     private void SetJoinMode(bool wifiMode)
     {
         _joinWifiMode = wifiMode;
-        JoinKeySection.Visibility = wifiMode ? Visibility.Collapsed : Visibility.Visible;
+        JoinQrSection.Visibility = wifiMode ? Visibility.Collapsed : Visibility.Visible;
         JoinWifiNoticeBox.Visibility = wifiMode ? Visibility.Visible : Visibility.Collapsed;
-        JoinModeKeyBtn.Style = (Style)FindResource(wifiMode ? "GlassSecondaryButton" : "GlassPrimaryButton");
         JoinModeWifiBtn.Style = (Style)FindResource(wifiMode ? "GlassPrimaryButton" : "GlassSecondaryButton");
-        ConnectJoinBtn.Content = wifiMode ? "Connect on Common Wi-Fi →" : "Connect via 16-Digit Key →";
+        JoinModeQrBtn.Style = (Style)FindResource(wifiMode ? "GlassSecondaryButton" : "GlassPrimaryButton");
+        ConnectJoinBtn.Content = wifiMode ? "Connect on Common Wi-Fi →" : "Connect via QR Link →";
         JoinErrorCard.Visibility = Visibility.Collapsed;
     }
 
     private async void OnConnectJoinClicked(object sender, RoutedEventArgs e)
     {
         JoinErrorCard.Visibility = Visibility.Collapsed;
-        string code = (JoinCode0.Text + JoinCode1.Text + JoinCode2.Text + JoinCode3.Text).Trim();
-        string ip = JoinIpBox.Text.Trim();
+        var parsed = PairingPayload.Parse(JoinQrLinkBox?.Text ?? "");
+        string code = !string.IsNullOrEmpty(parsed.Code) ? parsed.Code : _parsedQrToken;
+        string ip = !string.IsNullOrWhiteSpace(parsed.Ip) && !_joinWifiMode ? parsed.Ip : JoinIpBox.Text.Trim();
+        if (parsed.Port.HasValue && !_joinWifiMode) JoinPortBox.Text = parsed.Port.Value.ToString();
 
         if (!_joinWifiMode && code.Length != 16)
         {
-            JoinErrorTitle.Text = "Incomplete 16-digit key";
-            JoinErrorMessage.Text = "Enter or paste all 16 digits across the 4 boxes before connecting, or switch to Common Wi-Fi mode.";
-            JoinErrorTechDetail.Text = $"Code length={code.Length}/16";
+            JoinErrorTitle.Text = "QR pairing link required";
+            JoinErrorMessage.Text = "Paste a gripdrop:// QR link from the Host's Instant QR card, or switch to Common Wi-Fi Quick Pair.";
+            JoinErrorTechDetail.Text = "Missing gripdrop://pair QR link.";
             JoinErrorCard.Visibility = Visibility.Visible;
             return;
         }
@@ -873,7 +774,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                JoinStatusText.Text = "Verifying 16-digit key...";
+                JoinStatusText.Text = "Verifying QR pairing session...";
                 await _joinerClient.SubmitCodeAsync(code);
             }
 
@@ -881,7 +782,7 @@ public partial class MainWindow : Window
             SetPairedState(conn, peerName);
             JoinStatusText.Text = _joinWifiMode
                 ? $"Paired with {peerName} via Common Wi-Fi!"
-                : $"Paired with {peerName} via 16-Digit Key!";
+                : $"Paired with {peerName} via QR Link!";
             _ = ListenForIncomingFilesAsync(conn, peerName);
         }
         catch (ProtocolException pex)
