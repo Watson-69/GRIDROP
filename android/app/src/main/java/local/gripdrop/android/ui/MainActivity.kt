@@ -245,6 +245,7 @@ class MainActivity : ComponentActivity() {
         var prevTransitionCount by remember { mutableIntStateOf(0) }
         var prevMisTriggerCount by remember { mutableIntStateOf(0) }
         var lastDispatchedGestureState by remember { mutableStateOf(GestureState.IDLE) }
+        var lastCrossFrameTs by remember { mutableLongStateOf(-1L) }
         var smoothedAnchor by remember { mutableStateOf(LandmarkPoint(0.5f, 0.7f, 0f)) }
         var gestureTransitions by remember { mutableStateOf<List<TransitionLog>>(emptyList()) }
         var gestureMisTriggers by remember { mutableStateOf<List<MisTriggerLog>>(emptyList()) }
@@ -480,9 +481,14 @@ class MainActivity : ComponentActivity() {
 
                         runOnUiThread {
                             val nowMs = System.currentTimeMillis()
+                            val rawFrame = cameraPipeline?.lastProcessedFrame
+                            val isFreshCrossFrame = rawFrame == null || rawFrame.timestampMs != lastCrossFrameTs
+                            if (rawFrame != null && isFreshCrossFrame) {
+                                lastCrossFrameTs = rawFrame.timestampMs
+                            }
+
                             val currentOffer = remoteGrabOffer
-                            if (currentOffer != null) {
-                                val rawFrame = cameraPipeline?.lastProcessedFrame
+                            if (currentOffer != null && isFreshCrossFrame) {
                                 val nextCatch = if (rawFrame != null) {
                                     crossCatchTracker.processFrame(rawFrame, isMirroredSelfie = true, nowMs = nowMs)
                                 } else {
@@ -537,8 +543,12 @@ class MainActivity : ComponentActivity() {
                                 conn.isConnected &&
                                 !crossCatchTracker.isCatchSuppressionActive(nowMs)
 
-                            if (canSenderGrab && stagedForGrab != null &&
-                                crossHoldTracker.processPose(pose, stagedForGrab.name, stagedForGrab.sizeBytes, true, nowMs)
+                            if (isFreshCrossFrame && canSenderGrab && stagedForGrab != null &&
+                                (if (rawFrame != null) {
+                                    crossHoldTracker.processFrame(rawFrame, stagedForGrab.name, stagedForGrab.sizeBytes, true, nowMs, isMirroredSelfie = true)
+                                } else {
+                                    crossHoldTracker.processPose(pose, stagedForGrab.name, stagedForGrab.sizeBytes, true, nowMs)
+                                })
                             ) {
                                 selectedTrayFile = stagedForGrab
                                 heldFileForCrossDrop = stagedForGrab
@@ -563,7 +573,7 @@ class MainActivity : ComponentActivity() {
                                     lifecycleScope.launch(Dispatchers.IO) {
                                         try { conn!!.sendGrabHold(stagedForGrab.name, stagedForGrab.sizeBytes) } catch (_: Exception) {}
                                     }
-                                } else if (lastTr.to == GestureState.SENDING && heldFileForCrossDrop != null) {
+                                } else if ((lastTr.to == GestureState.SENDING || (lastTr.from == GestureState.HOLDING && lastTr.to == GestureState.IDLE)) && heldFileForCrossDrop != null) {
                                     crossHoldTracker.clear()
                                     heldFileForCrossDrop = null
                                     heldExpiresAtMs = 0L

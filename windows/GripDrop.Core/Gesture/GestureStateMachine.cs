@@ -44,10 +44,12 @@ public sealed class GestureStateMachine : IGestureStateSink
     public const long NoHandTimeoutMs = 2000L;
     public const long DoneDisplayMs = 1000L;
     public const float SendZoneYThreshold = 0.50f;
+    public const float SendZoneRetreatYThreshold = 0.56f;
     public const float LerpAlpha = 0.25f;
 
     private readonly Func<float, float, bool> _isOverFileCard;
     private readonly Func<float, float, bool> _isInSendZone;
+    private readonly Func<float, float, bool> _isRetreatedFromSendZone;
     private readonly Queue<RecognizedPose> _poseWindow = new(WindowSize);
     private readonly List<TransitionLog> _transitionLogs = new();
     private readonly List<MisTriggerLog> _misTriggerLogs = new();
@@ -69,6 +71,9 @@ public sealed class GestureStateMachine : IGestureStateSink
     {
         _isOverFileCard = isOverFileCard ?? ((_, y) => y >= 0.40f);
         _isInSendZone = isInSendZone ?? ((_, y) => y < SendZoneYThreshold);
+        _isRetreatedFromSendZone = isInSendZone != null
+            ? ((x, y) => !isInSendZone(x, y))
+            : ((_, y) => y >= SendZoneRetreatYThreshold);
     }
 
     public IReadOnlyList<TransitionLog> GetTransitions() => _transitionLogs.ToList();
@@ -128,7 +133,7 @@ public sealed class GestureStateMachine : IGestureStateSink
             return State;
         }
 
-        var pose = ClassifyPose(frame);
+        var pose = ClassifyPose(frame, State);
         CurrentPose = pose;
 
         LandmarkPoint? currentAnchor = null;
@@ -223,7 +228,7 @@ public sealed class GestureStateMachine : IGestureStateSink
                     {
                         CommitTransition(GestureState.SENDING, ts, openPalmCount);
                     }
-                    else if (!_isInSendZone(currentAnchor.X, currentAnchor.Y) && fistCount >= RequiredStableFrames)
+                    else if (_isRetreatedFromSendZone(currentAnchor.X, currentAnchor.Y) && fistCount >= RequiredStableFrames)
                     {
                         CommitTransition(GestureState.HOLDING, ts, fistCount);
                     }
@@ -234,9 +239,10 @@ public sealed class GestureStateMachine : IGestureStateSink
         return State;
     }
 
-    private static RecognizedPose ClassifyPose(LandmarkFrame frame)
+    private static RecognizedPose ClassifyPose(LandmarkFrame frame, GestureState state)
     {
         if (!frame.HasValidHand) return RecognizedPose.NO_HAND;
+        if (state == GestureState.ARMED && FingerLogic.IsHandReleasedOpen(frame)) return RecognizedPose.OPEN_PALM;
         if (FingerLogic.IsOpenPalmFacingCamera(frame)) return RecognizedPose.OPEN_PALM;
         if (FingerLogic.IsClosedFist(frame)) return RecognizedPose.FIST;
         return RecognizedPose.NEUTRAL;

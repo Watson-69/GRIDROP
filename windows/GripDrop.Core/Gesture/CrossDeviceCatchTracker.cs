@@ -21,12 +21,16 @@ public sealed class CrossDeviceCatchTracker
     public const long OfferTtlMs = 25_000L;
     public const long FistLockTimeoutMs = 6_000L;
     public const long PostTriggerSuppressionMs = 2_500L;
+    public const long SequenceStaleMs = 1_200L;
     public const int RequiredFistFrames = 2;
     public const int RequiredOpenFrames = 2;
 
     private int _fistFrames;
     private int _openFrames;
     private int _reclosedFistFrames;
+    private int _noHandStreak;
+    private long _lastFistAtMs = -1L;
+    private long _lastOpenAtMs = -1L;
     private long _fistLockedAtMs = -1L;
     private long _lastTriggeredAtMs = -PostTriggerSuppressionMs - 1L;
 
@@ -46,6 +50,9 @@ public sealed class CrossDeviceCatchTracker
         _fistFrames = 0;
         _openFrames = 0;
         _reclosedFistFrames = 0;
+        _noHandStreak = 0;
+        _lastFistAtMs = -1L;
+        _lastOpenAtMs = -1L;
         _fistLockedAtMs = -1L;
     }
 
@@ -56,6 +63,9 @@ public sealed class CrossDeviceCatchTracker
         _fistFrames = 0;
         _openFrames = 0;
         _reclosedFistFrames = 0;
+        _noHandStreak = 0;
+        _lastFistAtMs = -1L;
+        _lastOpenAtMs = -1L;
         _fistLockedAtMs = -1L;
         if (resetSuppression)
             _lastTriggeredAtMs = -PostTriggerSuppressionMs - 1L;
@@ -98,6 +108,10 @@ public sealed class CrossDeviceCatchTracker
             case CatchPhase.WAITING_FOR_FIST:
                 if (pose == RecognizedPose.FIST)
                 {
+                    if (_lastFistAtMs >= 0L && (nowMs - _lastFistAtMs) > SequenceStaleMs)
+                        _fistFrames = 0;
+                    _lastFistAtMs = nowMs;
+                    _noHandStreak = 0;
                     _fistFrames++;
                     if (_fistFrames >= RequiredFistFrames)
                     {
@@ -105,11 +119,20 @@ public sealed class CrossDeviceCatchTracker
                         _fistLockedAtMs = nowMs;
                         _openFrames = 0;
                         _reclosedFistFrames = 0;
+                        _lastOpenAtMs = -1L;
                     }
                 }
                 else if (pose == RecognizedPose.NO_HAND)
                 {
-                    _fistFrames = 0;
+                    _noHandStreak++;
+                    if (_noHandStreak >= 2)
+                        _fistFrames = 0;
+                }
+                else
+                {
+                    _noHandStreak = 0;
+                    if (_fistFrames > 0 && _lastFistAtMs >= 0L && (nowMs - _lastFistAtMs) > SequenceStaleMs)
+                        _fistFrames = 0;
                 }
                 break;
 
@@ -120,11 +143,17 @@ public sealed class CrossDeviceCatchTracker
                     _fistFrames = 0;
                     _openFrames = 0;
                     _reclosedFistFrames = 0;
+                    _noHandStreak = 0;
+                    _lastFistAtMs = -1L;
+                    _lastOpenAtMs = -1L;
                     _fistLockedAtMs = -1L;
                     return Phase;
                 }
                 if (pose == RecognizedPose.OPEN_PALM)
                 {
+                    if (_lastOpenAtMs >= 0L && (nowMs - _lastOpenAtMs) > SequenceStaleMs)
+                        _openFrames = 0;
+                    _lastOpenAtMs = nowMs;
                     _reclosedFistFrames = 0;
                     _openFrames++;
                     if (_openFrames >= RequiredOpenFrames)
@@ -134,6 +163,9 @@ public sealed class CrossDeviceCatchTracker
                         _fistFrames = 0;
                         _openFrames = 0;
                         _reclosedFistFrames = 0;
+                        _noHandStreak = 0;
+                        _lastFistAtMs = -1L;
+                        _lastOpenAtMs = -1L;
                         _fistLockedAtMs = -1L;
                         _lastTriggeredAtMs = nowMs;
                     }
@@ -148,6 +180,8 @@ public sealed class CrossDeviceCatchTracker
                 else
                 {
                     _reclosedFistFrames = 0;
+                    if (_openFrames > 0 && _lastOpenAtMs >= 0L && (nowMs - _lastOpenAtMs) > SequenceStaleMs)
+                        _openFrames = 0;
                 }
                 break;
         }
@@ -165,12 +199,17 @@ public sealed class CrossDeviceHoldTracker
 {
     public const long HoldTtlMs = 30_000L;
     public const long PalmPrimeWindowMs = 3_000L;
+    public const long FistBurstStaleMs = 700L;
+    public const long ConsumeCooldownMs = 1_000L;
     public const int RequiredPrimedFistFrames = 2;
     public const int RequiredDirectFistFrames = 4;
 
     private long _heldAtMs = -1L;
     private long _palmPrimedAtMs = -1L;
+    private long _lastFistAtMs = -1L;
+    private long _lastConsumedAtMs = -ConsumeCooldownMs - 1L;
     private int _fistFrames;
+    private int _noHandStreak;
 
     public string? HeldFileName { get; private set; }
     public long HeldFileSize { get; private set; }
@@ -185,14 +224,31 @@ public sealed class CrossDeviceHoldTracker
         return true;
     }
 
+    public bool ProcessFrame(LandmarkFrame frame, string? fileName, long fileSize, bool canGrab, long nowMs)
+    {
+        var pose = !frame.HasValidHand
+            ? RecognizedPose.NO_HAND
+            : FingerLogic.IsOpenPalmFacingCamera(frame)
+                ? RecognizedPose.OPEN_PALM
+                : FingerLogic.IsClosedFist(frame)
+                    ? RecognizedPose.FIST
+                    : RecognizedPose.NEUTRAL;
+        return ProcessPose(pose, fileName, fileSize, canGrab, nowMs);
+    }
+
     public bool ProcessPose(RecognizedPose pose, string? fileName, long fileSize, bool canGrab, long nowMs)
     {
         if (!canGrab || string.IsNullOrWhiteSpace(fileName))
         {
             _fistFrames = 0;
+            _noHandStreak = 0;
+            _lastFistAtMs = -1L;
             _palmPrimedAtMs = -1L;
             return false;
         }
+
+        if (_lastConsumedAtMs >= 0L && (nowMs - _lastConsumedAtMs) < ConsumeCooldownMs)
+            return false;
 
         if (HeldFileName != null && _heldAtMs >= 0L && (nowMs - _heldAtMs) > HoldTtlMs)
             ClearHoldOnly();
@@ -202,10 +258,16 @@ public sealed class CrossDeviceHoldTracker
             case RecognizedPose.OPEN_PALM:
                 _palmPrimedAtMs = nowMs;
                 _fistFrames = 0;
+                _noHandStreak = 0;
+                _lastFistAtMs = -1L;
                 break;
 
             case RecognizedPose.FIST:
                 if (IsHeldActive(nowMs)) return false;
+                if (_lastFistAtMs >= 0L && (nowMs - _lastFistAtMs) > FistBurstStaleMs)
+                    _fistFrames = 0;
+                _lastFistAtMs = nowMs;
+                _noHandStreak = 0;
                 _fistFrames++;
                 bool primed = _palmPrimedAtMs >= 0L && (nowMs - _palmPrimedAtMs) <= PalmPrimeWindowMs;
                 int threshold = primed ? RequiredPrimedFistFrames : RequiredDirectFistFrames;
@@ -217,7 +279,15 @@ public sealed class CrossDeviceHoldTracker
                 break;
 
             case RecognizedPose.NO_HAND:
-                _fistFrames = 0;
+                _noHandStreak++;
+                if (_noHandStreak >= 2)
+                    _fistFrames = 0;
+                break;
+
+            case RecognizedPose.NEUTRAL:
+                _noHandStreak = 0;
+                if (_fistFrames > 0 && _lastFistAtMs >= 0L && (nowMs - _lastFistAtMs) > FistBurstStaleMs)
+                    _fistFrames = 0;
                 break;
         }
 
@@ -230,6 +300,8 @@ public sealed class CrossDeviceHoldTracker
         HeldFileSize = fileSize;
         _heldAtMs = nowMs;
         _fistFrames = 0;
+        _noHandStreak = 0;
+        _lastFistAtMs = -1L;
         _palmPrimedAtMs = -1L;
     }
 
@@ -237,6 +309,7 @@ public sealed class CrossDeviceHoldTracker
     {
         if (!IsHeldActive(nowMs)) return false;
         Clear();
+        _lastConsumedAtMs = nowMs;
         return true;
     }
 
@@ -244,6 +317,8 @@ public sealed class CrossDeviceHoldTracker
     {
         ClearHoldOnly();
         _fistFrames = 0;
+        _noHandStreak = 0;
+        _lastFistAtMs = -1L;
         _palmPrimedAtMs = -1L;
     }
 

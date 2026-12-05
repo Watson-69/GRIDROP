@@ -106,26 +106,49 @@ public static class FingerLogic
         var lm = frame.Landmarks;
         if (!LongFingerPairs.All(p => IsFingerExtended(lm, p.Tip, p.Pip))) return false;
         if (!IsThumbExtended(lm)) return false;
-        if (ComputePalmNormalZ(lm, frame.Handedness, frame.IsMirroredSelfie) >= -0.2f) return false;
-        return ComputeMcpZStdDev(lm) < 0.08f;
+        if (ComputePalmNormalZ(lm, frame.Handedness, frame.IsMirroredSelfie) >= -0.15f) return false;
+        float palmScale = Distance(lm[Wrist], lm[MiddleMcp]);
+        float maxZStdDev = MathF.Max(0.08f, palmScale * 0.50f);
+        return ComputeMcpZStdDev(lm) < maxZStdDev;
     }
 
     public static bool IsClosedFist(LandmarkFrame frame)
     {
         if (!frame.HasValidHand || frame.Landmarks == null) return false;
         var lm = frame.Landmarks;
-        if (LongFingerPairs.Any(p => IsFingerExtended(lm, p.Tip, p.Pip))) return false;
+        var wrist = lm[Wrist];
 
-        float palmScale = Distance(lm[Wrist], lm[MiddleMcp]);
+        int strictlyCurled = 0;
+        float totalTipToWrist = 0f;
+        foreach (var (tipIdx, pipIdx) in LongFingerPairs)
+        {
+            float tipDist = Distance(lm[tipIdx], wrist);
+            float pipDist = Distance(lm[pipIdx], wrist);
+            totalTipToWrist += tipDist;
+
+            // Any single clearly pointing/extended finger disqualifies closed fist
+            if (tipDist > pipDist * 1.10f) return false;
+            if (tipDist <= pipDist * 1.03f) strictlyCurled++;
+        }
+        // Tolerate at most 1 slightly loose curled finger on fast grabs, never >1
+        if (strictlyCurled < 3) return false;
+
+        float palmScale = Distance(wrist, lm[MiddleMcp]);
+        if ((totalTipToWrist / LongFingerPairs.Length) > palmScale * 1.50f) return false;
+
         float maxThumbDist = MathF.Max(0.12f, palmScale * 0.95f);
         float thumbToIndexPip = Distance(lm[ThumbTip], lm[IndexPip]);
         float thumbToMiddlePip = Distance(lm[ThumbTip], lm[MiddlePip]);
-        return thumbToIndexPip < maxThumbDist || thumbToMiddlePip < maxThumbDist;
+        float thumbToIndexMcp = Distance(lm[ThumbTip], lm[IndexMcp]);
+        return thumbToIndexPip < maxThumbDist ||
+               thumbToMiddlePip < maxThumbDist ||
+               thumbToIndexMcp < maxThumbDist * 0.90f;
     }
 
     /// <summary>
-    /// Tilt-tolerant release check used after FIST_DETECTED is locked:
-    /// triggers when full open palm passes OR >= 3 of 4 long fingers clearly uncurl past PIP.
+    /// Tilt-tolerant release check used after fist lock or while ARMED:
+    /// triggers when full open palm passes, >= 3 long fingers clearly uncurl past PIP,
+    /// or >= 2 long fingers clearly uncurl alongside an extended thumb.
     /// </summary>
     public static bool IsHandReleasedOpen(LandmarkFrame frame)
     {
@@ -133,8 +156,10 @@ public static class FingerLogic
         if (IsOpenPalmFacingCamera(frame)) return true;
         var lm = frame.Landmarks;
         var wrist = lm[Wrist];
-        int extendedCount = LongFingerPairs.Count(p => Distance(lm[p.Tip], wrist) > Distance(lm[p.Pip], wrist) * 1.05f);
-        return extendedCount >= 3;
+        int extendedCount = LongFingerPairs.Count(p => Distance(lm[p.Tip], wrist) > Distance(lm[p.Pip], wrist) * 1.03f);
+        if (extendedCount >= 3) return true;
+        int clearlyExtended = LongFingerPairs.Count(p => Distance(lm[p.Tip], wrist) > Distance(lm[p.Pip], wrist) * 1.08f);
+        return clearlyExtended >= 2 && IsThumbExtended(lm);
     }
 
     public static LandmarkPoint ComputeAnchorCentroid(IReadOnlyList<LandmarkPoint> landmarks)

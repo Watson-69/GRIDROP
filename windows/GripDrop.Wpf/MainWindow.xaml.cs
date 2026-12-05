@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private bool _isTransferPaused;
     private string? _lastCompletedTransferPath;
     private GestureState _lastUiGestureState = GestureState.IDLE;
+    private long _lastCrossFrameTs = -1L;
     private DeskFileItem? _heldFileForCrossDrop;
     private long _heldCrossDropExpiresAtMs;
     private int _prevTransitionCount;
@@ -1517,10 +1518,14 @@ public partial class MainWindow : Window
         };
 
         long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var latestFrame = _sidecarClient?.LastFrame;
+        bool isFreshCrossFrame = latestFrame == null || latestFrame.TimestampMs != _lastCrossFrameTs;
+        if (latestFrame != null && isFreshCrossFrame)
+            _lastCrossFrameTs = latestFrame.TimestampMs;
+
         var pendingOffer = _crossCatchTracker.ActiveOffer;
-        if (pendingOffer != null)
+        if (pendingOffer != null && isFreshCrossFrame)
         {
-            var latestFrame = _sidecarClient?.LastFrame;
             var catchPhase = latestFrame != null
                 ? _crossCatchTracker.ProcessFrame(latestFrame, nowMs)
                 : _crossCatchTracker.ProcessPose(pose, nowMs);
@@ -1559,8 +1564,10 @@ public partial class MainWindow : Window
             DeskTray.SelectFirstIfNone(_selectedDeskFile);
         }
 
-        if (canSenderGrab && _selectedDeskFile != null &&
-            _crossHoldTracker.ProcessPose(pose, _selectedDeskFile.FileName, _selectedDeskFile.SizeBytes, true, nowMs))
+        if (isFreshCrossFrame && canSenderGrab && _selectedDeskFile != null &&
+            (latestFrame != null
+                ? _crossHoldTracker.ProcessFrame(latestFrame, _selectedDeskFile.FileName, _selectedDeskFile.SizeBytes, true, nowMs)
+                : _crossHoldTracker.ProcessPose(pose, _selectedDeskFile.FileName, _selectedDeskFile.SizeBytes, true, nowMs)))
         {
             _heldFileForCrossDrop = _selectedDeskFile;
             _heldCrossDropExpiresAtMs = nowMs + CrossDeviceHoldTracker.HoldTtlMs;
@@ -1581,7 +1588,7 @@ public partial class MainWindow : Window
                 RefreshCrossGrabBanner();
                 _ = _activeConnection!.SendGrabHoldAsync(_selectedDeskFile.FileName, _selectedDeskFile.SizeBytes);
             }
-            else if (lastTr.To == GestureState.SENDING && _heldFileForCrossDrop != null)
+            else if ((lastTr.To == GestureState.SENDING || (lastTr.From == GestureState.HOLDING && lastTr.To == GestureState.IDLE)) && _heldFileForCrossDrop != null)
             {
                 _crossHoldTracker.Clear();
                 _heldFileForCrossDrop = null;

@@ -41,8 +41,12 @@ data class MisTriggerLog(
  */
 class GestureStateMachine(
     private val isOverFileCard: (x: Float, y: Float) -> Boolean = { _, y -> y >= 0.40f },
-    private val isInSendZone: (x: Float, y: Float) -> Boolean = { _, y -> y < SEND_ZONE_Y_THRESHOLD }
+    customIsInSendZone: ((x: Float, y: Float) -> Boolean)? = null
 ) {
+    private val isInSendZone: (Float, Float) -> Boolean = customIsInSendZone ?: { _, y -> y < SEND_ZONE_Y_THRESHOLD }
+    private val isRetreatedFromSendZone: (Float, Float) -> Boolean =
+        if (customIsInSendZone != null) { x, y -> !customIsInSendZone(x, y) } else { _, y -> y >= SEND_ZONE_RETREAT_Y_THRESHOLD }
+
     companion object {
         const val WINDOW_SIZE = 10
         const val REQUIRED_STABLE_FRAMES = 8
@@ -51,6 +55,7 @@ class GestureStateMachine(
         const val NO_HAND_TIMEOUT_MS = 2000L
         const val DONE_DISPLAY_MS = 1000L
         const val SEND_ZONE_Y_THRESHOLD = 0.50f
+        const val SEND_ZONE_RETREAT_Y_THRESHOLD = 0.56f
         const val LERP_ALPHA = 0.25f
     }
 
@@ -134,7 +139,7 @@ class GestureStateMachine(
             return state
         }
 
-        val pose = classifyPose(frame, isMirroredSelfie)
+        val pose = classifyPose(frame, state, isMirroredSelfie)
         currentPose = pose
 
         // Update valid hand tracking & anchor smoothing
@@ -232,7 +237,7 @@ class GestureStateMachine(
                 if (currentAnchor != null) {
                     if (isInSendZone(currentAnchor.x, currentAnchor.y) && openPalmCount >= REQUIRED_STABLE_FRAMES) {
                         commitTransition(GestureState.SENDING, ts, openPalmCount)
-                    } else if (!isInSendZone(currentAnchor.x, currentAnchor.y) && fistCount >= REQUIRED_STABLE_FRAMES) {
+                    } else if (isRetreatedFromSendZone(currentAnchor.x, currentAnchor.y) && fistCount >= REQUIRED_STABLE_FRAMES) {
                         commitTransition(GestureState.HOLDING, ts, fistCount)
                     }
                 }
@@ -246,8 +251,11 @@ class GestureStateMachine(
         return state
     }
 
-    private fun classifyPose(frame: LandmarkFrame, isMirroredSelfie: Boolean): RecognizedPose {
+    private fun classifyPose(frame: LandmarkFrame, currentState: GestureState, isMirroredSelfie: Boolean): RecognizedPose {
         if (!frame.hasValidHand) return RecognizedPose.NO_HAND
+        if (currentState == GestureState.ARMED && FingerLogic.isHandReleasedOpen(frame, isMirroredSelfie)) {
+            return RecognizedPose.OPEN_PALM
+        }
         if (FingerLogic.isOpenPalmFacingCamera(frame, isMirroredSelfie)) return RecognizedPose.OPEN_PALM
         if (FingerLogic.isClosedFist(frame)) return RecognizedPose.FIST
         return RecognizedPose.NEUTRAL

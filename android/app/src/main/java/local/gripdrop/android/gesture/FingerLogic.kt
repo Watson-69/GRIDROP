@@ -127,30 +127,49 @@ object FingerLogic {
         if (!isThumbExtended(lm)) return false
 
         val normalZ = computePalmNormalZ(lm, frame.handedness, isMirroredSelfie)
-        if (normalZ >= -0.2f) return false
+        if (normalZ >= -0.15f) return false
 
+        val palmScale = distance(lm[WRIST], lm[MIDDLE_MCP])
+        val maxZStdDev = maxOf(0.08f, palmScale * 0.50f)
         val zStdDev = computeMcpZStdDev(lm)
-        return zStdDev < 0.08f
+        return zStdDev < maxZStdDev
     }
 
     fun isClosedFist(frame: LandmarkFrame): Boolean {
         if (!frame.hasValidHand) return false
         val lm = frame.landmarks
-        val allCurled = LONG_FINGER_PAIRS.none { (tip, pip) -> isFingerExtended(lm, tip, pip) }
-        if (!allCurled) return false
+        val wrist = lm[WRIST]
+        var strictlyCurled = 0
+        var totalTipToWrist = 0f
 
-        // Normalize thumb tuck threshold to palm scale so close-up selfie hands still match
-        val palmScale = distance(lm[WRIST], lm[MIDDLE_MCP])
+        for ((tip, pip) in LONG_FINGER_PAIRS) {
+            val tipDist = distance(lm[tip], wrist)
+            val pipDist = distance(lm[pip], wrist)
+            totalTipToWrist += tipDist
+
+            // Any clearly extended/pointing finger disqualifies a closed fist
+            if (tipDist > pipDist * 1.10f) return false
+            if (tipDist <= pipDist * 1.03f) strictlyCurled++
+        }
+        // Tolerate at most 1 slightly loose curled finger on fast grabs, never >1
+        if (strictlyCurled < 3) return false
+
+        val palmScale = distance(wrist, lm[MIDDLE_MCP])
+        if ((totalTipToWrist / LONG_FINGER_PAIRS.size) > palmScale * 1.50f) return false
+
         val maxThumbDist = maxOf(0.12f, palmScale * 0.95f)
         val thumbToIndexPip = distance(lm[THUMB_TIP], lm[INDEX_PIP])
         val thumbToMiddlePip = distance(lm[THUMB_TIP], lm[MIDDLE_PIP])
-        return thumbToIndexPip < maxThumbDist || thumbToMiddlePip < maxThumbDist
+        val thumbToIndexMcp = distance(lm[THUMB_TIP], lm[INDEX_MCP])
+        return thumbToIndexPip < maxThumbDist ||
+            thumbToMiddlePip < maxThumbDist ||
+            thumbToIndexMcp < maxThumbDist * 0.90f
     }
 
     /**
-     * Tilt-tolerant release check used only after a closed fist has already locked:
-     * triggers cleanly if the strict open palm check passes OR at least 3 of 4 long
-     * fingers are clearly extended beyond their PIP joints (handles angled wrists & motion).
+     * Tilt-tolerant release check used after a closed fist has locked or while ARMED:
+     * triggers cleanly if strict open palm passes, >= 3 long fingers clearly uncurl past PIP,
+     * or >= 2 long fingers clearly uncurl alongside an extended thumb.
      */
     fun isHandReleasedOpen(frame: LandmarkFrame, isMirroredSelfie: Boolean = false): Boolean {
         if (!frame.hasValidHand) return false
@@ -158,9 +177,13 @@ object FingerLogic {
         val lm = frame.landmarks
         val wrist = lm[WRIST]
         val extendedCount = LONG_FINGER_PAIRS.count { (tip, pip) ->
-            distance(lm[tip], wrist) > distance(lm[pip], wrist) * 1.05f
+            distance(lm[tip], wrist) > distance(lm[pip], wrist) * 1.03f
         }
-        return extendedCount >= 3
+        if (extendedCount >= 3) return true
+        val clearlyExtended = LONG_FINGER_PAIRS.count { (tip, pip) ->
+            distance(lm[tip], wrist) > distance(lm[pip], wrist) * 1.08f
+        }
+        return clearlyExtended >= 2 && isThumbExtended(lm)
     }
 
     /**

@@ -96,9 +96,9 @@ class _HandsAdapter:
                 base_options=mp_python.BaseOptions(model_asset_path=str(model_path)),
                 running_mode=mp_vision.RunningMode.VIDEO,
                 num_hands=1,
-                min_hand_detection_confidence=0.55,
-                min_hand_presence_confidence=0.55,
-                min_tracking_confidence=0.5,
+                min_hand_detection_confidence=0.45,
+                min_hand_presence_confidence=0.45,
+                min_tracking_confidence=0.45,
             )
             self._landmarker = mp_vision.HandLandmarker.create_from_options(options)
             self._mp = mp
@@ -108,8 +108,8 @@ class _HandsAdapter:
                 self._legacy_hands = mp.solutions.hands.Hands(
                     static_image_mode=False,
                     max_num_hands=1,
-                    min_detection_confidence=0.6,
-                    min_tracking_confidence=0.5,
+                    min_detection_confidence=0.5,
+                    min_tracking_confidence=0.45,
                 )
                 self._mode = "legacy"
             else:
@@ -221,7 +221,12 @@ async def stream_webcam(websocket, fps: int, crash_after: int | None):
                 await asyncio.sleep(frame_delay)
                 continue
 
-            # Mirror horizontally & convert BGR -> RGB strictly in RAM
+            # Downscale wide webcam frames to keep landmark inference crisp & ~30fps,
+            # mirror horizontally & convert BGR -> RGB strictly in RAM
+            h, w = bgr_frame.shape[:2]
+            if w > 640:
+                scale = 640.0 / w
+                bgr_frame = cv2.resize(bgr_frame, (640, int(round(h * scale))), interpolation=cv2.INTER_AREA)
             flipped = cv2.flip(bgr_frame, 1)
             rgb = cv2.cvtColor(flipped, cv2.COLOR_BGR2RGB)
 

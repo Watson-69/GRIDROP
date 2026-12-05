@@ -675,4 +675,49 @@ public sealed class Phase7GestureTests
             Assert.Null(hold.HeldFileName);
         }
     }
+
+    [Fact]
+    public void RefinedHandLogic_SingleDropCloseUpPalmStaleGlitchAndHysteresis()
+    {
+        // Close-up open palm scaled 2.5x with realistic Z spread (0.045 * 2.5 ~ 0.11) passes
+        var closeUpPalm = MakeOpenPalm(zSpread: 0.045f)
+            .Select(p => new LandmarkPoint(0.5f + (p.X - 0.5f) * 2.5f, 0.65f + (p.Y - 0.72f) * 2.5f, p.Z * 2.5f))
+            .ToList();
+        Assert.True(FingerLogic.IsOpenPalmFacingCamera(new LandmarkFrame(0, "Right", closeUpPalm)));
+
+        // Sender hold survives 1 dropped NO_HAND frame, rejects stale >700ms single fist glitches, enforces consume cooldown
+        var hold = new CrossDeviceHoldTracker();
+        Assert.False(hold.ProcessPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 100L));
+        Assert.False(hold.ProcessPose(RecognizedPose.NO_HAND, "doc.pdf", 1024L, true, 2000L)); // stale >700ms resets on next fist
+        Assert.False(hold.ProcessPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2033L));
+        Assert.False(hold.ProcessPose(RecognizedPose.NO_HAND, "doc.pdf", 1024L, true, 2066L)); // single dropped frame tolerated
+        Assert.False(hold.ProcessPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2100L));
+        Assert.False(hold.ProcessPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2133L));
+        Assert.True(hold.ProcessPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2166L));
+
+        Assert.True(hold.ConsumeHeld(2200L));
+        // Cooldown prevents instant re-grab right after consume
+        for (int i = 0; i < 4; i++)
+            Assert.False(hold.ProcessPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2300L + i * 33L));
+        // Works cleanly again after 1,000ms cooldown
+        for (int i = 0; i < 3; i++)
+            Assert.False(hold.ProcessPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 3300L + i * 33L));
+        Assert.True(hold.ProcessPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 3400L));
+
+        // Receiver catch survives 1 dropped NO_HAND frame
+        var catchTracker = new CrossDeviceCatchTracker();
+        catchTracker.OnRemoteGrabHold("doc.pdf", 1024L, 5000L);
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, catchTracker.ProcessPose(RecognizedPose.FIST, 5033L));
+        Assert.Equal(CatchPhase.WAITING_FOR_FIST, catchTracker.ProcessPose(RecognizedPose.NO_HAND, 5066L));
+        Assert.Equal(CatchPhase.FIST_DETECTED, catchTracker.ProcessPose(RecognizedPose.FIST, 5100L));
+
+        // Send zone hysteresis keeps ARMED steady around y = 0.52 (below 0.56 retreat threshold)
+        var sm = new GestureStateMachine();
+        for (int i = 0; i <= 15; i++) sm.ProcessFrame(new LandmarkFrame(i * 33L, "Right", MakeOpenPalm(0.5f, 0.72f)));
+        for (int i = 0; i <= 12; i++) sm.ProcessFrame(new LandmarkFrame(1100L + i * 33L, "Right", MakeClosedFist(0.5f, 0.72f)));
+        for (int i = 0; i <= 15; i++) sm.ProcessFrame(new LandmarkFrame(2200L + i * 33L, "Right", MakeClosedFist(0.5f, 0.25f)));
+        Assert.Equal(GestureState.ARMED, sm.State);
+        for (int i = 0; i <= 15; i++) sm.ProcessFrame(new LandmarkFrame(3400L + i * 33L, "Right", MakeClosedFist(0.5f, 0.52f)));
+        Assert.Equal(GestureState.ARMED, sm.State);
+    }
 }

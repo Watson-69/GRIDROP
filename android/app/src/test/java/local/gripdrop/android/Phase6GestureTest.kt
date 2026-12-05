@@ -625,4 +625,44 @@ class Phase6GestureTest {
             assertNull(hold.heldFileName)
         }
     }
+
+    @Test
+    fun refinedHandLogic_singleDropCloseUpPalmStaleGlitchAndHysteresis() {
+        val closeUpPalm = makeOpenPalm(zSpread = 0.045f).map { p ->
+            LandmarkPoint(0.5f + (p.x - 0.5f) * 2.5f, 0.65f + (p.y - 0.72f) * 2.5f, p.z * 2.5f)
+        }
+        assertTrue(FingerLogic.isOpenPalmFacingCamera(LandmarkFrame(0L, "Right", closeUpPalm)))
+
+        val hold = CrossDeviceHoldTracker()
+        assertFalse(hold.processPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 100L))
+        assertFalse(hold.processPose(RecognizedPose.NO_HAND, "doc.pdf", 1024L, true, 2000L))
+        assertFalse(hold.processPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2033L))
+        assertFalse(hold.processPose(RecognizedPose.NO_HAND, "doc.pdf", 1024L, true, 2066L))
+        assertFalse(hold.processPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2100L))
+        assertFalse(hold.processPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2133L))
+        assertTrue(hold.processPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2166L))
+
+        assertTrue(hold.consumeHeld(2200L))
+        for (i in 0 until 4) {
+            assertFalse(hold.processPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 2300L + i * 33L))
+        }
+        for (i in 0 until 3) {
+            assertFalse(hold.processPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 3300L + i * 33L))
+        }
+        assertTrue(hold.processPose(RecognizedPose.FIST, "doc.pdf", 1024L, true, 3400L))
+
+        val catchTracker = CrossDeviceCatchTracker()
+        catchTracker.onRemoteGrabHold("doc.pdf", 1024L, 5000L)
+        assertEquals(CatchPhase.WAITING_FOR_FIST, catchTracker.processPose(RecognizedPose.FIST, 5033L))
+        assertEquals(CatchPhase.WAITING_FOR_FIST, catchTracker.processPose(RecognizedPose.NO_HAND, 5066L))
+        assertEquals(CatchPhase.FIST_DETECTED, catchTracker.processPose(RecognizedPose.FIST, 5100L))
+
+        val sm = GestureStateMachine()
+        for (i in 0..15) sm.processFrame(LandmarkFrame(i * 33L, "Right", makeOpenPalm(0.5f, 0.72f)))
+        for (i in 0..12) sm.processFrame(LandmarkFrame(1100L + i * 33L, "Right", makeClosedFist(0.5f, 0.72f)))
+        for (i in 0..15) sm.processFrame(LandmarkFrame(2200L + i * 33L, "Right", makeClosedFist(0.5f, 0.25f)))
+        assertEquals(GestureState.ARMED, sm.state)
+        for (i in 0..15) sm.processFrame(LandmarkFrame(3400L + i * 33L, "Right", makeClosedFist(0.5f, 0.52f)))
+        assertEquals(GestureState.ARMED, sm.state)
+    }
 }
