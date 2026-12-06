@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <!-- Safe-zone geometric squircle/square chassis (#111112 Graphite Ink) -->
+  <rect width="1024" height="1024" rx="224" fill="#111112"/>
+  <rect x="28" y="28" width="968" height="968" rx="196" stroke="#2C2C30" stroke-width="8"/>
+
+  <!-- Overcut-inspired N/E/S/W registration crosshairs -->
+  <g stroke="#E8E4DC" stroke-width="34" stroke-linecap="square">
+    <path d="M512 136V252"/>
+    <path d="M512 772V888"/>
+    <path d="M136 512H252"/>
+    <path d="M772 512H888"/>
+  </g>
+
+  <!-- Primary Signal Blue Halo Ring (#0032FF) -->
+  <circle cx="512" cy="512" r="244" stroke="#0032FF" stroke-width="44"/>
+
+  <!-- Central Geometric Droplet Cut Twice -->
+  <path d="M512 316 L628 486 C650 518 646 566 616 600 C588 632 552 648 512 648 C472 648 436 632 408 600 C378 566 374 518 396 486 Z"
+        fill="#E8E4DC"/>
+
+  <!-- Clean 45-degree diagonal Overcut slice + Signal dot -->
+  <path d="M352 672 L672 352" stroke="#111112" stroke-width="52" stroke-linecap="square"/>
+  <path d="M360 664 L664 360" stroke="#0032FF" stroke-width="26" stroke-linecap="square"/>
+  <circle cx="512" cy="512" r="24" fill="#0032FF"/>
+</svg>

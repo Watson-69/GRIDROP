@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" width="100%" role="img" aria-label="Animated 4-Stream LAN Transfer Pipeline">
+  <rect x="2" y="2" width="956" height="216" rx="14" fill="#16181D" stroke="#2D3340" stroke-width="1.5" />
+
+  <!-- Step 1: Drop Workspace -->
+  <g transform="translate(28, 30)">
+    <rect x="0" y="0" width="220" height="160" rx="12" fill="#1E222B" stroke="#374151" />
+    <text x="16" y="28" fill="#8AB4F8" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">1. DROP WORKSPACE</text>
+    <rect x="16" y="44" width="188" height="58" rx="8" fill="#161920" stroke="#8AB4F8" stroke-opacity="0.55" />
+    <text x="28" y="68" fill="#E4E7EC" font-family="Inter, Segoe UI, sans-serif" font-size="13" font-weight="700">presentation.pdf</text>
+    <text x="28" y="87" fill="#9AA1AE" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11">24.6 MB • Ready</text>
+    <rect x="16" y="114" width="188" height="30" rx="7" fill="#E4E7EC" />
+    <text x="110" y="133" fill="#14161B" font-family="Inter, Segoe UI, sans-serif" font-size="12" font-weight="800" text-anchor="middle">Send to Peer →</text>
+  </g>
+
+  <!-- Step 2: 4 Parallel Encrypted Streams -->
+  <g transform="translate(274, 30)">
+    <rect x="0" y="0" width="412" height="160" rx="12" fill="#1E222B" stroke="#374151" />
+    <text x="20" y="28" fill="#E0A96D" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">2. ENCRYPTED LAN STREAMS (4x 512 KB • AES-256-GCM)</text>
+
+    <!-- 4 parallel lanes -->
+    <g transform="translate(20, 52)">
+      <line x1="0" y1="0" x2="372" y2="0" stroke="#2D3442" stroke-width="3" stroke-linecap="round" />
+      <rect x="0" y="-4" width="44" height="8" rx="4" fill="#8AB4F8">
+        <animate attributeName="x" values="0;328;0" dur="1.5s" begin="0s" repeatCount="indefinite" />
+      </rect>
+
+      <line x1="0" y1="26" x2="372" y2="26" stroke="#2D3442" stroke-width="3" stroke-linecap="round" />
+      <rect x="0" y="22" width="44" height="8" rx="4" fill="#88C0D0">
+        <animate attributeName="x" values="0;328;0" dur="1.5s" begin="0.35s" repeatCount="indefinite" />
+      </rect>
+
+      <line x1="0" y1="52" x2="372" y2="52" stroke="#2D3442" stroke-width="3" stroke-linecap="round" />
+      <rect x="0" y="48" width="44" height="8" rx="4" fill="#E0A96D">
+        <animate attributeName="x" values="0;328;0" dur="1.5s" begin="0.7s" repeatCount="indefinite" />
+      </rect>
+
+      <line x1="0" y1="78" x2="372" y2="78" stroke="#2D3442" stroke-width="3" stroke-linecap="round" />
+      <rect x="0" y="74" width="44" height="8" rx="4" fill="#94BFA7">
+        <animate attributeName="x" values="0;328;0" dur="1.5s" begin="1.05s" repeatCount="indefinite" />
+      </rect>
+    </g>
+
+    <text x="206" y="149" fill="#9AA1AE" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="10.5" text-anchor="middle">
+      UDP 52820 Discovery • TCP 52821 Data • Direct Peer-to-Peer
+    </text>
+  </g>
+
+  <!-- Step 3: Verified Destination -->
+  <g transform="translate(712, 30)">
+    <rect x="0" y="0" width="220" height="160" rx="12" fill="#1E222B" stroke="#94BFA7" stroke-opacity="0.7" />
+    <text x="16" y="28" fill="#94BFA7" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">3. VERIFIED &amp; SAVED</text>
+    <circle cx="110" cy="78" r="24" fill="#94BFA7" fill-opacity="0.16" stroke="#94BFA7" stroke-width="2">
+      <animate attributeName="r" values="22;26;22" dur="2.2s" repeatCount="indefinite" />
+    </circle>
+    <path d="M99,78 L107,86 L122,70" fill="none" stroke="#94BFA7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="110" y="124" fill="#E4E7EC" font-family="Inter, Segoe UI, sans-serif" font-size="13" font-weight="700" text-anchor="middle">SHA-256 Verified</text>
+    <text x="110" y="143" fill="#9AA1AE" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" text-anchor="middle">Saved to Downloads</text>
+  </g>
+</svg>
