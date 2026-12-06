@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 190" width="100%" role="img" aria-label="Animated Optional Cross-Device Gesture Handoff">
+  <rect x="2" y="2" width="956" height="186" rx="14" fill="#16181D" stroke="#2D3340" stroke-width="1.5" />
+
+  <text x="24" y="30" fill="#8AB4F8" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="11" font-weight="700">
+    OPTIONAL HAND GESTURES (ON-DEVICE MEDIAPIPE • ZERO FRAMES UPLOADED)
+  </text>
+
+  <!-- Step Cards -->
+  <g transform="translate(24, 48)" font-family="Inter, Segoe UI, sans-serif">
+    <!-- 1. Open Palm -->
+    <rect x="0" y="0" width="205" height="114" rx="10" fill="#1E222B" stroke="#364154" />
+    <text x="16" y="26" fill="#8AB4F8" font-size="11" font-weight="700">STEP 1</text>
+    <text x="16" y="52" fill="#E4E7EC" font-size="15" font-weight="800">🖐️ Open Palm</text>
+    <text x="16" y="76" fill="#9AA1AE" font-size="12">Hold facing camera</text>
+    <text x="16" y="94" fill="#9AA1AE" font-size="12">(~0.4s) to prime</text>
+
+    <!-- 2. Close Fist -->
+    <rect x="235" y="0" width="205" height="114" rx="10" fill="#1E222B" stroke="#364154" />
+    <text x="251" y="26" fill="#E0A96D" font-size="11" font-weight="700">STEP 2</text>
+    <text x="251" y="52" fill="#E4E7EC" font-size="15" font-weight="800">✊ Close Fist</text>
+    <text x="251" y="76" fill="#9AA1AE" font-size="12">Locks selected file</text>
+    <text x="251" y="94" fill="#9AA1AE" font-size="12">for 30s carry</text>
+
+    <!-- 3. Carry to Peer -->
+    <rect x="470" y="0" width="205" height="114" rx="10" fill="#1E222B" stroke="#364154" />
+    <text x="486" y="26" fill="#88C0D0" font-size="11" font-weight="700">STEP 3</text>
+    <text x="486" y="52" fill="#E4E7EC" font-size="15" font-weight="800">⇄ Carry Fist</text>
+    <text x="486" y="76" fill="#9AA1AE" font-size="12">Bring fist to peer</text>
+    <text x="486" y="94" fill="#9AA1AE" font-size="12">device camera</text>
+
+    <!-- 4. Release Open -->
+    <rect x="705" y="0" width="207" height="114" rx="10" fill="#1E222B" stroke="#94BFA7" stroke-opacity="0.7" />
+    <text x="721" y="26" fill="#94BFA7" font-size="11" font-weight="700">STEP 4</text>
+    <text x="721" y="52" fill="#E4E7EC" font-size="15" font-weight="800">🖐️ Release Palm</text>
+    <text x="721" y="76" fill="#9AA1AE" font-size="12">Drops &amp; streams file</text>
+    <text x="721" y="94" fill="#94BFA7" font-size="12" font-weight="700">instantaneously</text>
+  </g>
+
+  <!-- Animated carried file orb gliding across the 4 steps -->
+  <circle cx="40" cy="172" r="5" fill="#8AB4F8">
+    <animate attributeName="cx" values="40;920;40" dur="4.8s" repeatCount="indefinite" />
+    <animate attributeName="fill" values="#8AB4F8;#E0A96D;#88C0D0;#94BFA7;#8AB4F8" dur="4.8s" repeatCount="indefinite" />
+  </circle>
+</svg>

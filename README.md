@@ -1,9 +1,6 @@
 <div align="center">
 
-<!-- Animated Wave & Typing Header -->
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:16181D,50:212938,100:8AB4F8&height=170&section=header&text=GRIPDROP%C2%AE&fontSize=48&fontColor=E4E7EC&animation=fadeIn&fontAlignY=38&desc=Direct%20LAN%20P2P%20File%20Transfer%20%E2%80%A2%20Android%20%E2%80%A2%20Windows%20%E2%80%A2%20macOS&descAlignY=58&descSize=15" alt="GripDrop Banner" width="100%" />
-
-[![Typing SVG](https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=16&duration=3000&pause=1000&color=8AB4F8&center=true&vCenter=true&width=640&lines=Zero+Cloud.+Zero+Accounts.+100%25+Local+Wi-Fi.;Common+Wi-Fi+Quick+Pair+%26+Instant+QR+Code.;4-Stream+512KB+Chunks+%2B+End-to-End+AES-256-GCM.;Optional+Hand+Gestures%3A+Palm+%E2%86%92+Fist+%E2%86%92+Carry+%E2%86%92+Release.)](https://github.com/mauliksharma/gripdrop)
+<img src="docs/assets/hero-banner.svg" alt="GripDrop Animated Header" width="100%" />
 
 <br/>
 
@@ -23,12 +20,20 @@ Drop files into your **Drop Workspace**, connect to a nearby device via **Common
 
 ### Core Highlights
 - **🌐 Cross-Platform & Symmetric:** Any device (Android, Windows, macOS) can **Host** or **Join**, **Send** or **Receive**.
-- **⚡ Simple, Familiar Workspace:** Drag-and-drop or multi-file picker, static file preview, readable queue with **Open**, **Show in Explorer / Reveal in Finder**, **Remove**, and **Previous / Next** controls.
+- **⚡ Familiar, Intuitive Workspace:** Drag-and-drop or multi-file picker, static file preview, readable queue with **Open**, **Show in Explorer / Reveal in Finder**, **Remove**, and **Previous / Next** controls.
 - **🔗 Effortless Pairing:**
   - **Common Wi-Fi Quick Pair:** Auto-discovers nearby devices on the same Wi-Fi (`UDP 52820`) with a mutual **Confirm-Tap** check.
   - **Instant QR Code / QR Link:** Scan the Host's QR code on Android or paste the `gripdrop://pair?...` link on desktop.
 - **🚀 High-Speed Resilient Transport:** `4` parallel streams, `512 KB` chunking, sliding-window acknowledgments, resume-by-offset, and full **SHA-256** verification before atomic save.
-- **🖐️ Optional Hand Gestures (Air-Grab & Drop):** Powered locally by **MediaPipe HandLandmarker** (on-device GPU on Android, localhost Python sidecar on Windows & macOS). **Raw camera frames never leave your device.**
+- **🖐️ Optional Hand Gestures:** Powered locally by **MediaPipe HandLandmarker** (on-device GPU on Android, localhost Python sidecar on Windows & macOS). **Raw camera frames never leave your device.**
+
+---
+
+## 🔄 Animated Transfer Pipeline
+
+<div align="center">
+  <img src="docs/assets/transfer-flow.svg" alt="Animated 4-Stream LAN Transfer Pipeline" width="100%" />
+</div>
 
 ---
 
@@ -36,51 +41,31 @@ Drop files into your **Drop Workspace**, connect to a nearby device via **Common
 
 | Feature | 📱 Android | 💻 Windows (WPF) | 🍎 macOS (Avalonia) |
 | :--- | :--- | :--- | :--- |
-| **Drop Workspace** | One-handed touch layout, multi-file picker, thumbnail queue strip | 2-column desktop workspace, drag-and-drop, Show in Explorer | Mac-native sidebar + pane hierarchy, Finder drag-and-drop, Reveal in Finder |
+| **Drop Workspace** | Touch-first vertical flow, multi-file picker, thumbnail queue strip | 2-column desktop workspace, drag-and-drop, Show in Explorer | Mac-native sidebar + pane hierarchy, Finder drag-and-drop, Reveal in Finder |
 | **Pairing** | **Common Wi-Fi** & **Camera QR Scanner** | **Common Wi-Fi** & **QR Link** | **Common Wi-Fi** & **QR Link** |
-| **Keyboard Shortcuts** | Touch-first controls | `Ctrl+O` Add, `Ctrl+Enter` Send, `Del` Remove, `Ctrl+1..6` Views | `⌘O` Add, `⌘↩` Send, `⌫` Remove, `⌘1..6` Views |
+| **Shortcuts** | One-handed `40dp–54dp` touch targets | `Ctrl+O` Add, `Ctrl+Enter` Send, `Del` Remove, `Ctrl+1..6` Views | `⌘O` Add, `⌘↩` Send, `⌫` Remove, `⌘1..6` Views |
 | **Hand Gestures** | CameraX + MediaPipe GPU (`CAM` toggle) | Local Python MediaPipe Sidecar | Local Python MediaPipe Sidecar (`./setup_camera_mac.sh`) |
 | **Themes** | Graphite • Mist • Sandstone • Sage | Graphite • Mist • Sandstone • Sage | Graphite • Mist • Sandstone • Sage |
 
 ---
 
-## 🔄 How It Works
+## 🖐️ Optional Hand Gesture Handoff
 
-```mermaid
-flowchart LR
-    A["1. Select Files<br/>Drop or Add to Queue"] --> B{"2. Connect Device<br/>Same LAN"}
-    B -->|"Common Wi-Fi"| C["Mutual Confirm-Tap"]
-    B -->|"QR Code / Link"| C
-    C --> D["3. ECDH + HKDF-SHA256<br/>AES-256-GCM Session"]
-    D --> E["4. 4x 512KB Streams<br/>SHA-256 Verified"]
-    E --> F["Saved to Downloads"]
-```
+> Traditional buttons and drag-and-drop are **always** available; hand gestures are completely optional and stay out of your way when turned off.
 
-### 🖐️ Optional Cross-Device Hand Gesture Flow
-> Traditional buttons and drag-and-drop are **always** available; hand gestures are completely optional.
-
-```mermaid
-sequenceDiagram
-    participant S as Sender Camera
-    participant P as Peer Connection
-    participant R as Receiver Camera
-    Note over S: 1. Open Palm → Close Fist
-    S->>P: grab_hold (file metadata)
-    P->>R: Show "Catch Ready" banner
-    Note over R: 2. Bring Fist → Open Palm
-    R->>P: grab_drop
-    P->>S: Trigger 4-stream encrypted send
-```
+<div align="center">
+  <img src="docs/assets/gesture-handoff.svg" alt="Animated Hand Gesture Handoff" width="100%" />
+</div>
 
 ---
 
-## 🚀 Quick Start & Deliverables
+## 🚀 Quick Start & Packaged Builds
 
-Pre-built, ready-to-run builds live right in the repository:
+Ready-to-run builds live right in the repository:
 
-- **Windows:** Run [`GRIDROPwindows/GripDrop.exe`](GRIDROPwindows/GripDrop.exe) (standalone single-file `.NET 8` build + `GestureSidecar`).
+- **Windows:** Run [`GRIDROPwindows/GripDrop.exe`](GRIDROPwindows/GripDrop.exe) (standalone single-file `.NET 8` executable + `GestureSidecar`).
 - **macOS:** Open [`MACBUILD/GripDrop.app`](MACBUILD/GripDrop.app) (arm64 self-contained bundle). Run `./setup_camera_mac.sh` inside `MACBUILD/` once if you want camera gestures.
-- **Android:** Install [`ANDROIDBUILD/gripdrop-release.apk`](ANDROIDBUILD/gripdrop-release.apk) (or `gripdrop-debug.apk`).
+- **Android:** Install [`ANDROIDBUILD/gripdrop-release.apk`](ANDROIDBUILD/gripdrop-release.apk) (or [`ANDROIDBUILD/gripdrop-debug.apk`](ANDROIDBUILD/gripdrop-debug.apk)).
 
 ---
 
@@ -108,6 +93,7 @@ GRIPDROP/
 │   └── GripDrop.Mac/      # Avalonia macOS desktop UI (shares GripDrop.Core)
 ├── shared/                # JSON Schema, generated models, and 30s gesture fixture
 ├── spec/                  # Protocol, gesture state machine, and finger math specs
+├── docs/assets/           # Animated SVG diagrams and icons
 ├── GRIDROPwindows/        # Packaged Windows executable
 ├── MACBUILD/              # Packaged macOS .app bundle
 └── ANDROIDBUILD/          # Packaged Android APKs
