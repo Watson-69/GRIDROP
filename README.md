@@ -1,113 +1,125 @@
-# GripDrop
+<div align="center">
 
-> Gesture-theatred, fully-local file transfer between Android and Windows.
+<!-- Animated Wave & Typing Header -->
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:16181D,50:212938,100:8AB4F8&height=170&section=header&text=GRIPDROP%C2%AE&fontSize=48&fontColor=E4E7EC&animation=fadeIn&fontAlignY=38&desc=Direct%20LAN%20P2P%20File%20Transfer%20%E2%80%A2%20Android%20%E2%80%A2%20Windows%20%E2%80%A2%20macOS&descAlignY=58&descSize=15" alt="GripDrop Banner" width="100%" />
 
-GripDrop allows users to send files across the local area network using intuitive hand gestures: open your palm to open the file tray, close your fist over a file card to grab it, carry it to a peer target chip, and open your hand to release and send.
+[![Typing SVG](https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=16&duration=3000&pause=1000&color=8AB4F8&center=true&vCenter=true&width=640&lines=Zero+Cloud.+Zero+Accounts.+100%25+Local+Wi-Fi.;Common+Wi-Fi+Quick+Pair+%26+Instant+QR+Code.;4-Stream+512KB+Chunks+%2B+End-to-End+AES-256-GCM.;Optional+Hand+Gestures%3A+Palm+%E2%86%92+Fist+%E2%86%92+Carry+%E2%86%92+Release.)](https://github.com/mauliksharma/gripdrop)
 
-Traditional buttons and drag-and-drop are fully supported at all times and are never removed.
+<br/>
 
----
+![Android](https://img.shields.io/badge/Android-Jetpack_Compose-3DDC84?style=for-the-badge&logo=android&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-.NET_8_WPF-0078D4?style=for-the-badge&logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-Avalonia_arm64-000000?style=for-the-badge&logo=apple&logoColor=white)
+![Encryption](https://img.shields.io/badge/Crypto-AES--256--GCM-8AB4F8?style=for-the-badge&logo=letsencrypt&logoColor=white)
 
-## What It Is
-- **100% Peer-to-Peer (P2P):** Direct socket connection over the local Wi-Fi / Ethernet network.
-- **Symmetric Architecture:** Both Android and Windows devices can act as host or joiner, sender or receiver.
-- **On-Device Vision:** MediaPipe HandLandmarker extracts 21 hand landmarks locally on the device (GPU-accelerated on Android, local sidecar on Windows). Raw camera frames never leave the device, are never logged, and are never transmitted.
-- **Fast Resilient Transport:** 512 KB chunking, 4 parallel streams, sliding-window acknowledgments, and resume-by-offset.
-- **Verified Integrity:** Chunks write to temporary files; full SHA-256 validation occurs before atomic rename to destination.
-- **Authenticated & Encrypted:** 16-digit pairing code generates a 256-bit symmetric key via HKDF-SHA256 with mutual peer salts, encrypting chunks with AES-256-GCM (12-byte unique nonces).
+</div>
 
 ---
 
-## What It Is NOT
-- **NO Cloud Server:** There is no central server, no relay server, no signaling VPS, and no cloud infrastructure.
-- **NO Internet Relay:** GripDrop does not perform NAT traversal, STUN/TURN, or relaying outside the local network. Both devices must be on the same LAN or reachable via direct IP.
-- **NO User Accounts:** No sign-ins, no phone numbers, no cloud identity, and no telemetry.
-- **NO Cloud Storage:** Files are streamed directly from device storage to device storage.
+## ✨ What Is GripDrop?
+
+**GripDrop** is a fast, **100% local-network peer-to-peer** file-transfer app for **Android**, **Windows**, and **macOS**.  
+Drop files into your **Drop Workspace**, connect to a nearby device via **Common Wi-Fi** or **QR Code**, and stream directly over your LAN with **end-to-end AES-256-GCM encryption** — **no cloud, no accounts, no internet required**.
+
+### Core Highlights
+- **🌐 Cross-Platform & Symmetric:** Any device (Android, Windows, macOS) can **Host** or **Join**, **Send** or **Receive**.
+- **⚡ Simple, Familiar Workspace:** Drag-and-drop or multi-file picker, static file preview, readable queue with **Open**, **Show in Explorer / Reveal in Finder**, **Remove**, and **Previous / Next** controls.
+- **🔗 Effortless Pairing:**
+  - **Common Wi-Fi Quick Pair:** Auto-discovers nearby devices on the same Wi-Fi (`UDP 52820`) with a mutual **Confirm-Tap** check.
+  - **Instant QR Code / QR Link:** Scan the Host's QR code on Android or paste the `gripdrop://pair?...` link on desktop.
+- **🚀 High-Speed Resilient Transport:** `4` parallel streams, `512 KB` chunking, sliding-window acknowledgments, resume-by-offset, and full **SHA-256** verification before atomic save.
+- **🖐️ Optional Hand Gestures (Air-Grab & Drop):** Powered locally by **MediaPipe HandLandmarker** (on-device GPU on Android, localhost Python sidecar on Windows & macOS). **Raw camera frames never leave your device.**
 
 ---
 
-## LAN-Only & Security Limits
-> [!WARNING]
-> **Security Boundaries & Entropy Notice**
-> - **Entropy:** The 16-digit pairing code provides approximately $\approx 53.15\text{ bits}$ of entropy ($\log_2(10^{16}) \approx 53.151$).
-> - **Intended Environment:** GripDrop is intended for casual, direct file transfers between trusted personal devices on a local area network. It is **not** intended for high-threat scenarios or state secrets.
-> - **Network Scope:** LAN-only. Because there is no relay server, if either device leaves the local network, file transfers cannot initiate or continue.
-> - **Brute-Force Protection:** Hosts enforce a 10-minute code time-to-live (TTL), rate-limiting on join attempts, and a permanent lockout after 10 failed code attempts until application restart.
+## 🖥️ Platform Experience
+
+| Feature | 📱 Android | 💻 Windows (WPF) | 🍎 macOS (Avalonia) |
+| :--- | :--- | :--- | :--- |
+| **Drop Workspace** | One-handed touch layout, multi-file picker, thumbnail queue strip | 2-column desktop workspace, drag-and-drop, Show in Explorer | Mac-native sidebar + pane hierarchy, Finder drag-and-drop, Reveal in Finder |
+| **Pairing** | **Common Wi-Fi** & **Camera QR Scanner** | **Common Wi-Fi** & **QR Link** | **Common Wi-Fi** & **QR Link** |
+| **Keyboard Shortcuts** | Touch-first controls | `Ctrl+O` Add, `Ctrl+Enter` Send, `Del` Remove, `Ctrl+1..6` Views | `⌘O` Add, `⌘↩` Send, `⌫` Remove, `⌘1..6` Views |
+| **Hand Gestures** | CameraX + MediaPipe GPU (`CAM` toggle) | Local Python MediaPipe Sidecar | Local Python MediaPipe Sidecar (`./setup_camera_mac.sh`) |
+| **Themes** | Graphite • Mist • Sandstone • Sage | Graphite • Mist • Sandstone • Sage | Graphite • Mist • Sandstone • Sage |
 
 ---
 
-## Architecture Overview
+## 🔄 How It Works
 
-```
-                      +-----------------------------+
-                      |       GripDrop Host         |
-                      | (Generates 16-digit code)   |
-                      +--------------+--------------+
-                                     ^
-                                     |  LAN (UDP Broadcast / mDNS)
-                                     v  or Manual IP Fallback
-                      +--------------+--------------+
-                      |       GripDrop Joiner       |
-                      |   (Inputs 16-digit code)    |
-                      +--------------+--------------+
-                                     |
-               Direct TCP/TLS or WebSocket Connection (P2P)
-                                     |
-      [Hello / Salt] <---------------+---------------> [Welcome / Salt]
-                                     |
-           Both derive AES-256-GCM session key via HKDF-SHA256
-                                     |
-      [Offer File]   <---------------+---------------> [Accept / Reject]
-                                     |
-      [4x 512KB Stream Chunks] ------> Sliding Window Acks
-                                     |
-      [Verify SHA-256] --------------> Atomic Rename to Downloads Folder
+```mermaid
+flowchart LR
+    A["1. Select Files<br/>Drop or Add to Queue"] --> B{"2. Connect Device<br/>Same LAN"}
+    B -->|"Common Wi-Fi"| C["Mutual Confirm-Tap"]
+    B -->|"QR Code / Link"| C
+    C --> D["3. ECDH + HKDF-SHA256<br/>AES-256-GCM Session"]
+    D --> E["4. 4x 512KB Streams<br/>SHA-256 Verified"]
+    E --> F["Saved to Downloads"]
 ```
 
----
+### 🖐️ Optional Cross-Device Hand Gesture Flow
+> Traditional buttons and drag-and-drop are **always** available; hand gestures are completely optional.
 
-## Repository Layout
-```
-gripdrop/
-  prompt.txt             # Master build prompt and non-negotiable constraints
-  plan.md                # Technical design and multi-phase implementation roadmap
-  PROGRESS.md            # Active build phase, gates, decisions log, and stubs
-  spec/
-    protocol.md          # Full wire protocol message specifications and tables
-    gestures.md          # Gesture state machine, timing, and anti-flicker spec
-    fingerlogic.md       # MediaPipe 21 landmark vector geometry and math rules
-    messages.schema.json # JSON Schema (Contract-first source of truth)
-  shared/
-    generated/           # Generated Kotlin and C# message data models
-    fixtures/            # 5 MB test fixture and verified SHA-256 digest
-  android/               # Kotlin Jetpack Compose Android client (minSdk 26)
-    data/transport/      # UDP/mDNS discovery, socket client/server, crypto
-    data/transfer/       # 4-stream chunk pipeline, SAF, MediaStore, Room DB
-    gesture/             # CameraX + MediaPipe Tasks Vision (GPU)
-    ui/                  # Compose UI (join, tray, history, transfer)
-  windows/               # .NET 8 WPF desktop client
-    GripDrop.Wpf/        # WPF UI, SQLite history, P2P socket engine
-    GestureSidecar/      # Python MediaPipe landmark streaming sidecar
-  docs/
-    DEMO.md              # 60-second walkthrough script
-    failure-modes.md     # Error codes and edge-case handling
-    firewall.md          # Windows Firewall and LAN port configuration
+```mermaid
+sequenceDiagram
+    participant S as Sender Camera
+    participant P as Peer Connection
+    participant R as Receiver Camera
+    Note over S: 1. Open Palm → Close Fist
+    S->>P: grab_hold (file metadata)
+    P->>R: Show "Catch Ready" banner
+    Note over R: 2. Bring Fist → Open Palm
+    R->>P: grab_drop
+    P->>S: Trigger 4-stream encrypted send
 ```
 
 ---
 
-## Running Acceptance Tests (Phase 0)
+## 🚀 Quick Start & Deliverables
 
-Ensure Node.js is installed, then run:
+Pre-built, ready-to-run builds live right in the repository:
 
+- **Windows:** Run [`GRIDROPwindows/GripDrop.exe`](GRIDROPwindows/GripDrop.exe) (standalone single-file `.NET 8` build + `GestureSidecar`).
+- **macOS:** Open [`MACBUILD/GripDrop.app`](MACBUILD/GripDrop.app) (arm64 self-contained bundle). Run `./setup_camera_mac.sh` inside `MACBUILD/` once if you want camera gestures.
+- **Android:** Install [`ANDROIDBUILD/gripdrop-release.apk`](ANDROIDBUILD/gripdrop-release.apk) (or `gripdrop-debug.apk`).
+
+---
+
+## 🔒 Privacy & LAN-Only Boundaries
+
+- **Zero Cloud / Zero Relay:** Transfers never leave your local network (`UDP 52820` discovery, `TCP 52821` encrypted data).
+- **Zero Telemetry / Accounts:** No sign-ins, no servers, no analytics.
+- **On-Device Vision:** Camera frames are processed strictly in RAM for 21-landmark coordinates and immediately discarded.
+- **Host Protections:** QR pairing tokens expire after **10 minutes** (`TTL`), with rate-limiting and lockout protection against repeated failed attempts.
+
+---
+
+<details>
+<summary><b>📁 Repository Layout &amp; Developer Commands (Click to expand)</b></summary>
+
+```text
+GRIPDROP/
+├── android/               # Kotlin Jetpack Compose Android app (minSdk 26)
+├── windows/
+│   ├── GripDrop.Core/     # Shared .NET 8 protocol, crypto, transfer & gesture engine
+│   ├── GripDrop.Core.Tests/
+│   ├── GripDrop.Wpf/      # Windows desktop UI
+│   └── GestureSidecar/    # Python MediaPipe HandLandmarker WebSocket sidecar
+├── macos/
+│   └── GripDrop.Mac/      # Avalonia macOS desktop UI (shares GripDrop.Core)
+├── shared/                # JSON Schema, generated models, and 30s gesture fixture
+├── spec/                  # Protocol, gesture state machine, and finger math specs
+├── GRIDROPwindows/        # Packaged Windows executable
+├── MACBUILD/              # Packaged macOS .app bundle
+└── ANDROIDBUILD/          # Packaged Android APKs
+```
+
+### Running Tests
 ```bash
-npm test
+# .NET Core & Gesture Suite (51 tests)
+dotnet test ./windows/GripDrop.sln -m:1 -- xUnit.ParallelizeTestCollections=false
+
+# Android Unit Tests & APKs
+cd android && ./gradlew testDebugUnitTest assembleDebug assembleRelease
 ```
 
-This verifies:
-1. `shared/messages.schema.json` is a valid schema and complies with JSON Schema standards.
-2. Sample `offer` message strictly validates against the schema.
-3. All 16 protocol message definitions validate with sample payloads.
-4. Schema rejects invalid and corrupted message shapes (failing-by-design tests).
-5. Simulation harness executes an empty transfer sequence (`offer` -> `accept` -> `done`).
-6. Binary test fixture `shared/fixtures/5mb.bin` integrity matches `shared/fixtures/sha256.txt`.
+</details>
