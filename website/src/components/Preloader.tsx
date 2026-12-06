@@ -5,42 +5,33 @@ interface PreloaderProps {
   replayKey: number;
 }
 
-const PRELOADER_SESSION_KEY = 'gripdrop_intro_seen_v2';
-
-// 8x5 (40 tiles) deterministic staggered reveal wave inspired by pixel-transition masks
+// 8x5 (40 tiles) staggered center-out peel delays (~450ms wave span + 320ms tile transition)
 const COLS = 8;
 const ROWS = 5;
 const TILES = Array.from({ length: COLS * ROWS }, (_, idx) => {
   const row = Math.floor(idx / COLS);
   const col = idx % COLS;
-  // Center-out + slight pseudo-random offset so blocks peel cleanly without harsh flashing
   const distFromCenter = Math.hypot(col - 3.5, row - 2);
-  const jitter = ((row * 7 + col * 13) % 5) * 18;
+  const jitter = ((row * 7 + col * 13) % 5) * 26;
   return {
     id: idx,
-    delayMs: Math.round(distFromCenter * 46 + jitter),
+    delayMs: Math.round(distFromCenter * 62 + jitter),
   };
 });
 
+const HOLD_BEFORE_PEEL_MS = 1450;
+const PEEL_CLEANUP_MS = 820;
+
 export function Preloader({ reducedMotion, replayKey }: PreloaderProps) {
-  const [visible, setVisible] = useState<boolean>(() => {
-    if (reducedMotion) return false;
-    try {
-      return window.sessionStorage.getItem(PRELOADER_SESSION_KEY) !== '1';
-    } catch {
-      return true;
-    }
-  });
+  const [visible, setVisible] = useState<boolean>(() => !reducedMotion);
   const [exiting, setExiting] = useState(false);
 
-  const dismiss = () => {
+  const dismiss = (immediate = false) => {
     setExiting(true);
-    try {
-      window.sessionStorage.setItem(PRELOADER_SESSION_KEY, '1');
-    } catch {
-      // Ignore restricted storage
-    }
-    window.setTimeout(() => setVisible(false), reducedMotion ? 60 : 380);
+    window.setTimeout(
+      () => setVisible(false),
+      reducedMotion || immediate ? 160 : PEEL_CLEANUP_MS
+    );
   };
 
   useEffect(() => {
@@ -53,16 +44,26 @@ export function Preloader({ reducedMotion, replayKey }: PreloaderProps) {
   useEffect(() => {
     if (!visible) return;
     if (reducedMotion) {
-      dismiss();
+      dismiss(true);
       return;
     }
-    const timer = window.setTimeout(dismiss, 340);
+
+    const startPeelTimer = window.setTimeout(() => {
+      setExiting(true);
+    }, HOLD_BEFORE_PEEL_MS);
+
+    const hideTimer = window.setTimeout(() => {
+      setVisible(false);
+    }, HOLD_BEFORE_PEEL_MS + PEEL_CLEANUP_MS);
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dismiss();
+      if (e.key === 'Escape') dismiss(true);
     };
     window.addEventListener('keydown', onKey);
+
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(startPeelTimer);
+      window.clearTimeout(hideTimer);
       window.removeEventListener('keydown', onKey);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,25 +75,27 @@ export function Preloader({ reducedMotion, replayKey }: PreloaderProps) {
     <div
       className={`preloader ${exiting ? 'is-exiting' : ''}`}
       aria-hidden="true"
-      onClick={dismiss}
+      onClick={() => dismiss(true)}
     >
       <div className="preloader-pixel-grid">
         {TILES.map((tile) => (
           <span
             key={tile.id}
             className="preloader-tile"
-            style={{ transitionDelay: `${tile.delayMs}ms` }}
+            style={{ transitionDelay: exiting ? `${tile.delayMs}ms` : '0ms' }}
           />
         ))}
       </div>
 
       <div className="preloader-emblem">
-        <img src="./assets/gripdrop-icon.svg" alt="" width={38} height={38} />
+        <img src="./assets/gripdrop-icon.svg" alt="" width={44} height={44} className="preloader-mark" />
         <div className="preloader-wordmark">
-          <span>GRIPDROP</span>
-          <small>LOCAL LAN P2P</small>
+          <span>GRIPDROP®</span>
+          <small>DIRECT LAN P2P • ZERO CLOUD</small>
         </div>
       </div>
+
+      <span className="preloader-skip-hint">CLICK OR PRESS ESC TO SKIP</span>
     </div>
   );
 }

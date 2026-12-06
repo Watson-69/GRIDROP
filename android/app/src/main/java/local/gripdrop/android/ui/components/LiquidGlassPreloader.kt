@@ -55,25 +55,25 @@ fun LiquidGlassPreloader(
         val countJob = launch {
             countAnim.animateTo(
                 targetValue = 100f,
-                animationSpec = tween(durationMillis = 620, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+                animationSpec = tween(durationMillis = 1750, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
             )
         }
-        launch { ambientGlow.animateTo(1f, animationSpec = tween(durationMillis = 360)) }
+        launch { ambientGlow.animateTo(1f, animationSpec = tween(durationMillis = 750)) }
         dropProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
         )
         radarExpand.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 420, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+            animationSpec = tween(durationMillis = 820, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
         )
         sheenProgress.animateTo(
             targetValue = 1.6f,
-            animationSpec = tween(durationMillis = 320, easing = LinearOutSlowInEasing)
+            animationSpec = tween(durationMillis = 650, easing = LinearOutSlowInEasing)
         )
         countJob.join()
-        delay(90)
-        fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 160))
+        delay(320)
+        fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 360))
         onComplete()
     }
 

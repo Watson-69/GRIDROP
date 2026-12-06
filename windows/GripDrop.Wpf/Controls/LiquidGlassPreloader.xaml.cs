@@ -60,7 +60,7 @@ public partial class LiquidGlassPreloader : UserControl
         _odometerTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(24) };
         _odometerTimer.Tick += (_, _) =>
         {
-            double t = Math.Clamp(_clock.Elapsed.TotalMilliseconds / 1400.0, 0.0, 1.0);
+            double t = Math.Clamp(_clock.Elapsed.TotalMilliseconds / 2000.0, 0.0, 1.0);
             double eased = 1.0 - Math.Pow(1.0 - t, 3.0);
             int pct = (int)Math.Round(eased * 100.0);
             UpdateOdometer(pct);
@@ -71,7 +71,7 @@ public partial class LiquidGlassPreloader : UserControl
         var sb = new Storyboard();
 
         // 0. Atmospheric sky bloom + editorial wordmark rise
-        var skyIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(900))
+        var skyIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(1100))
         {
             BeginTime = TimeSpan.FromMilliseconds(180),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
@@ -80,18 +80,18 @@ public partial class LiquidGlassPreloader : UserControl
         Storyboard.SetTargetProperty(skyIn, new PropertyPath(OpacityProperty));
         sb.Children.Add(skyIn);
 
-        var wordmarkOp = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(550))
+        var wordmarkOp = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(700))
         {
-            BeginTime = TimeSpan.FromMilliseconds(80),
+            BeginTime = TimeSpan.FromMilliseconds(100),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         Storyboard.SetTarget(wordmarkOp, WordmarkPanel);
         Storyboard.SetTargetProperty(wordmarkOp, new PropertyPath(OpacityProperty));
         sb.Children.Add(wordmarkOp);
 
-        var wordmarkY = new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(550))
+        var wordmarkY = new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(700))
         {
-            BeginTime = TimeSpan.FromMilliseconds(80),
+            BeginTime = TimeSpan.FromMilliseconds(100),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         Storyboard.SetTarget(wordmarkY, WordmarkPanel);
@@ -99,7 +99,7 @@ public partial class LiquidGlassPreloader : UserControl
         sb.Children.Add(wordmarkY);
 
         // 1. Droplet drop Y: -120 -> 0 with bounce/deceleration
-        var dropY = new DoubleAnimation(-120, 0, TimeSpan.FromMilliseconds(550))
+        var dropY = new DoubleAnimation(-120, 0, TimeSpan.FromMilliseconds(700))
         {
             EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }
         };
@@ -108,14 +108,14 @@ public partial class LiquidGlassPreloader : UserControl
         sb.Children.Add(dropY);
 
         // 2. Squircle scale 0.25 -> 1.0
-        var scaleX = new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(650))
+        var scaleX = new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(800))
         {
-            BeginTime = TimeSpan.FromMilliseconds(150),
+            BeginTime = TimeSpan.FromMilliseconds(180),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
-        var scaleY = new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(650))
+        var scaleY = new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(800))
         {
-            BeginTime = TimeSpan.FromMilliseconds(150),
+            BeginTime = TimeSpan.FromMilliseconds(180),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         Storyboard.SetTarget(scaleX, SquircleGlass);
@@ -126,15 +126,15 @@ public partial class LiquidGlassPreloader : UserControl
         sb.Children.Add(scaleY);
 
         // 3. Liquid ripple expansion
-        var rippleOp = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(450) };
-        rippleOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.85, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(150))));
-        rippleOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(750))));
+        var rippleOp = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(550) };
+        rippleOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.85, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220))));
+        rippleOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(1050))));
         Storyboard.SetTarget(rippleOp, RippleRing);
         Storyboard.SetTargetProperty(rippleOp, new PropertyPath(OpacityProperty));
         sb.Children.Add(rippleOp);
 
-        var rippleScX = new DoubleAnimation(0.3, 1.55, TimeSpan.FromMilliseconds(750)) { BeginTime = TimeSpan.FromMilliseconds(450) };
-        var rippleScY = new DoubleAnimation(0.3, 1.55, TimeSpan.FromMilliseconds(750)) { BeginTime = TimeSpan.FromMilliseconds(450) };
+        var rippleScX = new DoubleAnimation(0.3, 1.55, TimeSpan.FromMilliseconds(1050)) { BeginTime = TimeSpan.FromMilliseconds(550) };
+        var rippleScY = new DoubleAnimation(0.3, 1.55, TimeSpan.FromMilliseconds(1050)) { BeginTime = TimeSpan.FromMilliseconds(550) };
         Storyboard.SetTarget(rippleScX, RippleRing);
         Storyboard.SetTargetProperty(rippleScX, new PropertyPath("RenderTransform.ScaleX"));
         Storyboard.SetTarget(rippleScY, RippleRing);
@@ -143,22 +143,22 @@ public partial class LiquidGlassPreloader : UserControl
         sb.Children.Add(rippleScY);
 
         // 4. Specular sheen sweep
-        var sheenOp = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(850) };
-        sheenOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.95, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(100))));
-        sheenOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(550))));
+        var sheenOp = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(1150) };
+        sheenOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.95, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(150))));
+        sheenOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(750))));
         Storyboard.SetTarget(sheenOp, SpecularSheen);
         Storyboard.SetTargetProperty(sheenOp, new PropertyPath(OpacityProperty));
         sb.Children.Add(sheenOp);
 
-        var sheenX = new DoubleAnimation(-180, 180, TimeSpan.FromMilliseconds(550)) { BeginTime = TimeSpan.FromMilliseconds(850) };
+        var sheenX = new DoubleAnimation(-180, 180, TimeSpan.FromMilliseconds(750)) { BeginTime = TimeSpan.FromMilliseconds(1150) };
         Storyboard.SetTarget(sheenX, SpecularSheen);
         Storyboard.SetTargetProperty(sheenX, new PropertyPath("RenderTransform.Children[1].X"));
         sb.Children.Add(sheenX);
 
         // 5. Dissolve out
-        var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(350))
+        var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(420))
         {
-            BeginTime = TimeSpan.FromMilliseconds(1600)
+            BeginTime = TimeSpan.FromMilliseconds(2200)
         };
         Storyboard.SetTarget(fadeOut, this);
         Storyboard.SetTargetProperty(fadeOut, new PropertyPath(OpacityProperty));
