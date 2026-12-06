@@ -61,8 +61,10 @@ Drop files into your **Drop Workspace**, connect to a nearby device via **Common
 
 ## 🚀 Quick Start & Packaged Builds
 
-Ready-to-run builds live right in the repository:
+Ready-to-run builds and the project website live right in the repository:
 
+- **Download Website:** Open [`docs/index.html`](docs/index.html) (or serve repo root locally with `python -m http.server 8080` and visit `http://localhost:8080/docs/`).
+- **Repository:** [github.com/Watson-69/GRIDROP](https://github.com/Watson-69/GRIDROP)
 - **Windows:** Run [`GRIDROPwindows/GripDrop.exe`](GRIDROPwindows/GripDrop.exe) (standalone single-file `.NET 8` executable + `GestureSidecar`).
 - **macOS:** Open [`MACBUILD/GripDrop.app`](MACBUILD/GripDrop.app) (arm64 self-contained bundle). Run `./setup_camera_mac.sh` inside `MACBUILD/` once if you want camera gestures.
 - **Android:** Install [`ANDROIDBUILD/gripdrop-release.apk`](ANDROIDBUILD/gripdrop-release.apk) (or [`ANDROIDBUILD/gripdrop-debug.apk`](ANDROIDBUILD/gripdrop-debug.apk)).
