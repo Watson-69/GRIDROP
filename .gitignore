@@ -1,13 +1,29 @@
+# Dependencies & Package Caches
 node_modules/
-.DS_Store
-Thumbs.db
-*.tmp
-.idea/
-.vscode/
+
+# Local Environment & Deployment State
+.env
+.env.local
+.env.*.local
+.vercel
+
+# Build Outputs & Tool Caches
 bin/
 obj/
 build/
 .gradle/
 .kotlin/
-local.properties
+*.tsbuildinfo
+*.pdb
+website/dist/
+__pycache__/
+*.py[cod]
 
+# Local Machine & IDE Files
+local.properties
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.tmp
+MACBUILD/*.dmg

@@ -1,0 +1,15 @@
+# Exclude native app sources, tests, and multi-megabyte binaries from Vercel source uploads.
+# Only website/ and docs/ are required to build and serve the static download site.
+.git/
+.github/
+android/
+windows/
+macos/
+shared/
+spec/
+test/
+ANDROIDBUILD/
+GRIDROPwindows/
+MACBUILD/
+node_modules/
+website/node_modules/
