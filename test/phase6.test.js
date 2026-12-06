@@ -35,7 +35,7 @@ describe('Phase 6: Android Gesture Engine & 30s Recorded Log', () => {
       'utf8'
     );
     assert.equal(smSrc.includes('androidx.camera'), false, 'GestureStateMachine must not depend on CameraX');
-    assert.ok(smSrc.includes('fun processFrame(frame: LandmarkFrame)'));
+    assert.match(smSrc, /fun processFrame\(frame: LandmarkFrame\b/);
 
     const traySrc = fs.readFileSync(
       path.join(repoRoot, 'android/app/src/main/java/local/gripdrop/android/ui/screens/TrayScreen.kt'),
