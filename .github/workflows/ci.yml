@@ -19,7 +19,41 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Run test harness
         run: npm test
+
+  website-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install website dependencies
+        run: npm --prefix website ci
+
+      - name: Type-check website
+        run: npm --prefix website run typecheck
+
+      - name: Build website
+        run: npm --prefix website run build
+
+  dotnet-core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Run Core & Gesture xUnit tests
+        run: dotnet test ./windows/GripDrop.Core.Tests/GripDrop.Core.Tests.csproj -m:1 -- xUnit.ParallelizeTestCollections=false
