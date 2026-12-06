@@ -180,7 +180,7 @@ npm install
 npm test
 ```
 
-*(Runs `node --test test/*.test.js` across 12 suites / 67 tests. Note: [`test/phase6.test.js`](test/phase6.test.js) currently has one pre-existing signature-string mismatch against `GestureStateMachine.kt`, which now accepts `isMirroredSelfie: Boolean = false`.)*
+*(Runs `node --test test/*.test.js` across 12 suites / 67 tests.)*
 
 ### Regenerate Kotlin & C# Wire Models
 

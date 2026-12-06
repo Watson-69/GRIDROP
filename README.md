@@ -62,7 +62,7 @@ Drop files into your **Drop Workspace**, pair with a nearby device via **Common 
 
 - **Website:** Serve the repo root (`python -m http.server 8080 --bind 127.0.0.1`) and open `http://127.0.0.1:8080/` (redirects to [`docs/index.html`](docs/index.html)).
 - **Android:** Install [`ANDROIDBUILD/gripdrop-release.apk`](ANDROIDBUILD/gripdrop-release.apk) (`62.0 MB`) or [`ANDROIDBUILD/gripdrop-debug.apk`](ANDROIDBUILD/gripdrop-debug.apk) (`72.3 MB`).
-- **Windows:** Publish or run `GRIDROPwindows/GripDrop.exe` (`69.5 MB`, standalone `.NET 8` single-file executable; see [Local Development, Building & Testing](DEVELOPMENT.md)).
+- **Windows:** Run [`GRIDROPwindows/GripDrop.exe`](GRIDROPwindows/GripDrop.exe) (`69.5 MB`, standalone `.NET 8` single-file executable; see [Local Development, Building & Testing](DEVELOPMENT.md)).
 - **macOS:** Build via [`.github/workflows/macos-dmg.yml`](.github/workflows/macos-dmg.yml) or [`MACBUILD/package_dmg.sh`](MACBUILD/package_dmg.sh).
 
 For prerequisites, dev servers, unit tests, binary builds, and checksum updates, see **[Local Development, Building & Testing](DEVELOPMENT.md)**. For system design and directory details, see **[Technical Architecture](ARCHITECTURE.md)**.
