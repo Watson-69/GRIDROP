@@ -51,43 +51,68 @@ fun LiquidGlassPreloader(
     val ambientGlow = remember { Animatable(0f) }
     val fadeOut = remember { Animatable(1f) }
 
+    val scope = rememberCoroutineScope()
+    var isDismissing by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         val countJob = launch {
             countAnim.animateTo(
                 targetValue = 100f,
-                animationSpec = tween(durationMillis = 1750, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+                animationSpec = tween(durationMillis = 1850, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
             )
         }
-        launch { ambientGlow.animateTo(1f, animationSpec = tween(durationMillis = 750)) }
-        dropProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
-        )
-        radarExpand.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 820, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
-        )
-        sheenProgress.animateTo(
-            targetValue = 1.6f,
-            animationSpec = tween(durationMillis = 650, easing = LinearOutSlowInEasing)
-        )
+        launch { ambientGlow.animateTo(1f, animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)) }
+        launch {
+            dropProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 620, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+            )
+        }
+        launch {
+            delay(220)
+            radarExpand.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 900, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+            )
+        }
+        val sheenJob = launch {
+            delay(850)
+            sheenProgress.animateTo(
+                targetValue = 1.6f,
+                animationSpec = tween(durationMillis = 800, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+            )
+        }
         countJob.join()
-        delay(320)
-        fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 360))
-        onComplete()
+        sheenJob.join()
+        delay(90)
+        if (!isDismissing) {
+            isDismissing = true
+            fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing))
+            onComplete()
+        }
     }
 
     val displayPct = countAnim.value.roundToInt().coerceIn(0, 100)
     val pctText = String.format("%03d", displayPct)
+    val exitScale = 1f + (1f - fadeOut.value) * 0.03f
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(tokens.bg)
+            .background(tokens.bg.copy(alpha = fadeOut.value))
             .statusBarsPadding()
             .navigationBarsPadding()
             .alpha(fadeOut.value)
-            .clickable { onComplete() }
+            .scale(exitScale)
+            .clickable {
+                if (!isDismissing) {
+                    isDismissing = true
+                    scope.launch {
+                        fadeOut.animateTo(0f, animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing))
+                        onComplete()
+                    }
+                }
+            }
             .semantics { contentDescription = "GripDrop startup intro, tap anywhere to skip" }
     ) {
         // Active-Theme Radial LAN Field Glow

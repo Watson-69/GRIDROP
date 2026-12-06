@@ -13,6 +13,7 @@ public partial class LiquidGlassPreloader : UserControl
     public event Action? Completed;
     private bool _completed;
     private DispatcherTimer? _odometerTimer;
+    private DispatcherTimer? _failsafeTimer;
     private Storyboard? _activeStoryboard;
     private readonly Stopwatch _clock = new();
 
@@ -31,7 +32,9 @@ public partial class LiquidGlassPreloader : UserControl
         }
         _activeStoryboard?.Stop(this);
         _odometerTimer?.Stop();
+        _failsafeTimer?.Stop();
         _completed = false;
+        IsHitTestVisible = true;
         Opacity = 1.0;
         Visibility = Visibility.Visible;
         BeginIntro();
@@ -143,26 +146,49 @@ public partial class LiquidGlassPreloader : UserControl
         sb.Children.Add(rippleScY);
 
         // 4. Specular sheen sweep
-        var sheenOp = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(1150) };
+        var sheenOp = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(1200) };
         sheenOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.95, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(150))));
-        sheenOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(750))));
+        sheenOp.KeyFrames.Add(new LinearDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(800))));
         Storyboard.SetTarget(sheenOp, SpecularSheen);
         Storyboard.SetTargetProperty(sheenOp, new PropertyPath(OpacityProperty));
         sb.Children.Add(sheenOp);
 
-        var sheenX = new DoubleAnimation(-180, 180, TimeSpan.FromMilliseconds(750)) { BeginTime = TimeSpan.FromMilliseconds(1150) };
+        var sheenX = new DoubleAnimation(-180, 180, TimeSpan.FromMilliseconds(800)) { BeginTime = TimeSpan.FromMilliseconds(1200) };
         Storyboard.SetTarget(sheenX, SpecularSheen);
         Storyboard.SetTargetProperty(sheenX, new PropertyPath("RenderTransform.Children[1].X"));
         sb.Children.Add(sheenX);
 
-        // 5. Dissolve out
+        // 5. Smooth eased dissolve out + gentle scale lift
         var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(420))
         {
-            BeginTime = TimeSpan.FromMilliseconds(2200)
+            BeginTime = TimeSpan.FromMilliseconds(2020),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         Storyboard.SetTarget(fadeOut, this);
         Storyboard.SetTargetProperty(fadeOut, new PropertyPath(OpacityProperty));
         sb.Children.Add(fadeOut);
+
+        var outScaleX = new DoubleAnimation(1.0, 1.04, TimeSpan.FromMilliseconds(420))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(2020),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        var outScaleY = new DoubleAnimation(1.0, 1.04, TimeSpan.FromMilliseconds(420))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(2020),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(outScaleX, SquircleGlass);
+        Storyboard.SetTargetProperty(outScaleX, new PropertyPath("RenderTransform.Children[0].ScaleX"));
+        Storyboard.SetTarget(outScaleY, SquircleGlass);
+        Storyboard.SetTargetProperty(outScaleY, new PropertyPath("RenderTransform.Children[0].ScaleY"));
+        sb.Children.Add(outScaleX);
+        sb.Children.Add(outScaleY);
+
+        _failsafeTimer?.Stop();
+        _failsafeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2650) };
+        _failsafeTimer.Tick += (_, _) => Finish();
+        _failsafeTimer.Start();
 
         sb.Completed += (_, _) => Finish();
         _activeStoryboard = sb;
@@ -177,13 +203,19 @@ public partial class LiquidGlassPreloader : UserControl
         OdometerOnes.Text = (clamped % 10).ToString();
     }
 
-    private void OnSkipClicked(object sender, MouseButtonEventArgs e) => Finish();
+    private void OnSkipClicked(object sender, MouseButtonEventArgs e)
+    {
+        IsHitTestVisible = false;
+        Finish();
+    }
 
     private void Finish()
     {
         if (_completed) return;
         _completed = true;
+        IsHitTestVisible = false;
         _odometerTimer?.Stop();
+        _failsafeTimer?.Stop();
         Visibility = Visibility.Collapsed;
         Completed?.Invoke();
     }

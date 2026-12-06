@@ -281,12 +281,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        if (showPreloader) {
-            LiquidGlassPreloader(
-                onComplete = { showPreloader = false }
-            )
-            return
-        }
+        // Keep Scaffold composed beneath preloader for zero post-intro frame hitch
 
         fun triggerSendFile(file: TrayFile, conn: SocketConnection, fromGrabDrop: Boolean = false) {
             if (!isTransferActive) {
@@ -628,12 +623,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        DisposableEffect(gestureEnabled) {
+        DisposableEffect(gestureEnabled, showPreloader) {
             val lifecycle = this@MainActivity.lifecycle
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> {
-                        if (gestureEnabled) {
+                        if (gestureEnabled && !showPreloader) {
                             ensureCameraAndStartPipeline(true)
                         }
                     }
@@ -646,7 +641,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             lifecycle.addObserver(observer)
-            if (gestureEnabled && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            if (gestureEnabled && !showPreloader && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 ensureCameraAndStartPipeline(true)
             } else if (!gestureEnabled) {
                 cameraPipeline?.stop()
@@ -658,6 +653,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = tokens.bg,
             topBar = {
@@ -1543,6 +1539,12 @@ class MainActivity : ComponentActivity() {
                 }
                 }
             }
+        }
+        if (showPreloader) {
+            LiquidGlassPreloader(
+                onComplete = { showPreloader = false }
+            )
+        }
         }
     }
 

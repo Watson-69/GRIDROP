@@ -1,60 +1,92 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface PreloaderProps {
   reducedMotion: boolean;
   replayKey: number;
 }
 
-// 8x5 (40 tiles) staggered center-out peel delays (~450ms wave span + 320ms tile transition)
-const COLS = 8;
-const ROWS = 5;
+// 10x6 (60 tiles) radial center-out pixel peel (~289ms wave span + 380ms GPU transition)
+const COLS = 10;
+const ROWS = 6;
 const TILES = Array.from({ length: COLS * ROWS }, (_, idx) => {
   const row = Math.floor(idx / COLS);
   const col = idx % COLS;
-  const distFromCenter = Math.hypot(col - 3.5, row - 2);
-  const jitter = ((row * 7 + col * 13) % 5) * 26;
+  const distFromCenter = Math.hypot(col - (COLS - 1) / 2, row - (ROWS - 1) / 2);
+  const jitter = ((row * 7 + col * 13) % 4) * 14;
   return {
     id: idx,
-    delayMs: Math.round(distFromCenter * 62 + jitter),
+    delayMs: Math.round(distFromCenter * 48 + jitter),
   };
 });
 
-const HOLD_BEFORE_PEEL_MS = 1450;
-const PEEL_CLEANUP_MS = 820;
+const HOLD_BEFORE_PEEL_MS = 1150;
+const PEEL_CLEANUP_MS = 740;
+const QUICK_DISMISS_MS = 220;
 
 export function Preloader({ reducedMotion, replayKey }: PreloaderProps) {
   const [visible, setVisible] = useState<boolean>(() => !reducedMotion);
   const [exiting, setExiting] = useState(false);
+  const [quickExit, setQuickExit] = useState(false);
+  const timersRef = useRef<number[]>([]);
+  const rafRef = useRef<number | null>(null);
+  const exitingRef = useRef(false);
 
-  const dismiss = (immediate = false) => {
-    setExiting(true);
-    window.setTimeout(
-      () => setVisible(false),
-      reducedMotion || immediate ? 160 : PEEL_CLEANUP_MS
-    );
-  };
+  const clearScheduled = useCallback(() => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  const dismiss = useCallback(
+    (immediate = false) => {
+      if (exitingRef.current) return;
+      exitingRef.current = true;
+      clearScheduled();
+      if (immediate) setQuickExit(true);
+      setExiting(true);
+      const hideId = window.setTimeout(
+        () => setVisible(false),
+        reducedMotion || immediate ? QUICK_DISMISS_MS : PEEL_CLEANUP_MS
+      );
+      timersRef.current.push(hideId);
+    },
+    [clearScheduled, reducedMotion]
+  );
 
   useEffect(() => {
     if (replayKey > 0 && !reducedMotion) {
+      clearScheduled();
+      exitingRef.current = false;
+      setQuickExit(false);
       setExiting(false);
       setVisible(true);
     }
-  }, [replayKey, reducedMotion]);
+  }, [replayKey, reducedMotion, clearScheduled]);
 
   useEffect(() => {
     if (!visible) return;
     if (reducedMotion) {
-      dismiss(true);
+      setVisible(false);
       return;
     }
 
-    const startPeelTimer = window.setTimeout(() => {
-      setExiting(true);
+    exitingRef.current = false;
+
+    const peelId = window.setTimeout(() => {
+      rafRef.current = window.requestAnimationFrame(() => {
+        exitingRef.current = true;
+        setExiting(true);
+      });
     }, HOLD_BEFORE_PEEL_MS);
 
-    const hideTimer = window.setTimeout(() => {
+    const hideId = window.setTimeout(() => {
       setVisible(false);
     }, HOLD_BEFORE_PEEL_MS + PEEL_CLEANUP_MS);
+
+    timersRef.current.push(peelId, hideId);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') dismiss(true);
@@ -62,18 +94,16 @@ export function Preloader({ reducedMotion, replayKey }: PreloaderProps) {
     window.addEventListener('keydown', onKey);
 
     return () => {
-      window.clearTimeout(startPeelTimer);
-      window.clearTimeout(hideTimer);
+      clearScheduled();
       window.removeEventListener('keydown', onKey);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, reducedMotion, replayKey]);
+  }, [visible, reducedMotion, replayKey, dismiss, clearScheduled]);
 
   if (!visible) return null;
 
   return (
     <div
-      className={`preloader ${exiting ? 'is-exiting' : ''}`}
+      className={`preloader ${exiting ? 'is-exiting' : ''} ${quickExit ? 'is-quick-exit' : ''}`}
       aria-hidden="true"
       onClick={() => dismiss(true)}
     >
@@ -82,16 +112,29 @@ export function Preloader({ reducedMotion, replayKey }: PreloaderProps) {
           <span
             key={tile.id}
             className="preloader-tile"
-            style={{ transitionDelay: exiting ? `${tile.delayMs}ms` : '0ms' }}
+            style={{ transitionDelay: quickExit ? '0ms' : `${tile.delayMs}ms` }}
           />
         ))}
       </div>
 
+      <div className="preloader-ambient" />
+
       <div className="preloader-emblem">
-        <img src="./assets/gripdrop-icon.svg" alt="" width={44} height={44} className="preloader-mark" />
-        <div className="preloader-wordmark">
-          <span>GRIPDROP®</span>
-          <small>DIRECT LAN P2P • ZERO CLOUD</small>
+        <div className="preloader-emblem-row">
+          <img
+            src="./assets/gripdrop-icon.svg"
+            alt=""
+            width={44}
+            height={44}
+            className="preloader-mark"
+          />
+          <div className="preloader-wordmark">
+            <span>GRIPDROP®</span>
+            <small>DIRECT LAN P2P • ZERO CLOUD</small>
+          </div>
+        </div>
+        <div className="preloader-progress-track">
+          <span className="preloader-progress-fill" />
         </div>
       </div>
 
