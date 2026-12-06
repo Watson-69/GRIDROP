@@ -4,17 +4,17 @@ import {
   Copy,
   Download,
   ExternalLink,
-  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
 import { ARTIFACTS, RELEASES_URL, isExternalHref } from '../data/artifacts';
+import type { ArtifactAvailability } from '../App';
 import { useCopyFeedback } from '../hooks/useCopyFeedback';
 import { SpotlightCard } from './SpotlightCard';
 
 interface DownloadsProps {
-  availability: Record<'android' | 'windows', 'checking' | 'available' | 'unavailable'>;
+  availability: Record<'android' | 'windows', ArtifactAvailability>;
 }
 
 export function Downloads({ availability }: DownloadsProps) {
@@ -39,7 +39,15 @@ export function Downloads({ availability }: DownloadsProps) {
         <div className="downloads-grid">
           {ARTIFACTS.map((artifact) => {
             const status = availability[artifact.id];
-            const isUnavailable = status === 'unavailable';
+            const useRemote = status === 'remote';
+            const primaryHref = useRemote ? artifact.hostedFallbackHref : artifact.primaryHref;
+            const primaryExternal = isExternalHref(primaryHref);
+            const secondaryHref =
+              useRemote && artifact.secondaryHostedFallbackHref
+                ? artifact.secondaryHostedFallbackHref
+                : artifact.secondaryHref;
+            const secondaryExternal =
+              artifact.secondaryExternal || (secondaryHref ? isExternalHref(secondaryHref) : false);
             const isCopied = copiedId === artifact.id;
             const guideOpen = Boolean(expandedGuides[artifact.id]);
 
@@ -53,22 +61,9 @@ export function Downloads({ availability }: DownloadsProps) {
                     <h3 className="download-title">{artifact.title}</h3>
                   </div>
 
-                  <span
-                    className={`availability-pill ${
-                      isUnavailable ? 'availability-missing' : 'availability-ready'
-                    }`}
-                  >
-                    {isUnavailable ? (
-                      <>
-                        <AlertTriangle size={12} aria-hidden="true" />
-                        <span>Check Releases</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 size={12} aria-hidden="true" />
-                        <span>Ready</span>
-                      </>
-                    )}
+                  <span className="availability-pill availability-ready">
+                    <CheckCircle2 size={12} aria-hidden="true" />
+                    <span>Ready</span>
                   </span>
                 </div>
 
@@ -103,37 +98,25 @@ export function Downloads({ availability }: DownloadsProps) {
                 </dl>
 
                 <div className="download-actions">
-                  {isUnavailable ? (
-                    <a
-                      href={RELEASES_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-primary btn-full"
-                    >
-                      <ExternalLink size={15} aria-hidden="true" />
-                      <span>Download on GitHub Releases</span>
-                    </a>
-                  ) : (
-                    <a
-                      href={artifact.primaryHref}
-                      download={isExternalHref(artifact.primaryHref) ? undefined : artifact.primaryDownloadName}
-                      target={isExternalHref(artifact.primaryHref) ? '_blank' : undefined}
-                      rel={isExternalHref(artifact.primaryHref) ? 'noopener noreferrer' : undefined}
-                      className="btn btn-primary btn-full btn-sheen"
-                    >
-                      <Download size={16} aria-hidden="true" />
-                      <span>
-                        {artifact.primaryLabel} ({artifact.sizeShort})
-                      </span>
-                    </a>
-                  )}
+                  <a
+                    href={primaryHref}
+                    download={primaryExternal ? undefined : artifact.primaryDownloadName}
+                    target={primaryExternal ? '_blank' : undefined}
+                    rel={primaryExternal ? 'noopener noreferrer' : undefined}
+                    className="btn btn-primary btn-full btn-sheen"
+                  >
+                    <Download size={16} aria-hidden="true" />
+                    <span>
+                      {artifact.primaryLabel} ({artifact.sizeShort})
+                    </span>
+                  </a>
 
-                  {artifact.secondaryHref && !(isUnavailable && !artifact.secondaryExternal) && (
+                  {secondaryHref && (
                     <a
-                      href={artifact.secondaryHref}
-                      download={artifact.secondaryExternal ? undefined : artifact.secondaryDownloadName}
-                      target={artifact.secondaryExternal ? '_blank' : undefined}
-                      rel={artifact.secondaryExternal ? 'noopener noreferrer' : undefined}
+                      href={secondaryHref}
+                      download={secondaryExternal ? undefined : artifact.secondaryDownloadName}
+                      target={secondaryExternal ? '_blank' : undefined}
+                      rel={secondaryExternal ? 'noopener noreferrer' : undefined}
                       className="btn btn-outline btn-full"
                     >
                       {artifact.secondaryExternal ? (
@@ -146,11 +129,7 @@ export function Downloads({ availability }: DownloadsProps) {
                   )}
                 </div>
 
-                <p className="install-summary">
-                  {isUnavailable
-                    ? 'Binary artifact is not hosted at this static path. Use GitHub Releases or configure VITE_* release URLs for your deployment.'
-                    : artifact.installSummary}
-                </p>
+                <p className="install-summary">{artifact.installSummary}</p>
 
                 <button
                   type="button"

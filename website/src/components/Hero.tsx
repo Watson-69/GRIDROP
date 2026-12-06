@@ -11,12 +11,13 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { ARTIFACTS, RELEASES_URL, isExternalHref } from '../data/artifacts';
+import { ARTIFACTS, isExternalHref } from '../data/artifacts';
+import type { ArtifactAvailability } from '../App';
 
 type PreviewPlatform = 'mobile' | 'laptop' | 'macos';
 
 interface HeroProps {
-  availability: Record<'android' | 'windows', 'checking' | 'available' | 'unavailable'>;
+  availability: Record<'android' | 'windows', ArtifactAvailability>;
   reducedMotion: boolean;
 }
 
@@ -184,18 +185,16 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
                 artifact: androidArtifact,
                 Icon: Smartphone,
                 variant: 'btn-primary',
-                unavailableLabel: 'Android APK (Releases ↗)',
               },
               {
                 artifact: windowsArtifact,
                 Icon: Monitor,
                 variant: 'btn-secondary',
-                unavailableLabel: 'Windows EXE (Releases ↗)',
               },
-            ].map(({ artifact, Icon, variant, unavailableLabel }) => {
-              const isUnavailable = availability[artifact.id] === 'unavailable';
-              const href = isUnavailable ? RELEASES_URL : artifact.primaryHref;
-              const external = isUnavailable || isExternalHref(href);
+            ].map(({ artifact, Icon, variant }) => {
+              const useRemote = availability[artifact.id] === 'remote';
+              const href = useRemote ? artifact.hostedFallbackHref : artifact.primaryHref;
+              const external = isExternalHref(href);
               return (
                 <a
                   key={artifact.id}
@@ -206,10 +205,8 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
                   className={`btn ${variant} btn-sheen`}
                 >
                   <Icon size={17} aria-hidden="true" />
-                  <span>{isUnavailable ? unavailableLabel : artifact.primaryLabel}</span>
-                  <span className="btn-meta">
-                    {isUnavailable ? 'GitHub' : artifact.sizeShort}
-                  </span>
+                  <span>{artifact.primaryLabel}</span>
+                  <span className="btn-meta">{artifact.sizeShort}</span>
                 </a>
               );
             })}

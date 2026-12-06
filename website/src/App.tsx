@@ -8,6 +8,7 @@ import { Downloads } from './components/Downloads';
 import { DocPages, type AppRoute } from './components/DocPages';
 import { Footer } from './components/Footer';
 
+export type ArtifactAvailability = 'checking' | 'local' | 'remote';
 function parseHashRoute(hash: string): { route: AppRoute; anchor?: string } {
   const clean = hash.replace(/^#\/?/, '').toLowerCase();
   if (clean === 'firewall') return { route: 'firewall' };
@@ -30,7 +31,7 @@ export function App() {
       : false
   );
   const [availability, setAvailability] = useState<
-    Record<'android' | 'windows', 'checking' | 'available' | 'unavailable'>
+    Record<'android' | 'windows', ArtifactAvailability>
   >({
     android: 'checking',
     windows: 'checking',
@@ -78,7 +79,7 @@ export function App() {
 
   useEffect(() => {
     if (!window.location.protocol.startsWith('http')) {
-      setAvailability({ android: 'available', windows: 'available' });
+      setAvailability({ android: 'local', windows: 'local' });
       return;
     }
 
@@ -88,7 +89,7 @@ export function App() {
         if (!cancelled) {
           setAvailability((prev) => ({
             ...prev,
-            [artifact.id]: 'available',
+            [artifact.id]: 'local',
           }));
         }
         return;
@@ -99,14 +100,14 @@ export function App() {
         if (!cancelled) {
           setAvailability((prev) => ({
             ...prev,
-            [artifact.id]: res.ok ? 'available' : 'unavailable',
+            [artifact.id]: res.ok ? 'local' : 'remote',
           }));
         }
       } catch {
         if (!cancelled) {
           setAvailability((prev) => ({
             ...prev,
-            [artifact.id]: 'unavailable',
+            [artifact.id]: 'remote',
           }));
         }
       }

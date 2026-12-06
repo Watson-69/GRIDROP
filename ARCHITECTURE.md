@@ -20,7 +20,7 @@ This document describes the verified implementation currently in the repository 
 | `spec/` | Wire protocol, gesture state machine, and finger geometry specifications | Markdown |
 | `test/` | Cross-phase verification & schema harness (`node --test test/*.test.js`) | Node test runner + `ajv` |
 | `ANDROIDBUILD/` | Packaged Android release and debug APKs tracked in Git | `.apk` binaries |
-| `GRIDROPwindows/` | Local published single-file `GripDrop.exe` + `GestureSidecar` (untracked) | `.exe` + Python sidecar + `.task` model |
+| `GRIDROPwindows/` | Published single-file `GripDrop.exe` (`69.5 MB`) + `GestureSidecar` tracked in Git | `.exe` + Python sidecar + `.task` model |
 | `MACBUILD/` | Shell scripts for macOS `.dmg` creation & camera venv setup (+ local `.app` output) | Bash scripts |
 
 ---
@@ -73,14 +73,14 @@ Visitor opens http://localhost:8080/          ──▶ Root index.html redirect
 Visitor opens Vercel deployment root (/)      ──▶ Vercel serves docs/index.html directly
 
 On load in App.tsx:
-  1. Checks protocol: non-HTTP file:// defaults availability to 'available'.
+  1. Checks protocol: non-HTTP file:// defaults availability to 'local'.
   2. For each entry in ARTIFACTS (website/src/data/artifacts.ts):
      ├─ If primaryHref starts with http(s):// (via VITE_* env override):
-     │    marks 'available' directly (avoids cross-origin HEAD/CORS failure).
+     │    marks 'local' directly (avoids cross-origin HEAD/CORS failure).
      └─ If primaryHref is a relative path (../ANDROIDBUILD/*.apk, ../GRIDROPwindows/GripDrop.exe):
           sends fetch(primaryHref, { method: 'HEAD' }).
-          ├─ 2xx response ──▶ 'available' (direct <a download> button)
-          └─ 404 / error  ──▶ 'unavailable' (switches primary CTA to GitHub Releases link)
+          ├─ 2xx response ──▶ 'local' (serves relative local binary with <a download>)
+          └─ 404 / error  ──▶ 'remote' (uses hostedFallbackHref on GitHub raw/main)
 ```
 
 ---
