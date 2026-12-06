@@ -1,0 +1,24 @@
+import { REPO_URL } from '../data/artifacts';
+
+export function Footer() {
+  return (
+    <footer className="site-footer">
+      <div className="container footer-inner">
+        <div className="footer-brand">
+          <img src="./assets/gripdrop-icon.svg" alt="" width={22} height={22} />
+          <span>
+            <strong>GRIPDROP®</strong> v1.0.0 — Direct LAN File Transfer
+          </span>
+        </div>
+        <div className="footer-links">
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            GitHub Repo
+          </a>
+          <a href="./firewall.md">Firewall Guide</a>
+          <a href="./failure-modes.md">Troubleshooting</a>
+          <a href="../README.md">README</a>
+        </div>
+      </div>
+    </footer>
+  );
+}
