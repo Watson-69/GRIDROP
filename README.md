@@ -77,23 +77,6 @@ For prerequisites, dev servers, unit tests, binary builds, and checksum updates,
 
 ---
 
-## Deploying the Website to Vercel
-
-Repository configuration lives in [`vercel.json`](vercel.json) and [`.vercelignore`](.vercelignore):
-
-- **Framework Preset:** `vite` | **Root Directory:** `.` | **Install:** `npm --prefix website ci` | **Build:** `npm --prefix website run build` | **Output:** `docs`
-- **Routing:** Hash-based (`#/firewall`, `#/troubleshooting`, `#/readme`), so no server-side path rewrites are needed.
-- **Binary Downloads on Vercel:** Since Vercel serves `docs/` cleanly without `ANDROIDBUILD/` or untracked `GRIDROPwindows/`, download buttons automatically link to GitHub Releases unless you set `VITE_ANDROID_APK_URL`, `VITE_ANDROID_DEBUG_APK_URL`, `VITE_WINDOWS_EXE_URL`, or `VITE_RELEASES_URL` (documented in [`website/.env.example`](website/.env.example)).
-
-### Manual Vercel Dashboard Checklist
-
-1. Import `https://github.com/Watson-69/GRIDROP` in Vercel and leave **Root Directory** as `.`.
-2. Select your production branch (for example, `main`).
-3. Optionally configure `VITE_*` release URL environment variables under **Settings → Environment Variables** and redeploy.
-4. Optionally attach a custom domain under **Settings → Domains**.
-
----
-
 ## Documentation Guides
 
 - [Local Development, Building & Testing](DEVELOPMENT.md)
