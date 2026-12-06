@@ -10,6 +10,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { ARTIFACTS, REPO_URL } from '../data/artifacts';
+import { SpotlightCard } from './SpotlightCard';
 
 interface DownloadsProps {
   availability: Record<'android' | 'windows', 'checking' | 'available' | 'unavailable'>;
@@ -53,7 +54,7 @@ export function Downloads({ availability }: DownloadsProps) {
             const guideOpen = Boolean(expandedGuides[artifact.id]);
 
             return (
-              <article key={artifact.id} className="download-card">
+              <SpotlightCard key={artifact.id} className="download-card">
                 <div className="download-card-top">
                   <div>
                     <span className={`platform-tag platform-${artifact.id}`}>
@@ -120,7 +121,7 @@ export function Downloads({ availability }: DownloadsProps) {
                     <a
                       href={artifact.primaryHref}
                       download={artifact.primaryDownloadName}
-                      className="btn btn-primary btn-full"
+                      className="btn btn-primary btn-full btn-sheen"
                     >
                       <Download size={16} aria-hidden="true" />
                       <span>
@@ -161,7 +162,11 @@ export function Downloads({ availability }: DownloadsProps) {
                   onClick={() => toggleGuide(artifact.id)}
                 >
                   <span>Installation guidance</span>
-                  {guideOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                  {guideOpen ? (
+                    <ChevronUp size={15} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={15} aria-hidden="true" />
+                  )}
                 </button>
 
                 {guideOpen && (
@@ -171,7 +176,7 @@ export function Downloads({ availability }: DownloadsProps) {
                     ))}
                   </ol>
                 )}
-              </article>
+              </SpotlightCard>
             );
           })}
         </div>

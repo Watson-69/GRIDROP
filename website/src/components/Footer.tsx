@@ -1,6 +1,11 @@
+import { RotateCcw } from 'lucide-react';
 import { REPO_URL } from '../data/artifacts';
 
-export function Footer() {
+interface FooterProps {
+  onReplayIntro: () => void;
+}
+
+export function Footer({ onReplayIntro }: FooterProps) {
   return (
     <footer className="site-footer">
       <div className="container footer-inner">
@@ -11,6 +16,14 @@ export function Footer() {
           </span>
         </div>
         <div className="footer-links">
+          <button
+            type="button"
+            className="footer-action-btn"
+            onClick={onReplayIntro}
+          >
+            <RotateCcw size={13} aria-hidden="true" />
+            <span>Replay Intro</span>
+          </button>
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
             GitHub Repo
           </a>

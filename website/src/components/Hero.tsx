@@ -38,7 +38,7 @@ const PREVIEW_STATES: Record<
 > = {
   mobile: {
     badge: 'Android App',
-    subtitle: 'Touch-friendly single-column queue',
+    subtitle: 'One-handed single-column queue',
     primaryCta: 'Send to Laptop',
     pairingHint: 'Common Wi-Fi or Camera QR',
     controlHint: 'Open • Remove • Prev / Next',
@@ -52,7 +52,7 @@ const PREVIEW_STATES: Record<
   },
   macos: {
     badge: 'macOS Avalonia',
-    subtitle: 'Finder drag-and-drop & sidebar navigation',
+    subtitle: 'Finder drag-and-drop & sidebar hierarchy',
     primaryCta: 'Send to Peer Mac',
     pairingHint: 'Common Wi-Fi or QR Link',
     controlHint: '⌘O Add • Reveal in Finder',
@@ -69,41 +69,89 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
   const [activePlatform, setActivePlatform] = useState<PreviewPlatform>('laptop');
   const [fileIdx, setFileIdx] = useState(0);
 
-  // Genuine FLIP sliding indicator for the selected platform tab
+  // FLIP 1: Sliding active tab pill indicator
   const pillRef = useRef<HTMLSpanElement | null>(null);
   const tabRefs = useRef<Record<PreviewPlatform, HTMLButtonElement | null>>({
     mobile: null,
     laptop: null,
     macos: null,
   });
-  const prevRectRef = useRef<DOMRect | null>(null);
+  const prevPillRectRef = useRef<DOMRect | null>(null);
+
+  // FLIP 2: Real layout geometry transition on inner workspace cards (stacked on Mobile vs 2-col on Desktop)
+  const queueBoxRef = useRef<HTMLDivElement | null>(null);
+  const actionBoxRef = useRef<HTMLDivElement | null>(null);
+  const prevCardsRectRef = useRef<{ queue?: DOMRect; action?: DOMRect }>({});
+
+  const handlePlatformSwitch = (next: PreviewPlatform) => {
+    if (next === activePlatform) return;
+    if (queueBoxRef.current && actionBoxRef.current) {
+      prevCardsRectRef.current = {
+        queue: queueBoxRef.current.getBoundingClientRect(),
+        action: actionBoxRef.current.getBoundingClientRect(),
+      };
+    }
+    setActivePlatform(next);
+  };
 
   useLayoutEffect(() => {
     const targetBtn = tabRefs.current[activePlatform];
     const pill = pillRef.current;
-    if (!targetBtn || !pill) return;
+    if (targetBtn && pill) {
+      pill.style.width = `${targetBtn.offsetWidth}px`;
+      pill.style.height = `${targetBtn.offsetHeight}px`;
+      pill.style.left = `${targetBtn.offsetLeft}px`;
+      pill.style.top = `${targetBtn.offsetTop}px`;
 
-    pill.style.width = `${targetBtn.offsetWidth}px`;
-    pill.style.height = `${targetBtn.offsetHeight}px`;
-    pill.style.left = `${targetBtn.offsetLeft}px`;
-    pill.style.top = `${targetBtn.offsetTop}px`;
+      const lastRect = pill.getBoundingClientRect();
+      const firstRect = prevPillRectRef.current;
+      prevPillRectRef.current = lastRect;
 
-    const lastRect = pill.getBoundingClientRect();
-    const firstRect = prevRectRef.current;
-    prevRectRef.current = lastRect;
+      if (firstRect && !reducedMotion) {
+        const dx = firstRect.left - lastRect.left;
+        const sx = firstRect.width / Math.max(1, lastRect.width);
+        if (Math.abs(dx) >= 1 || Math.abs(sx - 1) >= 0.01) {
+          pill.animate(
+            [
+              { transform: `translateX(${dx}px) scaleX(${sx})` },
+              { transform: 'translateX(0) scaleX(1)' },
+            ],
+            { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+        }
+      }
+    }
 
-    if (!firstRect || reducedMotion) return;
-    const dx = firstRect.left - lastRect.left;
-    const sx = firstRect.width / Math.max(1, lastRect.width);
-    if (Math.abs(dx) < 1 && Math.abs(sx - 1) < 0.01) return;
-
-    pill.animate(
-      [
-        { transform: `translateX(${dx}px) scaleX(${sx})` },
-        { transform: 'translateX(0) scaleX(1)' },
-      ],
-      { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-    );
+    // Play FLIP on workspace queue & action blocks when switching between 1-col Mobile and 2-col Desktop
+    if (!reducedMotion) {
+      const pairs: [HTMLDivElement | null, DOMRect | undefined][] = [
+        [queueBoxRef.current, prevCardsRectRef.current.queue],
+        [actionBoxRef.current, prevCardsRectRef.current.action],
+      ];
+      pairs.forEach(([el, first]) => {
+        if (!el || !first) return;
+        const last = el.getBoundingClientRect();
+        const dx = first.left - last.left;
+        const dy = first.top - last.top;
+        const sx = first.width / Math.max(1, last.width);
+        const sy = first.height / Math.max(1, last.height);
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
+        el.animate(
+          [
+            {
+              transformOrigin: 'top left',
+              transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+            },
+            {
+              transformOrigin: 'top left',
+              transform: 'translate(0px, 0px) scale(1, 1)',
+            },
+          ],
+          { duration: 290, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      });
+    }
+    prevCardsRectRef.current = {};
   }, [activePlatform, reducedMotion]);
 
   const androidArtifact = ARTIFACTS.find((a) => a.id === 'android')!;
@@ -113,9 +161,10 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
 
   return (
     <section id="overview" className="hero section">
+      <div className="hero-dot-matrix" aria-hidden="true" />
       <div className="container hero-grid">
         <div className="hero-copy">
-          <div className="eyebrow-pill">
+          <div className="eyebrow-pill shimmer-pill">
             <span className="status-dot" aria-hidden="true" />
             <span>Local Wi-Fi • Peer-to-Peer • No Cloud</span>
           </div>
@@ -134,7 +183,7 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
               href={androidArtifact.primaryHref}
               download={androidArtifact.primaryDownloadName}
               aria-disabled={availability.android === 'unavailable'}
-              className={`btn btn-primary ${
+              className={`btn btn-primary btn-sheen ${
                 availability.android === 'unavailable' ? 'is-unavailable' : ''
               }`}
             >
@@ -151,7 +200,7 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
               href={windowsArtifact.primaryHref}
               download={windowsArtifact.primaryDownloadName}
               aria-disabled={availability.windows === 'unavailable'}
-              className={`btn btn-secondary ${
+              className={`btn btn-secondary btn-sheen ${
                 availability.windows === 'unavailable' ? 'is-unavailable' : ''
               }`}
             >
@@ -166,13 +215,13 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
           </div>
 
           <p className="hero-note">
-            Links point directly to repository build artifacts. Requires peers on the same LAN (
+            Links point directly to repository build outputs. Requires peers on the same LAN (
             <code className="inline-code">UDP 52820</code> /{' '}
             <code className="inline-code">TCP 52821</code>).
           </p>
         </div>
 
-        {/* Illustrative Interactive Product Mockup */}
+        {/* Illustrative FLIP Product Preview */}
         <div className="hero-visual">
           <div className="visual-frame">
             <div className="preview-toolbar" role="tablist" aria-label="Workspace preview by platform">
@@ -195,7 +244,7 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
                     role="tab"
                     aria-selected={selected}
                     className={`preview-tab ${selected ? 'is-active' : ''}`}
-                    onClick={() => setActivePlatform(tab.id)}
+                    onClick={() => handlePlatformSwitch(tab.id)}
                   >
                     <Icon size={14} aria-hidden="true" />
                     <span>{tab.label}</span>
@@ -218,50 +267,54 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
                 </span>
               </div>
 
-              <div className="mock-file-card">
-                <div className="mock-file-badge">{file.ext}</div>
-                <div className="mock-file-meta">
-                  <div className="mock-file-name">
-                    <FileText size={14} aria-hidden="true" />
-                    <span>{file.name}</span>
+              <div className={`mock-layout layout-${activePlatform}`}>
+                <div ref={queueBoxRef} className="mock-file-card">
+                  <div className="mock-file-badge">{file.ext}</div>
+                  <div className="mock-file-meta">
+                    <div className="mock-file-name">
+                      <FileText size={14} aria-hidden="true" />
+                      <span>{file.name}</span>
+                    </div>
+                    <div className="mock-file-size">
+                      {file.size} • File {fileIdx + 1} of {SAMPLE_FILES.length}
+                    </div>
                   </div>
-                  <div className="mock-file-size">
-                    {file.size} • File {fileIdx + 1} of {SAMPLE_FILES.length}
+                  <div className="mock-pager">
+                    <button
+                      type="button"
+                      className="mock-pager-btn"
+                      aria-label="Previous sample file"
+                      onClick={() =>
+                        setFileIdx((i) => (i - 1 + SAMPLE_FILES.length) % SAMPLE_FILES.length)
+                      }
+                    >
+                      <ChevronLeft size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="mock-pager-btn"
+                      aria-label="Next sample file"
+                      onClick={() => setFileIdx((i) => (i + 1) % SAMPLE_FILES.length)}
+                    >
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
-                <div className="mock-pager">
-                  <button
-                    type="button"
-                    className="mock-pager-btn"
-                    aria-label="Previous sample file"
-                    onClick={() =>
-                      setFileIdx((i) => (i - 1 + SAMPLE_FILES.length) % SAMPLE_FILES.length)
-                    }
-                  >
-                    <ChevronLeft size={14} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="mock-pager-btn"
-                    aria-label="Next sample file"
-                    onClick={() => setFileIdx((i) => (i + 1) % SAMPLE_FILES.length)}
-                  >
-                    <ChevronRight size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
 
-              <div className="mock-pair-row">
-                <span className="mock-pair-chip">
-                  <Wifi size={12} aria-hidden="true" /> Common Wi-Fi
-                </span>
-                <span className="mock-pair-chip">
-                  <QrCode size={12} aria-hidden="true" /> QR Code
-                </span>
-                <span className="mock-send-cta">
-                  <span>{state.primaryCta}</span>
-                  <ArrowRight size={12} aria-hidden="true" />
-                </span>
+                <div ref={actionBoxRef} className="mock-pair-row">
+                  <div className="mock-chips">
+                    <span className="mock-pair-chip">
+                      <Wifi size={12} aria-hidden="true" /> Common Wi-Fi
+                    </span>
+                    <span className="mock-pair-chip">
+                      <QrCode size={12} aria-hidden="true" /> QR Code
+                    </span>
+                  </div>
+                  <span className="mock-send-cta">
+                    <span>{state.primaryCta}</span>
+                    <ArrowRight size={12} aria-hidden="true" />
+                  </span>
+                </div>
               </div>
             </div>
 

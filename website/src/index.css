@@ -31,7 +31,7 @@ body {
   margin: 0;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: var(--bg);
-  background-image: radial-gradient(ellipse 80% 42% at 50% -8%, rgba(138, 180, 248, 0.08), transparent);
+  background-image: radial-gradient(ellipse 80% 42% at 50% -8%, rgba(138, 180, 248, 0.09), transparent);
   color: var(--fg);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -76,39 +76,39 @@ img {
   outline-offset: 3px;
 }
 
-/* Bespoke Pixel-Tile Reveal Preloader */
+/* Staggered Pixel-Grid Transition Preloader */
 .preloader {
   position: fixed;
   inset: 0;
-  z-index: 150;
+  z-index: 160;
   display: grid;
   place-items: center;
-  background: rgba(17, 19, 23, 0.96);
-  transition: opacity 0.24s ease;
+  background: rgba(17, 19, 23, 0.45);
+  transition: opacity 0.25s ease;
 }
 
 .preloader.is-exiting {
-  opacity: 0;
   pointer-events: none;
 }
 
-.preloader-grid {
+.preloader-pixel-grid {
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: repeat(4, 1fr);
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(5, 1fr);
 }
 
 .preloader-tile {
-  background: #171a21;
-  border: 1px solid rgba(228, 231, 236, 0.03);
-  transition: opacity 0.22s ease, transform 0.22s ease;
+  background: #14171d;
+  border: 1px solid rgba(228, 231, 236, 0.025);
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .preloader.is-exiting .preloader-tile {
   opacity: 0;
-  transform: scale(0.96);
+  transform: scale(0.92);
 }
 
 .preloader-emblem {
@@ -121,11 +121,33 @@ img {
   border-radius: 12px;
   background: var(--elevated);
   border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.preloader.is-exiting .preloader-emblem {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+}
+
+.preloader-wordmark {
+  display: flex;
+  flex-direction: column;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.88rem;
-  font-weight: 700;
+  line-height: 1.15;
+}
+
+.preloader-wordmark span {
+  font-size: 0.9rem;
+  font-weight: 800;
   letter-spacing: 0.14em;
   color: var(--fg);
+}
+
+.preloader-wordmark small {
+  font-size: 0.68rem;
+  color: var(--accent);
+  letter-spacing: 0.1em;
 }
 
 /* Header */
@@ -229,8 +251,10 @@ img {
   border-bottom: 1px solid var(--border);
 }
 
-/* Buttons */
+/* Buttons with restrained Kokonut-style diagonal sheen */
 .btn {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -252,6 +276,25 @@ img {
 
 .btn:active {
   transform: translateY(0);
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 48%,
+    transparent 76%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  transform: translateX(120%);
 }
 
 .btn-sm {
@@ -306,8 +349,33 @@ img {
   pointer-events: none;
 }
 
-/* Sections */
+/* Pointer Spotlight Surface (Unlumen / Kokonut tactile border glow) */
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.spotlight-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    360px circle at var(--mx, 50%) var(--my, 0%),
+    rgba(138, 180, 248, 0.12),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+}
+
+.spotlight-card:hover::before {
+  opacity: 1;
+}
+
+/* Sections & Hero Dot Matrix */
 .section {
+  position: relative;
   padding: 60px 0;
 }
 
@@ -321,24 +389,54 @@ img {
   padding-top: 48px;
 }
 
+.hero-dot-matrix {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 420px;
+  background-image: radial-gradient(rgba(138, 180, 248, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 75% 75% at 62% 35%, black 15%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 75% at 62% 35%, black 15%, transparent 75%);
+  pointer-events: none;
+}
+
 .hero-grid {
+  position: relative;
+  z-index: 1;
   display: grid;
   gap: 34px;
   align-items: center;
 }
 
 .eyebrow-pill {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
   border-radius: 999px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--fg-secondary);
   margin-bottom: 18px;
+}
+
+.shimmer-pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(138, 180, 248, 0.14), transparent);
+  transform: translateX(-100%);
+  animation: subtle-shimmer 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes subtle-shimmer {
+  0%, 60% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 .status-dot {
@@ -390,7 +488,7 @@ img {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-card);
   padding: 16px;
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 22px 46px rgba(0, 0, 0, 0.42);
 }
 
 .preview-toolbar {
@@ -409,7 +507,7 @@ img {
   position: absolute;
   border-radius: 7px;
   background: var(--elevated);
-  border: 1px solid rgba(138, 180, 248, 0.48);
+  border: 1px solid rgba(138, 180, 248, 0.5);
   z-index: 0;
   pointer-events: none;
 }
@@ -475,6 +573,25 @@ img {
   border: 1px solid rgba(148, 191, 167, 0.36);
 }
 
+/* Responsive FLIP Mockup Layout switching between 1-col Mobile and 2-col Laptop/macOS */
+.mock-layout {
+  display: grid;
+  gap: 10px;
+}
+
+.mock-layout.layout-laptop,
+.mock-layout.layout-macos {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 520px) {
+  .mock-layout.layout-laptop,
+  .mock-layout.layout-macos {
+    grid-template-columns: 1.25fr 1fr;
+    align-items: stretch;
+  }
+}
+
 .mock-file-card {
   display: flex;
   align-items: center;
@@ -483,7 +600,6 @@ img {
   border-radius: 9px;
   background: var(--elevated);
   border: 1px solid var(--border);
-  margin-bottom: 10px;
 }
 
 .mock-file-badge {
@@ -506,7 +622,7 @@ img {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.87rem;
+  font-size: 0.86rem;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -514,7 +630,7 @@ img {
 }
 
 .mock-file-size {
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   color: var(--fg-secondary);
 }
 
@@ -538,30 +654,40 @@ img {
 
 .mock-pair-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+}
+
+.mock-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .mock-pair-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
-  border-radius: 7px;
+  padding: 4px 8px;
+  border-radius: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--fg-secondary);
 }
 
 .mock-send-cta {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 6px 12px;
+  padding: 7px 12px;
   border-radius: 7px;
   background: var(--fg);
   color: #111317;
@@ -907,6 +1033,7 @@ img {
 .footer-links {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 18px;
 }
 
@@ -917,6 +1044,25 @@ img {
 
 .footer-links a:hover {
   color: var(--fg);
+}
+
+.footer-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  color: var(--fg-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.footer-action-btn:hover {
+  color: var(--fg);
+  border-color: var(--accent);
 }
 
 @media (min-width: 720px) {
@@ -952,6 +1098,10 @@ img {
 
   .preloader,
   .preloader-tile,
+  .preloader-emblem,
+  .shimmer-pill::after,
+  .btn-sheen::after,
+  .spotlight-card::before,
   .btn,
   .feature-card,
   .download-card {

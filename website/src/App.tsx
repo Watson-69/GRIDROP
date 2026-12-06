@@ -8,6 +8,7 @@ import { Downloads } from './components/Downloads';
 import { Footer } from './components/Footer';
 
 export function App() {
+  const [replayKey, setReplayKey] = useState(0);
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -60,7 +61,7 @@ export function App() {
 
   return (
     <>
-      <Preloader reducedMotion={reducedMotion} />
+      <Preloader reducedMotion={reducedMotion} replayKey={replayKey} />
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
@@ -70,7 +71,7 @@ export function App() {
         <Features />
         <Downloads availability={availability} />
       </main>
-      <Footer />
+      <Footer onReplayIntro={() => setReplayKey((k) => k + 1)} />
     </>
   );
 }
