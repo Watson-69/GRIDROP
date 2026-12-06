@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { ArrowLeft, Check, Copy, Shield, Wrench, BookOpen, ExternalLink } from 'lucide-react';
 import { REPO_URL } from '../data/artifacts';
+import { useCopyFeedback } from '../hooks/useCopyFeedback';
 import { SpotlightCard } from './SpotlightCard';
 
 export type AppRoute = 'home' | 'firewall' | 'troubleshooting' | 'readme';
@@ -19,18 +19,10 @@ New-NetFirewallRule -DisplayName "GripDrop Transfer (TCP)" \`
     -Direction Inbound -Protocol TCP -LocalPort 52821 -Action Allow`;
 
 export function DocPages({ route, onNavigate }: DocPageProps) {
-  const [copiedPs, setCopiedPs] = useState(false);
+  const { copiedKey, copy } = useCopyFeedback();
+  const copiedPs = copiedKey === 'firewall-ps';
 
-  const handleCopyPs = async () => {
-    if (!navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(POWERSHELL_SNIPPET);
-      setCopiedPs(true);
-      window.setTimeout(() => setCopiedPs(false), 1800);
-    } catch {
-      // Clipboard blocked
-    }
-  };
+  const handleCopyPs = () => copy('firewall-ps', POWERSHELL_SNIPPET);
 
   return (
     <section className="section doc-section">

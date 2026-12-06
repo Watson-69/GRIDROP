@@ -28,7 +28,19 @@ export interface FeatureItem {
 }
 
 export const REPO_URL = 'https://github.com/Watson-69/GRIDROP';
-export const RELEASES_URL = 'https://github.com/Watson-69/GRIDROP/releases';
+export const RELEASES_URL =
+  import.meta.env.VITE_RELEASES_URL?.trim() || `${REPO_URL}/releases`;
+
+export function isExternalHref(href: string): boolean {
+  return /^https?:\/\//i.test(href);
+}
+
+const androidPrimaryHref =
+  import.meta.env.VITE_ANDROID_APK_URL?.trim() || '../ANDROIDBUILD/gripdrop-release.apk';
+const androidSecondaryHref =
+  import.meta.env.VITE_ANDROID_DEBUG_APK_URL?.trim() || '../ANDROIDBUILD/gripdrop-debug.apk';
+const windowsPrimaryHref =
+  import.meta.env.VITE_WINDOWS_EXE_URL?.trim() || '../GRIDROPwindows/GripDrop.exe';
 
 export const ARTIFACTS: ArtifactInfo[] = [
   {
@@ -38,16 +50,16 @@ export const ARTIFACTS: ArtifactInfo[] = [
     title: 'Download for Android',
     version: '1.0.0 (versionCode 1)',
     requirements: 'Android 8.0 or later (minSdk 26)',
-    primaryHref: '../ANDROIDBUILD/gripdrop-release.apk',
+    primaryHref: androidPrimaryHref,
     primaryDownloadName: 'GripDrop-1.0.0-android.apk',
     primaryLabel: 'Download for Android',
     sizeBytesLabel: '65,022,402 bytes (62.0 MB)',
     sizeShort: '62.0 MB',
     sha256: 'A0EAFCD94CB1DFEB803196760873C07F1EEBC9624E343978FC5DE7939A1B2A78',
-    secondaryHref: '../ANDROIDBUILD/gripdrop-debug.apk',
+    secondaryHref: androidSecondaryHref,
     secondaryDownloadName: 'GripDrop-1.0.0-android-debug.apk',
     secondaryLabel: 'Debug APK build (72.3 MB)',
-    secondaryExternal: false,
+    secondaryExternal: isExternalHref(androidSecondaryHref),
     installSummary:
       'Signed with the repository development keystore (signingConfigs.debug) for direct sideloading.',
     installSteps: [
@@ -63,7 +75,7 @@ export const ARTIFACTS: ArtifactInfo[] = [
     title: 'Download for Windows',
     version: '1.0.0 (.NET 8 Self-Contained)',
     requirements: 'Windows 10 / 11 (64-bit)',
-    primaryHref: '../GRIDROPwindows/GripDrop.exe',
+    primaryHref: windowsPrimaryHref,
     primaryDownloadName: 'GripDrop-1.0.0-win-x64.exe',
     primaryLabel: 'Download for Windows',
     sizeBytesLabel: '72,833,949 bytes (69.5 MB)',

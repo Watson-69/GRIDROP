@@ -11,7 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { ARTIFACTS } from '../data/artifacts';
+import { ARTIFACTS, RELEASES_URL, isExternalHref } from '../data/artifacts';
 
 type PreviewPlatform = 'mobile' | 'laptop' | 'macos';
 
@@ -179,39 +179,40 @@ export function Hero({ availability, reducedMotion }: HeroProps) {
           </p>
 
           <div className="hero-cta-row">
-            <a
-              href={androidArtifact.primaryHref}
-              download={androidArtifact.primaryDownloadName}
-              aria-disabled={availability.android === 'unavailable'}
-              className={`btn btn-primary btn-sheen ${
-                availability.android === 'unavailable' ? 'is-unavailable' : ''
-              }`}
-            >
-              <Smartphone size={17} aria-hidden="true" />
-              <span>
-                {availability.android === 'unavailable'
-                  ? 'Android APK Unavailable Here'
-                  : 'Download for Android'}
-              </span>
-              <span className="btn-meta">{androidArtifact.sizeShort}</span>
-            </a>
-
-            <a
-              href={windowsArtifact.primaryHref}
-              download={windowsArtifact.primaryDownloadName}
-              aria-disabled={availability.windows === 'unavailable'}
-              className={`btn btn-secondary btn-sheen ${
-                availability.windows === 'unavailable' ? 'is-unavailable' : ''
-              }`}
-            >
-              <Monitor size={17} aria-hidden="true" />
-              <span>
-                {availability.windows === 'unavailable'
-                  ? 'Windows EXE Unavailable Here'
-                  : 'Download for Windows'}
-              </span>
-              <span className="btn-meta">{windowsArtifact.sizeShort}</span>
-            </a>
+            {[
+              {
+                artifact: androidArtifact,
+                Icon: Smartphone,
+                variant: 'btn-primary',
+                unavailableLabel: 'Android APK (Releases ↗)',
+              },
+              {
+                artifact: windowsArtifact,
+                Icon: Monitor,
+                variant: 'btn-secondary',
+                unavailableLabel: 'Windows EXE (Releases ↗)',
+              },
+            ].map(({ artifact, Icon, variant, unavailableLabel }) => {
+              const isUnavailable = availability[artifact.id] === 'unavailable';
+              const href = isUnavailable ? RELEASES_URL : artifact.primaryHref;
+              const external = isUnavailable || isExternalHref(href);
+              return (
+                <a
+                  key={artifact.id}
+                  href={href}
+                  download={external ? undefined : artifact.primaryDownloadName}
+                  target={external ? '_blank' : undefined}
+                  rel={external ? 'noopener noreferrer' : undefined}
+                  className={`btn ${variant} btn-sheen`}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                  <span>{isUnavailable ? unavailableLabel : artifact.primaryLabel}</span>
+                  <span className="btn-meta">
+                    {isUnavailable ? 'GitHub' : artifact.sizeShort}
+                  </span>
+                </a>
+              );
+            })}
           </div>
 
           <p className="hero-note">

@@ -8,6 +8,51 @@ interface HeaderProps {
   onNavigate: (route: AppRoute, anchor?: string) => void;
 }
 
+interface NavItem {
+  label: string;
+  mobileLabel?: string;
+  href: string;
+  route?: AppRoute;
+  anchor?: string;
+  external?: boolean;
+  isActive?: (currentRoute: AppRoute) => boolean;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    label: 'Overview',
+    href: '#/#overview',
+    route: 'home',
+    anchor: 'overview',
+    isActive: (r) => r === 'home',
+  },
+  {
+    label: 'Features',
+    href: '#/#features',
+    route: 'home',
+    anchor: 'features',
+  },
+  {
+    label: 'Downloads',
+    href: '#/#downloads',
+    route: 'home',
+    anchor: 'downloads',
+  },
+  {
+    label: 'Docs',
+    mobileLabel: 'Firewall Guide',
+    href: '#/firewall',
+    route: 'firewall',
+    isActive: (r) => r === 'firewall' || r === 'troubleshooting' || r === 'readme',
+  },
+  {
+    label: 'Source',
+    mobileLabel: 'GitHub Repository ↗',
+    href: REPO_URL,
+    external: true,
+  },
+];
+
 export function Header({ route, onNavigate }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -42,54 +87,31 @@ export function Header({ route, onNavigate }: HeaderProps) {
         </a>
 
         <nav className="nav-desktop" aria-label="Primary navigation">
-          <a
-            href="#/#overview"
-            className={`nav-link ${route === 'home' ? 'is-current' : ''}`}
-            onClick={(e) => {
-              e.preventDefault();
-              go('home', 'overview');
-            }}
-          >
-            Overview
-          </a>
-          <a
-            href="#/#features"
-            className="nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              go('home', 'features');
-            }}
-          >
-            Features
-          </a>
-          <a
-            href="#/#downloads"
-            className="nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              go('home', 'downloads');
-            }}
-          >
-            Downloads
-          </a>
-          <a
-            href="#/firewall"
-            className={`nav-link ${route === 'firewall' || route === 'troubleshooting' || route === 'readme' ? 'is-current' : ''}`}
-            onClick={(e) => {
-              e.preventDefault();
-              go('firewall');
-            }}
-          >
-            Docs
-          </a>
-          <a
-            href={REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="nav-link"
-          >
-            Source
-          </a>
+          {NAV_ITEMS.map((item) =>
+            item.external ? (
+              <a
+                key={item.label}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nav-link"
+              >
+                {item.label}
+              </a>
+            ) : (
+              <a
+                key={item.label}
+                href={item.href}
+                className={`nav-link ${item.isActive?.(route) ? 'is-current' : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (item.route) go(item.route, item.anchor);
+                }}
+              >
+                {item.label}
+              </a>
+            )
+          )}
         </nav>
 
         <div className="header-actions">
@@ -119,46 +141,32 @@ export function Header({ route, onNavigate }: HeaderProps) {
 
       {mobileOpen && (
         <nav id="mobile-nav" className="mobile-nav" aria-label="Mobile navigation">
-          <a
-            href="#/#overview"
-            className="mobile-nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              go('home', 'overview');
-            }}
-          >
-            Overview
-          </a>
-          <a
-            href="#/#features"
-            className="mobile-nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              go('home', 'features');
-            }}
-          >
-            Features
-          </a>
-          <a
-            href="#/#downloads"
-            className="mobile-nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              go('home', 'downloads');
-            }}
-          >
-            Downloads
-          </a>
-          <a
-            href="#/firewall"
-            className="mobile-nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              go('firewall');
-            }}
-          >
-            Firewall Guide
-          </a>
+          {NAV_ITEMS.map((item) =>
+            item.external ? (
+              <a
+                key={item.label}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mobile-nav-link"
+                onClick={() => setMobileOpen(false)}
+              >
+                {item.mobileLabel ?? item.label}
+              </a>
+            ) : (
+              <a
+                key={item.label}
+                href={item.href}
+                className="mobile-nav-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (item.route) go(item.route, item.anchor);
+                }}
+              >
+                {item.mobileLabel ?? item.label}
+              </a>
+            )
+          )}
           <a
             href="#/troubleshooting"
             className="mobile-nav-link"
@@ -168,15 +176,6 @@ export function Header({ route, onNavigate }: HeaderProps) {
             }}
           >
             Troubleshooting
-          </a>
-          <a
-            href={REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mobile-nav-link"
-            onClick={() => setMobileOpen(false)}
-          >
-            GitHub Repository ↗
           </a>
         </nav>
       )}

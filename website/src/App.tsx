@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ARTIFACTS } from './data/artifacts';
+import { ARTIFACTS, isExternalHref } from './data/artifacts';
 import { Preloader } from './components/Preloader';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -84,6 +84,16 @@ export function App() {
 
     let cancelled = false;
     ARTIFACTS.forEach(async (artifact) => {
+      if (isExternalHref(artifact.primaryHref)) {
+        if (!cancelled) {
+          setAvailability((prev) => ({
+            ...prev,
+            [artifact.id]: 'available',
+          }));
+        }
+        return;
+      }
+
       try {
         const res = await fetch(artifact.primaryHref, { method: 'HEAD' });
         if (!cancelled) {

@@ -9,7 +9,8 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { ARTIFACTS, REPO_URL } from '../data/artifacts';
+import { ARTIFACTS, RELEASES_URL, isExternalHref } from '../data/artifacts';
+import { useCopyFeedback } from '../hooks/useCopyFeedback';
 import { SpotlightCard } from './SpotlightCard';
 
 interface DownloadsProps {
@@ -17,19 +18,8 @@ interface DownloadsProps {
 }
 
 export function Downloads({ availability }: DownloadsProps) {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { copiedKey: copiedId, copy: handleCopy } = useCopyFeedback();
   const [expandedGuides, setExpandedGuides] = useState<Record<string, boolean>>({});
-
-  const handleCopy = async (id: string, hash: string) => {
-    if (!navigator.clipboard) return;
-    try {
-      await navigator.clipboard.writeText(hash);
-      setCopiedId(id);
-      window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
-    } catch {
-      // Clipboard blocked; text remains selectable
-    }
-  };
 
   const toggleGuide = (id: string) => {
     setExpandedGuides((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -114,13 +104,21 @@ export function Downloads({ availability }: DownloadsProps) {
 
                 <div className="download-actions">
                   {isUnavailable ? (
-                    <span className="btn btn-primary btn-full is-unavailable" aria-disabled="true">
-                      Unavailable on this static host
-                    </span>
+                    <a
+                      href={RELEASES_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-primary btn-full"
+                    >
+                      <ExternalLink size={15} aria-hidden="true" />
+                      <span>Download on GitHub Releases</span>
+                    </a>
                   ) : (
                     <a
                       href={artifact.primaryHref}
-                      download={artifact.primaryDownloadName}
+                      download={isExternalHref(artifact.primaryHref) ? undefined : artifact.primaryDownloadName}
+                      target={isExternalHref(artifact.primaryHref) ? '_blank' : undefined}
+                      rel={isExternalHref(artifact.primaryHref) ? 'noopener noreferrer' : undefined}
                       className="btn btn-primary btn-full btn-sheen"
                     >
                       <Download size={16} aria-hidden="true" />
@@ -130,7 +128,7 @@ export function Downloads({ availability }: DownloadsProps) {
                     </a>
                   )}
 
-                  {artifact.secondaryHref && (
+                  {artifact.secondaryHref && !(isUnavailable && !artifact.secondaryExternal) && (
                     <a
                       href={artifact.secondaryHref}
                       download={artifact.secondaryExternal ? undefined : artifact.secondaryDownloadName}
@@ -149,8 +147,8 @@ export function Downloads({ availability }: DownloadsProps) {
                 </div>
 
                 <p className="install-summary">
-                  {isUnavailable && artifact.id === 'windows'
-                    ? 'The Windows EXE lives in local GRIDROPwindows/ (gitignored) or GitHub Releases.'
+                  {isUnavailable
+                    ? 'Binary artifact is not hosted at this static path. Use GitHub Releases or configure VITE_* release URLs for your deployment.'
                     : artifact.installSummary}
                 </p>
 
@@ -184,10 +182,10 @@ export function Downloads({ availability }: DownloadsProps) {
         <div className="secondary-note">
           <p>
             <strong>Repository &amp; macOS bundle:</strong> Source code, tests, and the Apple Silicon{' '}
-            <code className="inline-code">GripDrop.app</code> target live at{' '}
-            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
-              github.com/Watson-69/GRIDROP
-            </a>. When previewing this page locally, serve the repository root (<code className="inline-code">python -m http.server 8080</code>) and open <code className="inline-code">/docs/</code>.
+            <code className="inline-code">GripDrop.app</code> build live at{' '}
+            <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
+              github.com/Watson-69/GRIDROP/releases
+            </a>. When previewing locally, serve the repository root (<code className="inline-code">python -m http.server 8080</code>) and open <code className="inline-code">/docs/</code>.
           </p>
         </div>
       </div>
