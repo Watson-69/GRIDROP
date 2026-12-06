@@ -27,3 +27,4 @@ local.properties
 Thumbs.db
 *.tmp
 MACBUILD/*.dmg
+MACBUILD/*.app/
