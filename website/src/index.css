@@ -1065,6 +1065,134 @@ img {
   border-color: var(--accent);
 }
 
+/* Routed Documentation Pages (#/firewall, #/troubleshooting, #/readme) */
+.nav-link.is-current {
+  color: var(--fg);
+}
+
+.doc-section {
+  padding-top: 38px;
+  min-height: 70vh;
+}
+
+.doc-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.doc-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.doc-tab {
+  padding: 7px 12px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--fg-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.doc-tab.is-active {
+  background: var(--elevated);
+  color: var(--fg);
+  border: 1px solid rgba(138, 180, 248, 0.45);
+}
+
+.doc-content {
+  display: grid;
+  gap: 20px;
+}
+
+.doc-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 720px) {
+  .doc-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.doc-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+}
+
+.doc-card-title {
+  margin: 0 0 12px;
+  font-size: 1.08rem;
+}
+
+.doc-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  color: var(--fg-secondary);
+  font-size: 0.91rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.doc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.doc-table th,
+.doc-table td {
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.doc-table th {
+  color: var(--fg-tertiary);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.doc-code-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.doc-pre {
+  margin: 0;
+  padding: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  color: var(--fg);
+}
+
 @media (min-width: 720px) {
   .nav-desktop {
     display: flex;

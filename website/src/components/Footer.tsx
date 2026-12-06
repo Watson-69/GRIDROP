@@ -1,11 +1,13 @@
 import { RotateCcw } from 'lucide-react';
 import { REPO_URL } from '../data/artifacts';
+import type { AppRoute } from './DocPages';
 
 interface FooterProps {
   onReplayIntro: () => void;
+  onNavigate: (route: AppRoute, anchor?: string) => void;
 }
 
-export function Footer({ onReplayIntro }: FooterProps) {
+export function Footer({ onReplayIntro, onNavigate }: FooterProps) {
   return (
     <footer className="site-footer">
       <div className="container footer-inner">
@@ -27,9 +29,33 @@ export function Footer({ onReplayIntro }: FooterProps) {
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
             GitHub Repo
           </a>
-          <a href="./firewall.md">Firewall Guide</a>
-          <a href="./failure-modes.md">Troubleshooting</a>
-          <a href="../README.md">README</a>
+          <a
+            href="#/firewall"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('firewall');
+            }}
+          >
+            Firewall Guide
+          </a>
+          <a
+            href="#/troubleshooting"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('troubleshooting');
+            }}
+          >
+            Troubleshooting
+          </a>
+          <a
+            href="#/readme"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('readme');
+            }}
+          >
+            README
+          </a>
         </div>
       </div>
     </footer>

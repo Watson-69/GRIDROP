@@ -1,14 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ARTIFACTS } from './data/artifacts';
 import { Preloader } from './components/Preloader';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { Features } from './components/Features';
 import { Downloads } from './components/Downloads';
+import { DocPages, type AppRoute } from './components/DocPages';
 import { Footer } from './components/Footer';
+
+function parseHashRoute(hash: string): { route: AppRoute; anchor?: string } {
+  const clean = hash.replace(/^#\/?/, '').toLowerCase();
+  if (clean === 'firewall') return { route: 'firewall' };
+  if (clean === 'troubleshooting') return { route: 'troubleshooting' };
+  if (clean === 'readme') return { route: 'readme' };
+  if (clean === 'overview' || clean === 'features' || clean === 'downloads') {
+    return { route: 'home', anchor: clean };
+  }
+  return { route: 'home' };
+}
 
 export function App() {
   const [replayKey, setReplayKey] = useState(0);
+  const [route, setRoute] = useState<AppRoute>(() =>
+    typeof window !== 'undefined' ? parseHashRoute(window.location.hash).route : 'home'
+  );
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -20,6 +35,39 @@ export function App() {
     android: 'checking',
     windows: 'checking',
   });
+
+  const navigate = useCallback((nextRoute: AppRoute, anchor?: string) => {
+    setRoute(nextRoute);
+    const targetHash =
+      nextRoute === 'home' ? (anchor ? `#${anchor}` : '#/') : `#/${nextRoute}`;
+    if (window.location.hash !== targetHash) {
+      window.history.pushState(null, '', targetHash);
+    }
+
+    window.requestAnimationFrame(() => {
+      if (nextRoute === 'home' && anchor) {
+        document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      setRoute(parsed.route);
+      if (parsed.route === 'home' && parsed.anchor) {
+        window.requestAnimationFrame(() => {
+          document.getElementById(parsed.anchor!)?.scrollIntoView();
+        });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -65,13 +113,19 @@ export function App() {
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
-      <Header />
+      <Header route={route} onNavigate={navigate} />
       <main id="main-content">
-        <Hero availability={availability} reducedMotion={reducedMotion} />
-        <Features />
-        <Downloads availability={availability} />
+        {route === 'home' ? (
+          <>
+            <Hero availability={availability} reducedMotion={reducedMotion} />
+            <Features />
+            <Downloads availability={availability} />
+          </>
+        ) : (
+          <DocPages route={route} onNavigate={navigate} />
+        )}
       </main>
-      <Footer onReplayIntro={() => setReplayKey((k) => k + 1)} />
+      <Footer onReplayIntro={() => setReplayKey((k) => k + 1)} onNavigate={navigate} />
     </>
   );
 }
