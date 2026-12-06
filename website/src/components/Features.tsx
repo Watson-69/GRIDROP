@@ -1,56 +1,54 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, Hand } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { FEATURES } from '../data/artifacts';
 
 export function Features() {
-  const [showGestures, setShowGestures] = useState(false);
+  const [gesturesExpanded, setGesturesExpanded] = useState(false);
 
   return (
     <section id="features" className="section section-alt">
       <div className="container">
         <div className="section-header">
-          <p className="section-kicker">VERIFIED ARCHITECTURE</p>
-          <h2 className="section-title">Built for fast, private local transfers</h2>
+          <p className="section-kicker">ARCHITECTURE</p>
+          <h2 className="section-title">Designed around your local network</h2>
           <p className="section-subtitle">
-            Every design choice keeps your files on your own network—with predictable controls across Android, Windows, and macOS.
+            Predictable file queues, honest connection states, and fast LAN streaming without cloud accounts.
           </p>
         </div>
 
         <div className="features-grid">
           {FEATURES.map((feature) => (
-            <article key={feature.code} className="feature-card">
-              <div className="feature-icon" aria-hidden="true">
-                {feature.code}
-              </div>
+            <article
+              key={feature.id}
+              className={`feature-card ${feature.accentHighlight ? 'is-featured' : ''}`}
+            >
+              <p className="feature-kicker">{feature.kicker}</p>
               <h3 className="feature-title">{feature.title}</h3>
               <p className="feature-desc">{feature.description}</p>
             </article>
           ))}
         </div>
 
-        <div className="gesture-drawer">
+        <div className="disclosure-card">
           <button
             type="button"
-            className="gesture-drawer-toggle"
-            aria-expanded={showGestures}
-            aria-controls="gesture-flow-panel"
-            onClick={() => setShowGestures((v) => !v)}
+            className="disclosure-trigger"
+            aria-expanded={gesturesExpanded}
+            aria-controls="gesture-workflow-panel"
+            onClick={() => setGesturesExpanded((v) => !v)}
           >
-            <span className="gesture-drawer-label">
-              <Hand size={16} aria-hidden="true" />
-              <span>Optional Hand Gesture Workflow (Open Palm → Fist → Release)</span>
-            </span>
-            {showGestures ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            <span>Optional Hand Gesture Workflow (MediaPipe On-Device)</span>
+            {gesturesExpanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
           </button>
 
-          {showGestures && (
-            <div id="gesture-flow-panel" className="gesture-drawer-body">
-              <p className="gesture-drawer-note">
-                Hand gestures are strictly optional and off by default. Camera frames stay in local RAM via MediaPipe HandLandmarker; standard buttons and drag-and-drop always remain active.
+          {gesturesExpanded && (
+            <div id="gesture-workflow-panel" className="disclosure-body">
+              <p className="disclosure-note">
+                Off by default in Settings / top bar. Camera landmarks are computed strictly in RAM to detect Open Palm → Fist → Carry → Release; standard buttons and drag-and-drop always work independently.
               </p>
               <img
                 src="./assets/gesture-handoff.svg"
-                alt="Optional 4-step hand gesture flow: open palm, close fist, carry to peer camera, and open palm to drop"
+                alt="Diagram of the optional 4-step hand gesture flow: open palm, closed fist, carry across devices, and open palm release"
                 width={960}
                 height={190}
                 className="visual-svg"

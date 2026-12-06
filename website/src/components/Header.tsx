@@ -1,13 +1,8 @@
 import { useState } from 'react';
-import { Menu, X, Download } from 'lucide-react';
-import { REPO_URL, THEME_PRESETS, type ThemeKey } from '../data/artifacts';
+import { Menu, X } from 'lucide-react';
+import { REPO_URL } from '../data/artifacts';
 
-interface HeaderProps {
-  activeTheme: ThemeKey;
-  onThemeChange: (key: ThemeKey) => void;
-}
-
-export function Header({ activeTheme, onThemeChange }: HeaderProps) {
+export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -16,9 +11,9 @@ export function Header({ activeTheme, onThemeChange }: HeaderProps) {
         <a href="#overview" className="brand" aria-label="GripDrop home">
           <img
             src="./assets/gripdrop-icon.svg"
-            alt="GripDrop logo"
-            width={32}
-            height={32}
+            alt="GripDrop mark"
+            width={30}
+            height={30}
             className="brand-logo"
           />
           <span className="brand-name">
@@ -37,32 +32,13 @@ export function Header({ activeTheme, onThemeChange }: HeaderProps) {
             rel="noopener noreferrer"
             className="nav-link"
           >
-            GitHub
+            Source
           </a>
         </nav>
 
         <div className="header-actions">
-          <div className="theme-dots" role="group" aria-label="Color theme">
-            {THEME_PRESETS.map((preset) => {
-              const selected = preset.key === activeTheme;
-              return (
-                <button
-                  key={preset.key}
-                  type="button"
-                  onClick={() => onThemeChange(preset.key)}
-                  aria-label={`${preset.label} theme`}
-                  aria-pressed={selected}
-                  title={`${preset.label} theme`}
-                  className={`theme-dot ${selected ? 'is-active' : ''}`}
-                  style={{ backgroundColor: preset.dotColor }}
-                />
-              );
-            })}
-          </div>
-
           <a href="#downloads" className="btn btn-primary btn-sm">
-            <Download size={15} aria-hidden="true" />
-            <span>Download</span>
+            Downloads
           </a>
 
           <button

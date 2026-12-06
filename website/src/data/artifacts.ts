@@ -1,21 +1,7 @@
-export type ThemeKey = 'graphite' | 'mist' | 'sandstone' | 'sage';
-
-export interface ThemePreset {
-  key: ThemeKey;
-  label: string;
-  dotColor: string;
-  bg: string;
-  surface: string;
-  elevated: string;
-  border: string;
-  accent: string;
-  sand: string;
-  success: string;
-}
-
 export interface ArtifactInfo {
   id: 'android' | 'windows';
   platformLabel: string;
+  fileTypeBadge: string;
   title: string;
   version: string;
   requirements: string;
@@ -29,132 +15,101 @@ export interface ArtifactInfo {
   secondaryDownloadName?: string;
   secondaryLabel?: string;
   secondaryExternal?: boolean;
-  installNote: string;
+  installSteps: string[];
+  installSummary: string;
 }
 
 export interface FeatureItem {
-  code: string;
+  id: string;
+  kicker: string;
   title: string;
   description: string;
+  accentHighlight?: boolean;
 }
 
 export const REPO_URL = 'https://github.com/Watson-69/GRIDROP';
 export const RELEASES_URL = 'https://github.com/Watson-69/GRIDROP/releases';
 
-export const THEME_PRESETS: ThemePreset[] = [
-  {
-    key: 'graphite',
-    label: 'Graphite',
-    dotColor: '#8AB4F8',
-    bg: '#14161B',
-    surface: '#1B1F27',
-    elevated: '#232834',
-    border: '#2E3545',
-    accent: '#8AB4F8',
-    sand: '#E0A96D',
-    success: '#94BFA7',
-  },
-  {
-    key: 'mist',
-    label: 'Mist',
-    dotColor: '#88C0D0',
-    bg: '#14191F',
-    surface: '#1A222B',
-    elevated: '#222C37',
-    border: '#303D4D',
-    accent: '#88C0D0',
-    sand: '#E0A96D',
-    success: '#94BFA7',
-  },
-  {
-    key: 'sandstone',
-    label: 'Sandstone',
-    dotColor: '#E0A96D',
-    bg: '#181512',
-    surface: '#211C18',
-    elevated: '#2B241F',
-    border: '#3C332C',
-    accent: '#E0A96D',
-    sand: '#E0A96D',
-    success: '#94BFA7',
-  },
-  {
-    key: 'sage',
-    label: 'Sage',
-    dotColor: '#94BFA7',
-    bg: '#131815',
-    surface: '#19211D',
-    elevated: '#212B26',
-    border: '#2E3C35',
-    accent: '#94BFA7',
-    sand: '#E0A96D',
-    success: '#94BFA7',
-  },
-];
-
 export const ARTIFACTS: ArtifactInfo[] = [
   {
     id: 'android',
-    platformLabel: 'Android • APK',
-    title: 'GripDrop for Android',
+    platformLabel: 'Android',
+    fileTypeBadge: 'APK',
+    title: 'Download for Android',
     version: '1.0.0 (versionCode 1)',
-    requirements: 'Android 8.0+ (minSdk 26)',
+    requirements: 'Android 8.0 or later (minSdk 26)',
     primaryHref: '../ANDROIDBUILD/gripdrop-release.apk',
     primaryDownloadName: 'GripDrop-1.0.0-android.apk',
-    primaryLabel: 'Download Android APK',
+    primaryLabel: 'Download for Android',
     sizeBytesLabel: '65,022,402 bytes (62.0 MB)',
     sizeShort: '62.0 MB',
     sha256: '466C181B8F6F6017A14E3A347304B77B1C9007FF75D1437156E2A8F117602C1F',
     secondaryHref: '../ANDROIDBUILD/gripdrop-debug.apk',
     secondaryDownloadName: 'GripDrop-1.0.0-android-debug.apk',
-    secondaryLabel: 'Download Debug APK (72.4 MB)',
+    secondaryLabel: 'Debug APK build (72.4 MB)',
     secondaryExternal: false,
-    installNote:
-      'Signed for sideloading outside Google Play (signingConfigs.debug in Gradle). Allow "Install unknown apps" in Android settings if prompted.',
+    installSummary:
+      'Signed with the repository development keystore (signingConfigs.debug) for direct sideloading.',
+    installSteps: [
+      'Open the downloaded .apk file on your Android 8.0+ phone.',
+      'Allow "Install unknown apps" for your browser or file manager if prompted.',
+      'Connect both devices to the same Wi-Fi network to discover peers.',
+    ],
   },
   {
     id: 'windows',
-    platformLabel: 'Windows • x64 EXE',
-    title: 'GripDrop for Windows',
+    platformLabel: 'Windows',
+    fileTypeBadge: 'EXE',
+    title: 'Download for Windows',
     version: '1.0.0 (.NET 8 Self-Contained)',
-    requirements: 'Windows 10 / 11 (64-bit), runs as standard user',
+    requirements: 'Windows 10 / 11 (64-bit)',
     primaryHref: '../GRIDROPwindows/GripDrop.exe',
     primaryDownloadName: 'GripDrop-1.0.0-win-x64.exe',
-    primaryLabel: 'Download Windows EXE',
+    primaryLabel: 'Download for Windows',
     sizeBytesLabel: '72,833,804 bytes (69.5 MB)',
     sizeShort: '69.5 MB',
     sha256: '5B089C341743E35F59600F1FB11BC086789FB4C2D84C7E08918D0C484477F7A6',
     secondaryHref: RELEASES_URL,
-    secondaryLabel: 'View GitHub Releases',
+    secondaryLabel: 'GitHub Releases ↗',
     secondaryExternal: true,
-    installNote:
-      'Standalone executable (asInvoker, no admin rights required). Allow Private networks in Windows Defender Firewall (UDP 52820 / TCP 52821). Unsigned local builds may trigger a Windows SmartScreen prompt.',
+    installSummary:
+      'Standalone executable running with standard user permissions (asInvoker); no administrator rights required.',
+    installSteps: [
+      'Run GripDrop.exe directly—no separate .NET runtime installer is needed.',
+      'When Windows Defender Firewall prompts, allow Private networks (UDP 52820 & TCP 52821).',
+      'Unsigned local executables may display a Windows SmartScreen confirmation before first run.',
+    ],
   },
 ];
 
 export const FEATURES: FeatureItem[] = [
   {
-    code: 'LAN',
-    title: '100% Peer-to-Peer Over Wi-Fi',
+    id: 'lan',
+    kicker: '01 / DIRECT LAN',
+    title: 'Direct Wi-Fi transfers with zero cloud',
     description:
-      'Devices discover nearby peers on UDP 52820 and transfer directly on TCP 52821. Zero cloud servers, zero relays, and no sign-in accounts.',
+      'Peers find each other on UDP 52820 and stream data directly over TCP 52821. Files move straight between devices on your network—never through external servers.',
+    accentHighlight: true,
   },
   {
-    code: 'PAIR',
-    title: 'Common Wi-Fi & QR Code Pairing',
+    id: 'pairing',
+    kicker: '02 / PAIRING',
+    title: 'Common Wi-Fi or instant QR Code',
     description:
-      'Pair one-tap on the same Wi-Fi with mutual Confirm-Tap verification, or scan the Host QR code / paste the gripdrop:// link (10-minute TTL).',
+      'Connect one-tap on the same Wi-Fi using a mutual Confirm-Tap prompt, or scan the host QR code / paste its gripdrop:// link (tokens expire after 10 minutes).',
   },
   {
-    code: 'E2E',
-    title: 'Encrypted & Integrity-Checked',
+    id: 'crypto',
+    kicker: '03 / TRANSPORT & CRYPTO',
+    title: '4-stream chunking & AES-256-GCM',
     description:
-      'HKDF-SHA256 key derivation and AES-256-GCM encryption per 512 KB chunk across 4 parallel streams, with full SHA-256 verification before saving.',
+      'Sessions derive keys with HKDF-SHA256, encrypt 512 KB chunks across four parallel streams, support offset resume, and check full SHA-256 digests on arrival.',
   },
   {
-    code: 'DESK',
-    title: 'Clear Controls & Optional Gestures',
+    id: 'workspace',
+    kicker: '04 / WORKSPACE',
+    title: 'Familiar desk controls & optional gestures',
     description:
-      'Select multiple files with static previews and Open, Reveal, Remove, and Previous/Next controls. Optional MediaPipe gestures run strictly in local RAM.',
+      'Stage multiple files with drag-and-drop or multi-file pickers, preview, open, or remove queued items, and optionally enable on-device MediaPipe hand tracking.',
   },
 ];
