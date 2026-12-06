@@ -230,9 +230,10 @@ To serve direct APK/EXE downloads from Vercel:
 
 ## Documentation Guides
 
+- [Local Development, Building & Testing](DEVELOPMENT.md)
+- [Technical Architecture](ARCHITECTURE.md)
 - [Firewall & Port Setup](docs/firewall.md)
 - [Troubleshooting & Failure Modes](docs/failure-modes.md)
 - [Demo Walkthrough](docs/DEMO.md)
 - [UI/UX Design Notes](docs/UI_UX_DESIGN.md)
-- [Technical Architecture](ARCHITECTURE.md)
 - [Changelog](CHANGELOG.md)
